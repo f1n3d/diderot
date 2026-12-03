@@ -2,7 +2,7 @@
 
 <img src="Docs/icon.png" width="96" height="96" align="right" alt="Diderot app icon">
 
-A native SwiftUI app (iPhone and iPad, iOS 27+) for self-hosted [Docmost](https://github.com/docmost/docmost) instances, tested with Docmost v0.96.0, v0.97.0 and v0.98.0. Diderot is an independent project, not affiliated with Docmost. It collects no data: see the [privacy policy](Docs/Privacy.md).
+A native SwiftUI app (iPhone and iPad, iOS 27+) for self-hosted [Docmost](https://github.com/docmost/docmost) instances, tested with Docmost v0.96.0, v0.97.0, v0.98.0 and v0.98.1. Diderot is an independent project, not affiliated with Docmost. It collects no data: see the [privacy policy](Docs/Privacy.md).
 
 ## Goals
 
@@ -128,6 +128,7 @@ You need:
   For tests on an iPhone, the instance must be reachable on the network: set its `APP_URL` to `http://<your-mac>.local:3000`. The database tests need a Docmost license with databases.
 - **A second instance with Docmost 0.97** (the image `docmost/docmost:0.97.0`, e.g. a copy of the first one's database with the workspace renamed: the server menu tells the two apart by name) at `http://localhost:3001` for the tests of content 0.97 introduced (`PORT=3001 Tools/run-uitests.sh`); on 0.96 they are skipped. Block GitHub in its container (Compose: `extra_hosts: ['api.github.com:127.0.0.1']`): Docmost tells its version only when its check of GitHub's latest release succeeds or can't connect at all, and GitHub refuses after 60 requests an hour from one address, fewer than the app starts of a test run; without the version the 0.97 tests skip or fail.
 - **A third instance with Docmost 0.98** (the image `docmost/docmost:0.98.0`, a copy of the second one's database with the workspace renamed) at `http://localhost:3002` (`PORT=3002 Tools/run-uitests.sh`). From 0.98 the official image has no shell and no `curl`, so a health check runs with `node`. 0.98 names its version without asking anyone; `DISABLE_VERSION_CHECK=true` keeps it from asking for the latest release too.
+- **A fourth instance with Docmost 0.98.1** (the image `docmost/docmost:0.98.1`, a copy of the third one's database with the workspace renamed "Docmost Dev 0.98.1") at `http://localhost:3003` (`PORT=3003 Tools/run-uitests.sh`), set up like the third. 0.98.1 changed the document format in a patch release, so the third stays on 0.98.0.
 - **Node 24 with Corepack**, only to rebuild the editor engine.
 
 ```sh
@@ -170,6 +171,7 @@ ONLY=EditorUITests/test16_ExitListKeepsKeyboard,HomeUITests Tools/run-uitests.sh
 AREA=schnell Tools/run-uitests.sh   # one area: schnell (10 core tests), editor, bloecke, seiten, datenbanken, server
 PORT=3001 Tools/run-uitests.sh      # against a second dev instance with a newer Docmost (tests of its content skip on older servers)
 PORT=3002 Tools/run-uitests.sh      # against a third with Docmost 0.98
+PORT=3003 Tools/run-uitests.sh      # against a fourth with Docmost 0.98.1
 
 # Check the editor engine against Docmost's format, type-check it and rebuild it
 Tools/build-engine.sh

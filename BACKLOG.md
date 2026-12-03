@@ -148,7 +148,6 @@ Supported since December 3, 2026: the engine knows its format (link previews, se
 - Since December 3, 2026 the reader lists the pages of "Recently updated" (`pages/recently-updated`) and "Pages by label" (`labels/query-pages`) as the web does, shows link cards with the title, description, icon and image the server read (icon and image only where content from other servers loads by itself), opens an image's link and shows a subpages list's own heading or none. Inserting these blocks, link previews and section anchors, and changing their settings, stays on the web; the lists have no refresh button of their own; pulling the page to refresh loads them again.
 - A section anchor shows nothing, and links to it (`#id`) don't scroll there yet.
 - An embed's `widthPercent` changes nothing: the app shows embeds as cards that open in the browser.
-- `Tools/run-uitests.sh` hasn't run against a 0.98.1 instance yet: the README's third instance runs 0.98.0.
 
 ## Presentation mode
 
