@@ -100,7 +100,8 @@ public enum ContentParser {
             let ratio = node.double("aspectRatio").flatMap { (0.05...20).contains($0) ? $0 : nil }
             return Block(id: id, kind: .image(ImageBlock(
                 src: node.string("src"), alt: node.string("alt"), width: Length(json: node.attr("width")),
-                aspectRatio: ratio, align: node.string("align").flatMap(MediaAlign.init(rawValue:)) ?? .center
+                aspectRatio: ratio, align: node.string("align").flatMap(MediaAlign.init(rawValue:)) ?? .center,
+                href: node.string("href").flatMap { $0.isEmpty ? nil : $0 }
             )))
 
         case "table":
@@ -116,7 +117,9 @@ public enum ContentParser {
             return Block(id: id, kind: .mathBlock(node.string("text") ?? node.plainText))
 
         case "subpages":
-            return Block(id: id, kind: .subpages(sortBy: node.string("sortBy").flatMap(SubpagesSort.init(rawValue:)) ?? .manual))
+            return Block(id: id, kind: .subpages(sortBy: node.string("sortBy").flatMap(SubpagesSort.init(rawValue:)) ?? .manual,
+                                                 heading: (node.string("heading") ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                                                 hidesHeading: node.bool("hideHeading") ?? false))
 
         case "tabs":
             var seen: Set<String> = []
@@ -135,9 +138,29 @@ public enum ContentParser {
         case "integrationCard":
             return Block(id: id, kind: .integrationCard(integrationLink(node)))
 
-        // Docmost 0.98.1's preview of a web page: a card for its address, as an integration link without a service.
+        // Docmost 0.98.1's preview of a web page, with what the server read from it.
         case "linkCard":
-            return Block(id: id, kind: .integrationCard(IntegrationLink(url: node.string("url") ?? "", provider: "")))
+            return Block(id: id, kind: .linkCard(linkPreview(node)))
+
+        case "recentlyUpdated":
+            let query = RecentlyUpdatedQuery(
+                limit: limit(node, default: 15, max: 200), scope: scope(node), spaceIds: strings(node, "spaceIds"),
+                excludeSpaceIds: strings(node, "excludeSpaceIds"), labels: strings(node, "labels"),
+                excludeLabels: strings(node, "excludeLabels"), match: node.string("match").flatMap(LabelMatch.init(rawValue:)) ?? .any
+            )
+            return Block(id: id, kind: .recentlyUpdated(query, hidesHeading: node.bool("hideHeading") ?? false))
+
+        case "itemsByLabel":
+            let query = PagesByLabelQuery(
+                labels: strings(node, "labels"), match: node.string("match").flatMap(LabelMatch.init(rawValue:)) ?? .any,
+                excludeLabels: strings(node, "excludeLabels"), scope: scope(node), spaceIds: strings(node, "spaceIds"),
+                sortBy: node.string("sortBy").flatMap(PagesByLabelQuery.Sort.init(rawValue:)) ?? .title,
+                ascending: node.string("sortDirection") != "desc", limit: limit(node, default: 15, max: 500),
+                excludesCurrentPage: node.bool("excludeCurrentPage") ?? false,
+                heading: (node.string("heading") ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                showsLabels: node.bool("showLabels") ?? false, showsSpace: node.bool("showSpace") ?? false
+            )
+            return Block(id: id, kind: .pagesByLabel(query))
 
         case "microsoftFile":
             let items = node.attr("items")?.arrayValue ?? []
@@ -374,5 +397,35 @@ public enum ContentParser {
             }
         }
         return style
+    }
+
+    // MARK: - Docmost 0.98.1's link previews and page lists
+
+    /// A link card's or mention's preview; `image` and `icon` only as web addresses, as the web shows them.
+    public static func linkPreview(_ node: PMNode) -> WebPagePreview {
+        func text(_ key: String) -> String? {
+            node.string(key).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        func webURL(_ key: String) -> URL? {
+            guard let string = text(key), let url = URL(string: string), let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https", url.host() != nil else { return nil }
+            return url
+        }
+        return WebPagePreview(url: node.string("url") ?? "", title: text("title"), description: text("description"),
+                           image: webURL("image"), icon: webURL("icon"))
+    }
+
+    /// A page list's strings (labels, space ids): the web writes strings; anything else is left out.
+    private static func strings(_ node: PMNode, _ key: String) -> [String] {
+        (node.attr(key)?.arrayValue ?? []).compactMap(\.stringValue).filter { !$0.isEmpty }
+    }
+
+    private static func scope(_ node: PMNode) -> PageListScope {
+        node.string("scope").flatMap(PageListScope.init(rawValue:)) ?? .current
+    }
+
+    /// Between 1 and what the server takes (`max`), as its check refuses others.
+    private static func limit(_ node: PMNode, default value: Int, max: Int) -> Int {
+        min(Swift.max(node.int("limit") ?? value, 1), max)
     }
 }

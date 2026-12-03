@@ -52,7 +52,7 @@ struct HistoryView: View {
             .task { if entries.value == nil { await load() } }
         }
         // On the stack, not its root: pushed versions don't get values set inside the stack.
-        .environment(\.renderContext, RenderContext(session: session, pageId: page.id))
+        .environment(\.renderContext, RenderContext(session: session, pageId: page.id, spaceId: page.spaceId))
         .environment(\.linkPreviews, session.linkPreviews)
         // As in the presentation mode: a version's comments open nowhere, and its marks showed as links that did nothing.
         .environment(\.showsCommentMarks, false)

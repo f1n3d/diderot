@@ -8,6 +8,8 @@ struct RenderContext: Sendable {
     let mediaLoader: MediaLoader?
     let token: String?
     let pageId: String?
+    /// The page's space, for the page lists that search it (Docmost 0.98.1's "Recently updated").
+    let spaceId: String?
     private let requests: Requests?
 
     /// Where block views' requests go: through the session the page showed with (`AppSession.perform(on:)`), so a 401
@@ -18,11 +20,12 @@ struct RenderContext: Sendable {
         case client(APIClient)
     }
 
-    init(baseURL: URL?, client: APIClient?, mediaLoader: MediaLoader?, token: String?, pageId: String?) {
+    init(baseURL: URL?, client: APIClient?, mediaLoader: MediaLoader?, token: String?, pageId: String?, spaceId: String? = nil) {
         self.baseURL = baseURL
         self.mediaLoader = mediaLoader
         self.token = token
         self.pageId = pageId
+        self.spaceId = spaceId
         requests = client.map(Requests.client)
     }
 
@@ -101,11 +104,12 @@ struct OtherServerCard: View {
 }
 
 extension RenderContext {
-    init(session: AppSession, pageId: String?) {
+    init(session: AppSession, pageId: String?, spaceId: String? = nil) {
         baseURL = session.server?.url
         mediaLoader = session.ready?.mediaLoader
         token = session.ready?.token
         self.pageId = pageId
+        self.spaceId = spaceId
         requests = session.ready.map { .session(session, $0) }
     }
 }

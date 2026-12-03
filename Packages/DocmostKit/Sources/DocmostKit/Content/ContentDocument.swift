@@ -71,11 +71,18 @@ public struct Block: Sendable, Hashable, Identifiable {
         /// Column contents and their width shares (see `ContentParser.columnWeights(of:)`).
         case columns([[Block]], weights: [Double])
         case mathBlock(String)
-        case subpages(sortBy: SubpagesSort)
+        /// `heading` as the block gives it (empty: "Subpages"), and whether it hides it (Docmost 0.98.1).
+        case subpages(sortBy: SubpagesSort, heading: String = "", hidesHeading: Bool = false)
         /// Tabs: one shows at a time (Docmost 0.97).
         case tabs([TabItem])
         /// A link to another service shown as a card (Docmost 0.97).
         case integrationCard(IntegrationLink)
+        /// A web page's preview as the server read it when the link was added (Docmost 0.98.1).
+        case linkCard(WebPagePreview)
+        /// The pages changed last, as the block's filter says (Docmost 0.98.1).
+        case recentlyUpdated(RecentlyUpdatedQuery, hidesHeading: Bool)
+        /// Pages with the block's labels (Docmost 0.98.1).
+        case pagesByLabel(PagesByLabelQuery)
         /// Files in SharePoint or OneDrive (Docmost 0.98, Microsoft 365): the ones with an address the web keeps.
         case microsoftFiles([MicrosoftItem])
         /// A folder in SharePoint or OneDrive (Docmost 0.98).
@@ -214,6 +221,113 @@ public struct ImageBlock: Sendable, Hashable {
     public let width: Length?
     public let aspectRatio: Double?
     public let align: MediaAlign
+    /// Where a tap on the image goes instead of showing it full screen (Docmost 0.98.1), as the document gives it.
+    public let href: String?
+
+    public init(src: String?, alt: String?, width: Length?, aspectRatio: Double?, align: MediaAlign, href: String? = nil) {
+        self.src = src
+        self.alt = alt
+        self.width = width
+        self.aspectRatio = aspectRatio
+        self.align = align
+        self.href = href
+    }
+}
+
+/// A web page's preview in a link card or mention (Docmost 0.98.1): what the server read from the page when the link was
+/// added. `image` and `icon` only as `http` or `https` addresses, as the web shows them.
+public struct WebPagePreview: Sendable, Hashable {
+    public let url: String
+    public let title: String?
+    public let description: String?
+    public let image: URL?
+    public let icon: URL?
+
+    public init(url: String, title: String? = nil, description: String? = nil, image: URL? = nil, icon: URL? = nil) {
+        self.url = url
+        self.title = title
+        self.description = description
+        self.image = image
+        self.icon = icon
+    }
+
+    /// The address as the web's card shows it below the title: host and path, without the scheme and trailing slashes.
+    public var location: String {
+        guard let components = URLComponents(string: url), let host = components.host else { return url }
+        var path = components.percentEncodedPath.removingPercentEncoding ?? components.path
+        while path.hasSuffix("/") { path.removeLast() }
+        return host + path
+    }
+}
+
+/// Which spaces a page list draws from (Docmost 0.98.1): the page's own, the whole workspace or the block's `spaceIds`.
+public enum PageListScope: String, Sendable, Hashable {
+    case current, workspace, spaces
+}
+
+/// Whether a page needs one of the labels or all of them.
+public enum LabelMatch: String, Sendable, Hashable {
+    case any, all
+}
+
+/// A "Recently updated" block's filter (Docmost 0.98.1), sent as it is to `pages/recently-updated`.
+public struct RecentlyUpdatedQuery: Sendable, Hashable {
+    public var limit: Int
+    public var scope: PageListScope
+    public var spaceIds: [String]
+    public var excludeSpaceIds: [String]
+    public var labels: [String]
+    public var excludeLabels: [String]
+    public var match: LabelMatch
+
+    public init(limit: Int = 15, scope: PageListScope = .current, spaceIds: [String] = [], excludeSpaceIds: [String] = [],
+                labels: [String] = [], excludeLabels: [String] = [], match: LabelMatch = .any) {
+        self.limit = limit
+        self.scope = scope
+        self.spaceIds = spaceIds
+        self.excludeSpaceIds = excludeSpaceIds
+        self.labels = labels
+        self.excludeLabels = excludeLabels
+        self.match = match
+    }
+}
+
+/// A "Pages by label" block (Docmost 0.98.1): its filter for `labels/query-pages`, its heading and what its rows show.
+public struct PagesByLabelQuery: Sendable, Hashable {
+    public enum Sort: String, Sendable, Hashable {
+        case title, createdAt, updatedAt
+    }
+
+    public var labels: [String]
+    public var match: LabelMatch
+    public var excludeLabels: [String]
+    public var scope: PageListScope
+    public var spaceIds: [String]
+    public var sortBy: Sort
+    public var ascending: Bool
+    public var limit: Int
+    public var excludesCurrentPage: Bool
+    /// Empty: "Pages by label".
+    public var heading: String
+    public var showsLabels: Bool
+    public var showsSpace: Bool
+
+    public init(labels: [String] = [], match: LabelMatch = .any, excludeLabels: [String] = [], scope: PageListScope = .current,
+                spaceIds: [String] = [], sortBy: Sort = .title, ascending: Bool = true, limit: Int = 15,
+                excludesCurrentPage: Bool = false, heading: String = "", showsLabels: Bool = false, showsSpace: Bool = false) {
+        self.labels = labels
+        self.match = match
+        self.excludeLabels = excludeLabels
+        self.scope = scope
+        self.spaceIds = spaceIds
+        self.sortBy = sortBy
+        self.ascending = ascending
+        self.limit = limit
+        self.excludesCurrentPage = excludesCurrentPage
+        self.heading = heading
+        self.showsLabels = showsLabels
+        self.showsSpace = showsSpace
+    }
 }
 
 public struct MediaBlock: Sendable, Hashable {

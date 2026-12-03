@@ -4086,6 +4086,16 @@
         }
       }
     },
+    "No labels selected.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Labels ausgewählt."
+          }
+        }
+      }
+    },
     "No matches": {
       "localizations": {
         "de": {
@@ -4102,6 +4112,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kein passender Block"
+          }
+        }
+      }
+    },
+    "No matching pages.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Seiten."
           }
         }
       }
@@ -4677,6 +4697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Besitzer"
+          }
+        }
+      }
+    },
+    "Pages by Label": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seiten nach Label"
           }
         }
       }
@@ -5457,6 +5487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Treffer"
+          }
+        }
+      }
+    },
+    "Results appear when this block is used in a space.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergebnisse erscheinen, wenn dieser Block in einem Space steht."
           }
         }
       }
@@ -7134,6 +7174,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zwei-Faktor-Authentifizierung"
+          }
+        }
+      }
+    },
+    "Updated by %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geändert von %@"
+          }
+        }
+      }
+    },
+    "Updated by %@ · %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geändert von %1$@ · %2$@"
           }
         }
       }

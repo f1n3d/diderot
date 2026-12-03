@@ -75,8 +75,14 @@ struct BlockView: View {
             ColumnsView(columns: columns, weights: weights)
         case .mathBlock(let latex):
             MathBlockView(latex: latex)
-        case .subpages(let sortBy):
-            SubpagesBlockView(sortBy: sortBy)
+        case .subpages(let sortBy, let heading, let hidesHeading):
+            SubpagesBlockView(sortBy: sortBy, heading: heading, hidesHeading: hidesHeading)
+        case .linkCard(let preview):
+            LinkCardView(preview: preview)
+        case .recentlyUpdated(let query, let hidesHeading):
+            RecentlyUpdatedBlockView(query: query, hidesHeading: hidesHeading)
+        case .pagesByLabel(let query):
+            PagesByLabelBlockView(query: query)
         case .tabs(let tabs):
             TabsBlockView(tabs: tabs)
         case .integrationCard(let link):

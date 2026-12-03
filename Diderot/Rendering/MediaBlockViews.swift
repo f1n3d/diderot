@@ -381,13 +381,22 @@ struct EmbedBlockView: View {
 /// menu changes the order once there are two pages or more.
 struct SubpagesBlockView: View {
     var sortBy: SubpagesSort = .manual
+    /// The block's own heading (Docmost 0.98.1); empty: "Subpages".
+    var heading = ""
+    /// Docmost 0.98.1's `hideHeading`: no heading and no count, the sort menu stays.
+    var hidesHeading = false
     var sort: ((SubpagesSort) -> Void)?
     @Environment(\.renderContext) private var context
     @State private var subpages = RemoteValue<[SidebarPage]>()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            header(count: subpages.value?.count)
+            // Hidden, the heading's row stays only for the sort menu.
+            let showsHeader = !hidesHeading || (sort != nil && (subpages.value?.count ?? 0) > 1)
+            if showsHeader {
+                header(count: subpages.value?.count)
+            }
+            Group {
             switch subpages.state {
             case .idle, .loading:
                 ProgressView().frame(maxWidth: .infinity, minHeight: 40)
@@ -402,6 +411,9 @@ struct SubpagesBlockView: View {
                     }
                 }
             }
+            }
+            // Without the heading's row the first page is at the top right, where the block's "…" shows while editing.
+            .clearOfBlockActions(inset: 12, applies: !showsHeader)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -411,8 +423,10 @@ struct SubpagesBlockView: View {
 
     private func header(count: Int?) -> some View {
         HStack(spacing: 6) {
-            Text("Subpages").font(.subheadline.weight(.semibold))
-            if let count, count > 0 {
+            if !hidesHeading {
+                Text(heading.isEmpty ? String(localized: "Subpages") : heading).font(.subheadline.weight(.semibold))
+            }
+            if !hidesHeading, let count, count > 0 {
                 Text(count, format: .number)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
