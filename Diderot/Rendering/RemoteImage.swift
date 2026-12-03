@@ -7,6 +7,7 @@ struct ContentImageView: View {
     @Environment(\.renderContext) private var context
     @Environment(\.displayScale) private var displayScale
     @Environment(\.openURL) private var openURL
+    @Environment(\.showsBlockActions) private var showsBlockActions
     @State private var loaded: UIImage?
     @State private var standIn = MediaStandIn.loading
     @State private var gate = MediaGate()
@@ -40,8 +41,9 @@ struct ContentImageView: View {
                 .aspectRatio(contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .accessibilityLabel(image.alt ?? String(localized: "Image"))
-            // A linked image (Docmost 0.98.1) opens its link, as on the web, where it doesn't enlarge either.
-            if let link {
+            // A linked image (Docmost 0.98.1) opens its link, as on the web, where it doesn't enlarge either; while editing
+            // (the blocks show their "…") it enlarges as any image, as the web's editor doesn't follow the link either.
+            if let link, !showsBlockActions {
                 Button { openURL(link) } label: { shown }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(.isLink)

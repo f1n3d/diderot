@@ -22,6 +22,8 @@ struct PageView: View {
     let selection: PageSelection
 
     @State private var state: LoadState<Page> = .idle
+    /// Pulls to refresh, for the page lists in the page (`pageRefreshes`).
+    @State private var refreshes = 0
     @State private var model: DocumentModel?
     @State private var breadcrumbs: [Breadcrumb] = []
     @State private var position = ScrollPosition(edge: .top)
@@ -123,6 +125,7 @@ struct PageView: View {
             }
         }
         .environment(\.renderContext, RenderContext(session: session, pageId: state.value?.id, spaceId: state.value?.spaceId))
+        .environment(\.pageRefreshes, refreshes)
         .environment(\.linkPreviews, session.linkPreviews)
         .navigationTitle(state.value?.displayTitle ?? selection.title ?? "")
         .toolbarTitleDisplayMode(.inline)
@@ -561,6 +564,7 @@ struct PageView: View {
         }
         .refreshable {
             if model?.isEditable != true {
+                refreshes += 1
                 await load(force: true)
                 model?.resume()
             }

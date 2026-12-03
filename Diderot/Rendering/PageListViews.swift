@@ -12,7 +12,10 @@ struct LinkCardView: View {
     @Environment(\.renderContext) private var context
     @Environment(\.openURL) private var openURL
 
-    private var url: URL? { ContentLinkRouter.contentURL(preview.url) }
+    /// Only a web address, as the web's card links only those.
+    private var url: URL? {
+        ContentLinkRouter.contentURL(preview.url).flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+    }
 
     var body: some View {
         Button {
@@ -112,6 +115,7 @@ private struct PageListFrame<Item: Sendable, Rows: View>: View {
             if let heading {
                 Text(heading).font(.subheadline.weight(.semibold)).clearOfBlockActions(inset: 12)
             }
+            Group {
             if let message {
                 Text(message).font(.subheadline).foregroundStyle(.secondary)
             } else {
@@ -131,6 +135,9 @@ private struct PageListFrame<Item: Sendable, Rows: View>: View {
                     }
                 }
             }
+            }
+            // Without a heading the first row is at the top right, where the block's "…" shows while editing.
+            .clearOfBlockActions(inset: 12, applies: heading == nil)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -144,6 +151,7 @@ struct RecentlyUpdatedBlockView: View {
     let query: RecentlyUpdatedQuery
     let hidesHeading: Bool
     @Environment(\.renderContext) private var context
+    @Environment(\.pageRefreshes) private var refreshes
     @State private var pages = RemoteValue<[RecentlyUpdatedPage]>()
     @State private var attempt = 0
 
@@ -157,7 +165,7 @@ struct RecentlyUpdatedBlockView: View {
             }
         }
         .accessibilityIdentifier("recently-updated")
-        .task(id: TaskKey(spaceId: context.spaceId, query: query, attempt: attempt)) { await load() }
+        .task(id: TaskKey(spaceId: context.spaceId, query: query, attempt: attempt, refresh: refreshes)) { await load() }
     }
 
     /// Without the page's space (a template's preview) the server has nothing to search, as the web says.
@@ -181,6 +189,7 @@ struct RecentlyUpdatedBlockView: View {
         let spaceId: String?
         let query: RecentlyUpdatedQuery
         let attempt: Int
+        let refresh: Int
     }
 
     private func load() async {
@@ -194,6 +203,7 @@ struct RecentlyUpdatedBlockView: View {
 struct PagesByLabelBlockView: View {
     let query: PagesByLabelQuery
     @Environment(\.renderContext) private var context
+    @Environment(\.pageRefreshes) private var refreshes
     @State private var pages = RemoteValue<[LabeledPage]>()
     @State private var attempt = 0
 
@@ -207,7 +217,7 @@ struct PagesByLabelBlockView: View {
             }
         }
         .accessibilityIdentifier("pages-by-label")
-        .task(id: TaskKey(pageId: context.pageId, query: query, attempt: attempt)) { await load() }
+        .task(id: TaskKey(pageId: context.pageId, query: query, attempt: attempt, refresh: refreshes)) { await load() }
     }
 
     private var message: String? {
@@ -221,10 +231,16 @@ struct PagesByLabelBlockView: View {
         let pageId: String?
         let query: PagesByLabelQuery
         let attempt: Int
+        let refresh: Int
     }
 
     private func load() async {
         guard message == nil, context.canRequest else { return }
         await pages.load { try await context.send(Endpoints.Labels.queryPages(query, pageId: context.pageId)).items }
     }
+}
+
+extension EnvironmentValues {
+    /// How often the page was pulled to refresh: the lists the page shows load again with it.
+    @Entry var pageRefreshes = 0
 }

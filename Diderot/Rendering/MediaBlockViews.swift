@@ -392,9 +392,11 @@ struct SubpagesBlockView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             // Hidden, the heading's row stays only for the sort menu.
-            if !hidesHeading || (sort != nil && (subpages.value?.count ?? 0) > 1) {
+            let showsHeader = !hidesHeading || (sort != nil && (subpages.value?.count ?? 0) > 1)
+            if showsHeader {
                 header(count: subpages.value?.count)
             }
+            Group {
             switch subpages.state {
             case .idle, .loading:
                 ProgressView().frame(maxWidth: .infinity, minHeight: 40)
@@ -409,6 +411,9 @@ struct SubpagesBlockView: View {
                     }
                 }
             }
+            }
+            // Without the heading's row the first page is at the top right, where the block's "…" shows while editing.
+            .clearOfBlockActions(inset: 12, applies: !showsHeader)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
