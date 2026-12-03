@@ -29,8 +29,9 @@ struct ReadySession: Sendable {
     /// Restored from the cache without reaching the server.
     var restoredOffline = false
 
-    /// The server's version if it is newer than the bundled editor's (Docmost 0.98, `Engine/`), which could damage
-    /// content it doesn't know: pages there open read-only. An unknown version counts as supported.
+    /// The server's version if it is newer than the bundled editor's (Docmost 0.98.0, `Engine/`), which could damage
+    /// content it doesn't know: pages there open read-only. An unknown version counts as supported. Patch releases
+    /// count too: 0.98.1 brought new blocks and a new Yjs layout for tables and footnotes.
     var newerServerVersion: String? { Self.isNewerThanEditor(serverVersion) ? serverVersion : nil }
 
     /// Docmost 0.97 or newer: tabs, integration links and sorted sub-pages can be added. An unknown version doesn't
@@ -49,12 +50,20 @@ struct ReadySession: Sendable {
     }
 
     static func isNewerThanEditor(_ version: String?) -> Bool {
-        majorMinor(version).map { $0 > (0, 98) } ?? false
+        guard let release = majorMinor(version) else { return false }
+        return (release.0, release.1, patch(version) ?? 0) > (0, 98, 0)
     }
 
     private static func majorMinor(_ version: String?) -> (Int, Int)? {
         let parts = version?.trimmingPrefix("v").split(separator: ".").prefix(2).map { Int($0.prefix(while: \.isNumber)) }
         guard let parts, parts.count == 2, let major = parts[0], let minor = parts[1] else { return nil }
         return (major, minor)
+    }
+
+    /// The third number, e.g. 1 in `v0.98.1-beta.2`; nil where there is none.
+    private static func patch(_ version: String?) -> Int? {
+        let parts = version?.trimmingPrefix("v").split(separator: ".")
+        guard let parts, parts.count >= 3 else { return nil }
+        return Int(parts[2].prefix(while: \.isNumber))
     }
 }
