@@ -6,7 +6,7 @@ import { getSchema, type JSONContent } from "@tiptap/core";
 import { Node as PMNode } from "@tiptap/pm/model";
 import { prosemirrorJSONToYDoc } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
-import { bindingChanges, checkAttributes, checkBlocks, unchanged } from "../src/guards";
+import { bindingChanges, bringsLayout, checkAttributes, checkBlocks, unchanged } from "../src/guards";
 import { schemaExtensions } from "../src/schema";
 
 const schema = getSchema(schemaExtensions);
@@ -187,6 +187,42 @@ expect("formatting and attributes of every kind", keeps, binding(prosemirrorJSON
   { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", attrs: { colspan: 1, rowspan: 1, colwidth: [120] },
     content: [paragraph(text("Cell", [{ type: "link", attrs: { href: "https://example.com" } }]))] }] }] },
 ] }, "default")));
+
+// Docmost 0.98.1 keeps a moved column's order and the footnotes' order in attributes of their own; the engine's binding
+// would show the cells in their old columns and drop the attributes with the next write.
+const row = (attrs?: Record<string, unknown>, cellAttrs?: Record<string, unknown>) => {
+  const cell = (value: string) => element("tableCell", [element("paragraph", [yText(value)])], cellAttrs as Record<string, string>);
+  return element("tableRow", [cell("A"), cell("B")], attrs as Record<string, string>);
+};
+expect("a table", keeps, binding(page(element("table", [row()]))));
+expect("a table with moved columns", changes, binding(page(element("table", [row()], { docmostTableColumns: [2, 1] as unknown as string }))));
+expect("a row with a column order", changes, binding(page(element("table", [row({ docmostColumnBasis: { columns: [2, 1] } })]))));
+expect("cells with column ids", changes, binding(page(element("table", [row(undefined, { docmostColumnId: "1:2" })]))));
+expect("a table in a callout with moved columns", changes,
+  binding(page(element("callout", [element("table", [row()], { docmostTableColumns: [2, 1] as unknown as string })]))));
+expect("footnotes in their own order", changes, binding(page(element("paragraph", [yText("Hello")]),
+  element("footnotes", [], { docmostFootnoteOrder: ["a", "b"] as unknown as string }))));
+expect("a column order where Docmost keeps none", keeps, binding(page(element("paragraph", [yText("Hello")], { docmostTableColumns: [1] as unknown as string }))));
+
+/** Whether changes to a bound page bring a layout attribute (`bringsLayout`), as the engine's watch sees them. */
+function brings(change: (fragment: Y.XmlFragment) => void, start: Y.XmlElement[] = [element("table", [row()])]) {
+  const ydoc = page(...start);
+  const fragment = ydoc.getXmlFragment("default");
+  let found = false;
+  fragment.observeDeep((events) => (found ||= bringsLayout(events)));
+  change(fragment);
+  return found;
+}
+const firstTable = (fragment: Y.XmlFragment) => fragment.get(0) as Y.XmlElement;
+expect("a column moved on the web", true, brings((fragment) => firstTable(fragment).setAttribute("docmostTableColumns", [2, 1] as unknown as string)));
+expect("a row's column order", true, brings((fragment) => (firstTable(fragment).get(0) as Y.XmlElement).setAttribute("docmostColumnBasis", {} as unknown as string)));
+expect("a table with moved columns pasted", true, brings((fragment) => fragment.insert(1, [element("table", [row()], { docmostTableColumns: [2, 1] as unknown as string })])));
+expect("footnotes reordered", true, brings((fragment) => (fragment.get(1) as Y.XmlElement).setAttribute("docmostFootnoteOrder", ["b", "a"] as unknown as string),
+  [element("paragraph", [yText("Hello")]), element("footnotes")]));
+expect("a column order removed", false, brings((fragment) => firstTable(fragment).removeAttribute("docmostTableColumns"),
+  [element("table", [row()], { docmostTableColumns: [2, 1] as unknown as string })]));
+expect("typing in a cell", false, brings((fragment) => (((firstTable(fragment).get(0) as Y.XmlElement).get(0) as Y.XmlElement).get(0) as Y.XmlElement).insert(0, [yText("x")])));
+expect("a cell's width", false, brings((fragment) => ((firstTable(fragment).get(0) as Y.XmlElement).get(0) as Y.XmlElement).setAttribute("colwidth", [100] as unknown as string)));
 
 /**
  * A page edited for long: its content `rounds` times replaced, each time by another client, as the UI tests' page is

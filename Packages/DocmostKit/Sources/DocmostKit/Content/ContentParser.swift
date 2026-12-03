@@ -28,7 +28,7 @@ public enum ContentParser {
 
     private static let inlineTypes: Set<String> = [
         "text", "hardBreak", "mention", "mathInline", "status", "footnoteReference", "integrationMention", "date",
-        "templatePlaceholder", "templateVariable",
+        "templatePlaceholder", "templateVariable", "linkMention", "sectionAnchor",
     ]
 
     // MARK: - Blocks
@@ -134,6 +134,10 @@ public enum ContentParser {
 
         case "integrationCard":
             return Block(id: id, kind: .integrationCard(integrationLink(node)))
+
+        // Docmost 0.98.1's preview of a web page: a card for its address, as an integration link without a service.
+        case "linkCard":
+            return Block(id: id, kind: .integrationCard(IntegrationLink(url: node.string("url") ?? "", provider: "")))
 
         case "microsoftFile":
             let items = node.attr("items")?.arrayValue ?? []
@@ -319,6 +323,16 @@ public enum ContentParser {
                 result.append(marked(.templatePlaceholder(hint: child.string("hint") ?? ""), child))
             case "templateVariable":
                 result.append(marked(.templateVariable(name: child.string("name") ?? ""), child))
+            // Docmost 0.98.1's inline preview of a web page: its title (or address), linked to the address.
+            case "linkMention":
+                let url = child.string("url") ?? ""
+                let title = child.string("title").flatMap { $0.isEmpty ? nil : $0 } ?? url
+                guard !title.isEmpty else { continue }
+                let link = url.isEmpty ? [] : [PMMark(type: "link", attrs: ["href": .string(url)])]
+                result.append(.text(title, style(for: (child.marks ?? []).filter { $0.type != "link" } + link)))
+            // Docmost 0.98.1's place for a link to point to; it shows nothing.
+            case "sectionAnchor":
+                continue
             default:
                 // An unknown node's content, as deep as blocks show.
                 if !child.children.isEmpty, depth < maxDepth {

@@ -1,5 +1,5 @@
 {
- "docmost": "v0.98.0",
+ "docmost": "v0.98.1",
  "topNode": "doc",
  "nodes": [
   {
@@ -191,6 +191,22 @@
    "leafText": false
   },
   {
+   "name": "sectionAnchor",
+   "group": "inline",
+   "inline": true,
+   "atom": true,
+   "selectable": false,
+   "attrs": {
+    "id": {
+     "default": null
+    },
+    "dir": {
+     "default": "auto"
+    }
+   },
+   "leafText": false
+  },
+  {
    "name": "taskList",
    "content": "taskItem+",
    "group": "block list",
@@ -354,7 +370,7 @@
   },
   {
    "name": "tableCell",
-   "content": "(paragraph | heading | bulletList | orderedList | taskList | blockquote | callout | image | video | audio | subpages | attachment | mathBlock | details | codeBlock)+",
+   "content": "(paragraph | heading | bulletList | orderedList | taskList | blockquote | callout | image | video | audio | subpages | recentlyUpdated | itemsByLabel | attachment | mathBlock | details | codeBlock)+",
    "isolating": true,
    "tableRole": "cell",
    "attrs": {
@@ -395,7 +411,7 @@
   },
   {
    "name": "tableHeader",
-   "content": "(paragraph | heading | bulletList | orderedList | taskList | blockquote | callout | image | video | audio | subpages | attachment | mathBlock | details | codeBlock)+",
+   "content": "(paragraph | heading | bulletList | orderedList | taskList | blockquote | callout | image | video | audio | subpages | recentlyUpdated | itemsByLabel | attachment | mathBlock | details | codeBlock)+",
    "isolating": true,
    "tableRole": "header_cell",
    "attrs": {
@@ -473,6 +489,9 @@
     },
     "alt": {
      "default": "(undefined)"
+    },
+    "href": {
+     "default": null
     },
     "attachmentId": {
      "default": "(undefined)"
@@ -667,6 +686,9 @@
    "defining": true,
    "isolating": true,
    "attrs": {
+    "id": {
+     "default": null
+    },
     "dir": {
      "default": "auto"
     },
@@ -693,6 +715,9 @@
     },
     "align": {
      "default": "center"
+    },
+    "draftId": {
+     "default": null
     },
     "attachmentId": {
      "default": "(undefined)"
@@ -709,6 +734,9 @@
    "defining": true,
    "isolating": true,
    "attrs": {
+    "id": {
+     "default": null
+    },
     "dir": {
      "default": "auto"
     },
@@ -735,6 +763,9 @@
     },
     "align": {
      "default": "center"
+    },
+    "draftId": {
+     "default": null
     },
     "attachmentId": {
      "default": "(undefined)"
@@ -766,6 +797,9 @@
     "width": {
      "default": 800
     },
+    "widthPercent": {
+     "default": null
+    },
     "height": {
      "default": 600
     }
@@ -784,6 +818,101 @@
     },
     "sortBy": {
      "default": "default"
+    },
+    "heading": {
+     "default": "",
+     "validate": "string"
+    },
+    "hideHeading": {
+     "default": false,
+     "validate": "boolean"
+    }
+   },
+   "leafText": false
+  },
+  {
+   "name": "recentlyUpdated",
+   "group": "block",
+   "atom": true,
+   "draggable": true,
+   "isolating": true,
+   "attrs": {
+    "dir": {
+     "default": "auto"
+    },
+    "limit": {
+     "default": 15
+    },
+    "scope": {
+     "default": "current"
+    },
+    "spaceIds": {
+     "default": []
+    },
+    "excludeSpaceIds": {
+     "default": []
+    },
+    "labels": {
+     "default": []
+    },
+    "excludeLabels": {
+     "default": []
+    },
+    "match": {
+     "default": "any"
+    },
+    "hideHeading": {
+     "default": false,
+     "validate": "boolean"
+    }
+   },
+   "leafText": true
+  },
+  {
+   "name": "itemsByLabel",
+   "group": "block",
+   "atom": true,
+   "draggable": true,
+   "isolating": true,
+   "attrs": {
+    "dir": {
+     "default": "auto"
+    },
+    "labels": {
+     "default": []
+    },
+    "match": {
+     "default": "any"
+    },
+    "excludeLabels": {
+     "default": []
+    },
+    "scope": {
+     "default": "current"
+    },
+    "spaceIds": {
+     "default": []
+    },
+    "sortBy": {
+     "default": "title"
+    },
+    "sortDirection": {
+     "default": "asc"
+    },
+    "limit": {
+     "default": 15
+    },
+    "heading": {
+     "default": ""
+    },
+    "showLabels": {
+     "default": false
+    },
+    "showSpace": {
+     "default": false
+    },
+    "excludeCurrentPage": {
+     "default": false
     }
    },
    "leafText": false
@@ -877,7 +1006,7 @@
   },
   {
    "name": "transclusionSource",
-   "content": "(paragraph | heading | blockquote | codeBlock | horizontalRule | bulletList | orderedList | taskList | image | video | audio | attachment | callout | details | embed | mathBlock | table | drawio | excalidraw | pdf | subpages | columns | youtube)+",
+   "content": "(paragraph | heading | blockquote | codeBlock | horizontalRule | bulletList | orderedList | taskList | image | video | audio | attachment | callout | details | embed | mathBlock | table | drawio | excalidraw | pdf | subpages | recentlyUpdated | itemsByLabel | columns | youtube)+",
    "group": "block",
    "defining": true,
    "isolating": true,
@@ -1028,6 +1157,65 @@
     },
     "provider": {
      "default": ""
+    }
+   },
+   "leafText": false
+  },
+  {
+   "name": "linkCard",
+   "group": "block",
+   "inline": false,
+   "atom": true,
+   "draggable": true,
+   "defining": true,
+   "isolating": true,
+   "attrs": {
+    "dir": {
+     "default": "auto"
+    },
+    "url": {
+     "default": ""
+    },
+    "title": {
+     "default": null
+    },
+    "description": {
+     "default": null
+    },
+    "image": {
+     "default": null
+    },
+    "icon": {
+     "default": null
+    }
+   },
+   "leafText": false
+  },
+  {
+   "name": "linkMention",
+   "group": "inline",
+   "inline": true,
+   "atom": true,
+   "selectable": true,
+   "draggable": false,
+   "attrs": {
+    "dir": {
+     "default": "auto"
+    },
+    "url": {
+     "default": ""
+    },
+    "title": {
+     "default": null
+    },
+    "description": {
+     "default": null
+    },
+    "image": {
+     "default": null
+    },
+    "icon": {
+     "default": null
     }
    },
    "leafText": false

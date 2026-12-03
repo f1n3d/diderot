@@ -140,6 +140,16 @@ Supported since November 21, 2026: the engine knows its format, pages are editab
 - Verified pages (license feature `page:verification`, Docmost 0.98) open read-only with "Edit", which asks first, as on the web, since November 21, 2026. As there, after each connect, a reconnect's too, the page's changes wait until the server has said its status again (`ChangeHold` in Engine/src/connection.ts), a reconnect takes "Edit" back, and without a first answer editing pauses ("Editing is paused because the page verification status could not be checked."); a title kept to send later waits for "Edit" as well. Verifying and approving pages, and reviewing a page's changes (`?review=changes`), stay on the web: left for later on November 21, 2026, as not urgent.
 - With holds on (page verification), a release before the server confirms the held connect's empty answer lets that late confirmation take the provider's count to 0 while the sync's answer is on its way. The change is kept for the next connect (`ChangeHold`'s own flag), but `unsentChanges()` in that window returns "" (connection-check's `lostAfterEarlyRelease`). A release comes only after the verification round trip.
 
+## Docmost 0.98.1
+
+Supported since December 3, 2026: the engine knows its format (link previews, section anchors, the page lists, linked images, an embed's width share, a diagram's draft and id, a subpages list's title), and pages are editable. Left for later:
+
+- Docmost's order of table columns and footnotes kept apart from their content (Engine/FORMAT.md, "Child order"): a page that holds it opens read-only, and one that gets it while open closes, read-only. Docmost's way to read it is a change to y-tiptap under the AGPL; an own one for the engine, from the attributes' description, would make these pages editable. So far only Docmost's block edits (its API) write it; the web's column handles move the cells.
+- "Recently updated" and "Pages by label" show as unknown blocks in the reader ("Unsupported block"); the web lists the pages (`pages/recently-updated`, `labels/pages`). Inserting them, link previews and section anchors stays on the web.
+- A link preview card shows as an integration link (its address), without the title, description and image the server read; inline, its title links to the address. A section anchor shows nothing, and links to it (`#id`) don't scroll there yet.
+- An image's link (`href`) doesn't open from the reader; an embed's `widthPercent` and a subpages list's title aren't shown.
+- `Tools/run-uitests.sh` hasn't run against a 0.98.1 instance yet: the README's third instance runs 0.98.0.
+
 ## Presentation mode
 
 - A presenter view for an external display: the slides on the TV, controls and the next slide on the iPhone (decided on October 26, 2026, for later). Today iOS mirrors the screen.

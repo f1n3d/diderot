@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import { describeDocumentPlugins, describeSchema } from "./describe-schema";
 import { describeBlockIds, describeTabIds, describeTabsOnCreate, runScenarios } from "./behaviors";
-import { schemaExtensions } from "../src/schema";
+import { pageExtensions, schemaExtensions } from "../src/schema";
 
 // Left out on purpose (FORMAT.md): the footnote plugin's refusal of text selections that cross footnotes, and its
 // renumbering after steps that cancel out in front of a reference.
@@ -56,6 +56,17 @@ compare("tab ids", behaviors.tabIds, describeTabIds(schemaExtensions));
 compare("tabs on create", { content: behaviors.tabsOnCreate }, { content: describeTabsOnCreate(schemaExtensions) });
 const withoutLeftOut = (results: object) => Object.fromEntries(Object.entries(results).filter(([name]) => !leftOutScenarios.has(name)));
 compare("scenario", withoutLeftOut(behaviors.results as object), withoutLeftOut(runScenarios(schemaExtensions)));
+
+// Bound to a page, the engine makes the automatic changes of the server's version (`pageExtensions`): 0.98.1's web editor
+// writes no paragraph at the end there, and up to 0.98.0 diagrams got no ids. The schema stays the same.
+for (const docmost0981 of [false, true]) {
+  const extensions = pageExtensions(docmost0981);
+  const idTypes = (extensions.find((extension) => extension.name === "uniqueID")?.options as { types?: string[] } | undefined)?.types;
+  compare(`page extensions (0.98.1: ${docmost0981})`,
+    { trailingParagraph: !docmost0981, idTypes: docmost0981 ? ["heading", "paragraph", "transclusionSource", "sectionAnchor", "drawio", "excalidraw"] : ["heading", "paragraph", "transclusionSource"], schema: true },
+    { trailingParagraph: extensions.some((extension) => extension.name === "trailingNode"), idTypes,
+      schema: JSON.stringify(describeSchema(extensions)) === JSON.stringify(ownSchema) });
+}
 
 console.log(differences ? `${differences} difference(s)` : "The engine matches Docmost's format.");
 process.exitCode = differences ? 1 : 0;

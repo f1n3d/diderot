@@ -1,7 +1,7 @@
 // The engine's extensions, in the order and with the options of the Docmost server's list (`tiptapExtensions` in
 // apps/server/src/collaboration/collaboration.util.ts, see tools/docmost-reference.ts), so the schema matches the
 // page's Yjs document. Docmost's own types come from extensions.ts (FORMAT.md), the rest from TipTap.
-import { extensions as coreExtensions, type AnyExtension } from "@tiptap/core";
+import { Extension, extensions as coreExtensions, type AnyExtension } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Document } from "@tiptap/extension-document";
 import { Heading } from "@tiptap/extension-heading";
@@ -18,9 +18,9 @@ import { UniqueID } from "@tiptap/extension-unique-id";
 import {
   Attachment, Audio, BaseEmbed, Callout, CodeBlock, Column, Columns, Comment, DateNode, Details, DetailsContent,
   DetailsSummary, Drawio, Embed, Excalidraw, Footnote, FootnoteReference, Footnotes, Highlight, Image, Indent,
-  IntegrationCard, IntegrationMention, Link, MathBlock, MathInline, Mention, MicrosoftFile, MicrosoftFolder, PageBreak,
-  Pdf, Status, Subpages, Tab, TabLabel, TabPanel, Tabs, TableCell, TableHeader, TemplatePlaceholder, TrailingNode,
-  TransclusionReference, TransclusionSource, Video, newBlockId, uniqueIdTypes,
+  IntegrationCard, IntegrationMention, Link, LinkCard, LinkMention, MathBlock, MathInline, Mention, MicrosoftFile, MicrosoftFolder, PageBreak,
+  Pdf, ItemsByLabel, RecentlyUpdated, SectionAnchor, Status, Subpages, Tab, TabLabel, TabPanel, Tabs, TableCell, TableHeader, TemplatePlaceholder, TrailingNode,
+  TransclusionReference, TransclusionSource, Video, newBlockId, olderUniqueIdTypes, uniqueIdTypes,
 } from "./extensions";
 
 /**
@@ -44,6 +44,7 @@ export const schemaExtensions: AnyExtension[] = [
     content: "block+ footnotes?",
   }),
   Heading,
+  SectionAnchor,
   UniqueID.configure({
     types: uniqueIdTypes,
     generateID: () => newBlockId(),
@@ -90,6 +91,8 @@ export const schemaExtensions: AnyExtension[] = [
   Embed,
   Mention,
   Subpages,
+  RecentlyUpdated,
+  ItemsByLabel,
   Columns,
   Column,
   Status,
@@ -103,6 +106,32 @@ export const schemaExtensions: AnyExtension[] = [
   FootnoteReference,
   IntegrationCard,
   IntegrationMention,
+  LinkCard,
+  LinkMention,
   MicrosoftFile,
   MicrosoftFolder,
 ];
+
+/** The `id` of diagrams and section anchors without UniqueID giving them one, so the schema stays 0.98.1's. */
+const diagramIds = Extension.create({
+  name: "diagramIds",
+  // UniqueID's, so the attribute comes first, as there.
+  priority: UniqueID.config.priority,
+  addGlobalAttributes: () => [{ types: ["sectionAnchor", "drawio", "excalidraw"], attributes: { id: { default: null } } }],
+});
+
+/**
+ * The extensions for a page on a server of Docmost 0.98.1 or newer (`docmost0981`) or an older one: the same schema, with
+ * the web editor's automatic changes of that version. Up to 0.98.0 it wrote an empty paragraph after a last block that
+ * isn't one and gave ids to paragraphs, headings and synced blocks only (FORMAT.md, "Block ids", "A paragraph at the
+ * end"); from 0.98.1 bound to a page it writes no such paragraph, and diagrams and section anchors get ids too.
+ */
+export function pageExtensions(docmost0981: boolean): AnyExtension[] {
+  return schemaExtensions.flatMap((extension) => {
+    if (extension.name === "trailingNode") return docmost0981 ? [] : [extension];
+    if (extension.name === "uniqueID" && !docmost0981) {
+      return [UniqueID.configure({ types: olderUniqueIdTypes, generateID: () => newBlockId() }), diagramIds];
+    }
+    return [extension];
+  });
+}

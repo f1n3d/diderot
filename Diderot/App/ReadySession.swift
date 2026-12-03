@@ -29,7 +29,7 @@ struct ReadySession: Sendable {
     /// Restored from the cache without reaching the server.
     var restoredOffline = false
 
-    /// The server's version if it is newer than the bundled editor's (Docmost 0.98.0, `Engine/`), which could damage
+    /// The server's version if it is newer than the bundled editor's (Docmost 0.98.1, `Engine/`), which could damage
     /// content it doesn't know: pages there open read-only. An unknown version counts as supported. Patch releases
     /// count too: 0.98.1 brought new blocks and a new Yjs layout for tables and footnotes.
     var newerServerVersion: String? { Self.isNewerThanEditor(serverVersion) ? serverVersion : nil }
@@ -41,6 +41,10 @@ struct ReadySession: Sendable {
     /// Docmost 0.98 or newer: dates can be added (an older server would drop them).
     var hasDocmost098Features: Bool { Self.supportsDocmost098(serverVersion) }
 
+    /// Docmost 0.98.1 or newer: the web editor no longer writes an empty paragraph after a last block that isn't one, so
+    /// the engine doesn't either.
+    var hasDocmost0981Features: Bool { Self.supportsDocmost0981(serverVersion) }
+
     static func supportsDocmost097(_ version: String?) -> Bool {
         majorMinor(version).map { $0 >= (0, 97) } ?? false
     }
@@ -49,9 +53,14 @@ struct ReadySession: Sendable {
         majorMinor(version).map { $0 >= (0, 98) } ?? false
     }
 
+    static func supportsDocmost0981(_ version: String?) -> Bool {
+        guard let release = majorMinor(version) else { return false }
+        return (release.0, release.1, patch(version) ?? 0) >= (0, 98, 1)
+    }
+
     static func isNewerThanEditor(_ version: String?) -> Bool {
         guard let release = majorMinor(version) else { return false }
-        return (release.0, release.1, patch(version) ?? 0) > (0, 98, 0)
+        return (release.0, release.1, patch(version) ?? 0) > (0, 98, 1)
     }
 
     private static func majorMinor(_ version: String?) -> (Int, Int)? {

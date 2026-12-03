@@ -431,6 +431,35 @@ struct ContentParserTests {
         #expect(audio.name == "memo.m4a")
     }
 
+    /// Docmost 0.98.1's link previews show as links and cards; an anchor shows nothing. Its lists of pages (recently
+    /// updated, by label) are blocks the reader doesn't know yet.
+    @Test func docmost0981Content() {
+        let page = "https://example.com/post"
+        let json: JSONValue = ["type": "doc", "content": [
+            ["type": "paragraph", "content": [
+                ["type": "text", "text": "read "],
+                ["type": "linkMention", "attrs": ["url": .string(page), "title": "A post"], "marks": [["type": "bold"]]],
+                ["type": "sectionAnchor", "attrs": ["id": "here"]],
+                ["type": "linkMention", "attrs": ["url": .string(page), "title": ""]],
+                ["type": "linkMention", "attrs": ["url": ""]],
+            ]],
+            ["type": "linkCard", "attrs": ["url": .string(page), "title": "A post", "description": "About it"]],
+            ["type": "recentlyUpdated", "attrs": ["scope": "current"]],
+        ]]
+        let doc = ContentDocument(json: json)
+        guard case .paragraph(let text) = doc.blocks[0].kind else { Issue.record("expected paragraph"); return }
+        #expect(text.inlines.count == 3)
+        guard case .text(let title, let style) = text.inlines[1] else { Issue.record("expected linked text"); return }
+        #expect(title == "A post")
+        #expect(style.bold)
+        #expect(style.link == Link(href: page))
+        guard case .text(let address, _) = text.inlines[2] else { Issue.record("expected linked text"); return }
+        #expect(address == page)
+        #expect(doc.blocks[1].kind == .integrationCard(IntegrationLink(url: page, provider: "")))
+        guard case .unknown(let type, _) = doc.blocks[2].kind else { Issue.record("expected an unknown block"); return }
+        #expect(type == "recentlyUpdated")
+    }
+
     @Test func calendarDays() {
         #expect(CalendarDay("2026-11-20")?.value == "2026-11-20")
         for invalid in ["2026-02-30", "2026-11-20T10:00:00Z", "20.11.2026", "2026-1-2", "", "0000-01-01"] {

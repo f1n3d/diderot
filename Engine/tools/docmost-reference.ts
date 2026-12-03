@@ -9,11 +9,11 @@ import { Superscript } from "@tiptap/extension-superscript";
 import SubScript from "@tiptap/extension-subscript";
 import { Typography } from "@tiptap/extension-typography";
 import { TextStyle } from "@tiptap/extension-text-style";
-import { Color } from "@tiptap/extension-color";
 import { Youtube } from "@tiptap/extension-youtube";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
 import { extensions as coreExtensions } from "@tiptap/core";
 import { Heading } from "editor-ext/lib/heading/heading";
+import { SectionAnchor } from "editor-ext/lib/section-anchor";
 import { Callout } from "editor-ext/lib/callout";
 import { Comment } from "editor-ext/lib/comment/comment";
 import { CustomCodeBlock } from "editor-ext/lib/custom-code-block";
@@ -33,7 +33,10 @@ import { Excalidraw } from "editor-ext/lib/excalidraw";
 import { Embed } from "editor-ext/lib/embed";
 import { Mention } from "editor-ext/lib/mention";
 import { Subpages } from "editor-ext/lib/subpages";
+import { RecentlyUpdated } from "editor-ext/lib/recently-updated";
+import { ItemsByLabel } from "editor-ext/lib/items-by-label";
 import { Highlight } from "editor-ext/lib/highlight";
+import { Color } from "editor-ext/lib/text-color";
 import { Indent } from "editor-ext/lib/indent";
 import { UniqueID } from "editor-ext/lib/unique-id";
 import { Columns, Column } from "editor-ext/lib/columns";
@@ -46,6 +49,7 @@ import { Footnotes, Footnote, FootnoteReference } from "editor-ext/lib/footnotes
 import { Tabs, Tab, TabLabel, TabPanel } from "editor-ext/lib/tabs";
 import { IntegrationCard, IntegrationMention } from "editor-ext/lib/integration-link";
 import { MicrosoftFile, MicrosoftFolder } from "editor-ext/lib/microsoft";
+import { LinkCard, LinkMention } from "editor-ext/lib/link-preview";
 
 export const docmostExtensions = [
   coreExtensions.TextDirection.configure({ direction: "auto" }),
@@ -62,8 +66,9 @@ export const docmostExtensions = [
     content: "block+ footnotes?",
   }),
   Heading,
+  SectionAnchor,
   UniqueID.configure({
-    types: ["heading", "paragraph", "transclusionSource"],
+    types: ["heading", "paragraph", "transclusionSource", "sectionAnchor", "drawio", "excalidraw"],
   }),
   Comment,
   TextAlign.configure({ types: ["heading", "paragraph"] }),
@@ -108,6 +113,8 @@ export const docmostExtensions = [
   Embed,
   Mention,
   Subpages,
+  RecentlyUpdated,
+  ItemsByLabel,
   Columns,
   Column,
   Status,
@@ -121,6 +128,8 @@ export const docmostExtensions = [
   FootnoteReference,
   IntegrationCard,
   IntegrationMention,
+  LinkCard,
+  LinkMention,
   MicrosoftFile,
   MicrosoftFolder,
 ] as any[];

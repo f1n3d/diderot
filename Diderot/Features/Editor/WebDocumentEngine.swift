@@ -428,6 +428,7 @@ final class WebDocumentEngine: DocumentEngine {
             "user": ["id": user.id, "name": user.displayName, "avatarUrl": user.avatarUrl ?? "", "color": "#0a84ff"],
             "unsent": unsent?.base64EncodedString() ?? "",
             "holds": holdsChanges,
+            "docmost0981": ready.hasDocmost0981Features,
         ]
         do {
             _ = try await page.callJavaScript("window.DocmostEngine.open(options);", arguments: ["options": options])
@@ -796,9 +797,22 @@ final class WebDocumentEngine: DocumentEngine {
             }
         case "unsupported":
             AppLog.ui.error("Engine closed the page: \(event.error ?? "?", privacy: .public)")
-            status = .failed(event.error ?? "")
             participants = []
+            guard event.live == true else {
+                status = .failed(event.error ?? "")
+                onFailure?(.unsupportedContent)
+                return
+            }
+            // A collaborator's change the editor can't follow, once the page was live: read-only at once, as the engine
+            // takes no more edits; it is still connected, so what the server hasn't confirmed is kept before it closes.
             onFailure?(.unsupportedContent)
+            let attempt = opens
+            Task {
+                await saveUnsentChanges()
+                guard opens == attempt else { return }
+                unload()
+                status = .failed(event.error ?? "")
+            }
         case "authenticationFailed":
             AppLog.ui.error("Live connection refused: \(event.error ?? "?", privacy: .public)")
             status = .failed(event.error ?? "")
@@ -851,6 +865,9 @@ struct EngineEvent: Decodable {
     let scope: String?
     /// "permissions" (Docmost 0.97's `page.permissions`): "write", "read" or "none".
     let access: String?
+    /// "unsupported": the page was live (a collaborator's change the editor can't follow); its connection stays until
+    /// the app closes it.
+    let live: Bool?
 
     /// Read one by one: the web client's entries have only `name` and `color`, no user id, and an entry that doesn't
     /// read (a number for a name) is left out; it emptied the whole list.
