@@ -1968,6 +1968,24 @@ struct DocumentModelTests {
         #expect(engine.lifecycle == ["close", "open", "close"])
     }
 
+    /// Content the editor can't follow that a collaborator brings while the page is live (Docmost 0.98.1's order of table
+    /// columns): the page closes the still connected engine in turn, so a pull to refresh opens it only after the close
+    /// kept what the server hasn't confirmed. The engine closed it in a task of its own, beside the reopen.
+    @Test(.timeLimit(.minutes(1))) func unsupportedChangeWhileLiveClosesBeforeReopening() async throws {
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
+        let model = try Self.model(engine)
+        engine.status = .failed("unsupported change")
+        engine.onFailure?(.unsupportedContent)
+        #expect(!model.isEditable)
+
+        model.resume()
+        await model.suspend().value
+
+        // Closed before the reopen; the fake's status stays "failed" (a real engine is idle once closed), so `resume`
+        // closes it once more.
+        #expect(engine.lifecycle == ["close", "close", "open", "close"])
+    }
+
     /// Leaving the page while an upload runs keeps its engine open for the upload's insert and closes it after the last
     /// one: the uploads used to end up only in the page's attachments. Back on the page, it stays open.
     @Test(.timeLimit(.minutes(1))) func leavingDuringAnUploadClosesAfterIt() async throws {

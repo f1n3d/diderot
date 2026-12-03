@@ -15,8 +15,13 @@ import { customAlphabet } from "nanoid";
 /** New block ids: 12 random lowercase letters. */
 export const newBlockId = customAlphabet("abcdefghijklmnopqrstuvwxyz", 12);
 
-/** The blocks UniqueID gives an id (`attrs.id`), as Docmost's editor does. */
-export const uniqueIdTypes = ["heading", "paragraph", "transclusionSource"];
+/**
+ * The nodes UniqueID gives an id (`attrs.id`), as Docmost's editor does since 0.98.1, which added section anchors and
+ * the diagrams.
+ */
+export const uniqueIdTypes = ["heading", "paragraph", "transclusionSource", "sectionAnchor", "drawio", "excalidraw"];
+/** Up to Docmost 0.98.0: an id on a diagram would be a change to the page of the engine's own, on every open. */
+export const olderUniqueIdTypes = ["heading", "paragraph", "transclusionSource"];
 
 /** Attributes given as a whole spec rather than as a default value (`required`, `string`). */
 const attributeSpecs = new WeakSet<Partial<Attribute>>();
@@ -28,6 +33,8 @@ function attributeSpec(spec: Partial<Attribute>) {
 const required = attributeSpec({ isRequired: true });
 /** A string attribute with its default; ProseMirror refuses other values (the attribute's `validate`). */
 const string = (value: string) => attributeSpec({ default: value, validate: "string" });
+/** A boolean attribute with its default; ProseMirror refuses other values. */
+const boolean = (value: boolean) => attributeSpec({ default: value, validate: "boolean" });
 
 /**
  * A node type with its schema fields and attributes, in the order they appear in the JSON: a default value each
@@ -58,12 +65,30 @@ export const DetailsSummary = docmostNode("detailsSummary", { group: "block", co
 export const DetailsContent = docmostNode("detailsContent", { group: "block", content: "block*", selectable: false, defining: true });
 export const MathBlock = docmostNode("mathBlock", { group: "block", atom: true, isolating: true }, { text: "" });
 export const PageBreak = docmostNode("pageBreak", { group: "block", atom: true, selectable: true });
-export const Subpages = docmostNode("subpages", { group: "block", atom: true, draggable: true, isolating: true }, { sortBy: "default" });
+/** `heading` and `hideHeading`: Docmost 0.98.1's title above the list ("" shows the web's default title). */
+export const Subpages = docmostNode("subpages", { group: "block", atom: true, draggable: true, isolating: true }, { sortBy: "default", heading: string(""), hideHeading: boolean(false) });
+
+const pageList = { group: "block", atom: true, draggable: true, isolating: true };
+/**
+ * The pages changed last (Docmost 0.98.1), from the page's space (`scope` "current"), chosen spaces or the workspace,
+ * filtered by space ids and labels. As text it is its title, "Recently updated", unless the title is hidden.
+ */
+export const RecentlyUpdated = docmostNode("recentlyUpdated", pageList, {
+  limit: 15, scope: "current", spaceIds: [], excludeSpaceIds: [], labels: [], excludeLabels: [], match: "any", hideHeading: boolean(false),
+}).extend({
+  extendNodeSchema: (extension) =>
+    extension.name === "recentlyUpdated" ? { leafText: (node: PMNode) => (node.attrs.hideHeading ? "" : "Recently updated") } : {},
+});
+/** The pages with chosen labels (Docmost 0.98.1), with its settings in its attributes. */
+export const ItemsByLabel = docmostNode("itemsByLabel", pageList, {
+  labels: [], match: "any", excludeLabels: [], scope: "current", spaceIds: [], sortBy: "title", sortDirection: "asc", limit: 15,
+  heading: "", showLabels: false, showSpace: false, excludeCurrentPage: false,
+});
 export const Columns = docmostNode("columns", { group: "block", content: "column+", defining: true, isolating: true }, { layout: "two_equal", widthMode: "normal" });
 export const Column = docmostNode("column", { group: "block", content: "block+", selectable: false, defining: true, isolating: true }, { width: null });
 export const TransclusionSource = docmostNode("transclusionSource", {
   group: "block",
-  content: "(paragraph | heading | blockquote | codeBlock | horizontalRule | bulletList | orderedList | taskList | image | video | audio | attachment | callout | details | embed | mathBlock | table | drawio | excalidraw | pdf | subpages | columns | youtube)+",
+  content: "(paragraph | heading | blockquote | codeBlock | horizontalRule | bulletList | orderedList | taskList | image | video | audio | attachment | callout | details | embed | mathBlock | table | drawio | excalidraw | pdf | subpages | recentlyUpdated | itemsByLabel | columns | youtube)+",
   defining: true,
   isolating: true,
 });
@@ -188,7 +213,7 @@ export const CodeBlock = TiptapCodeBlock.extend({ priority: 101, selectable: tru
 
 // MARK: Tables
 
-const cellContent = "(paragraph | heading | bulletList | orderedList | taskList | blockquote | callout | image | video | audio | subpages | attachment | mathBlock | details | codeBlock)+";
+const cellContent = "(paragraph | heading | bulletList | orderedList | taskList | blockquote | callout | image | video | audio | subpages | recentlyUpdated | itemsByLabel | attachment | mathBlock | details | codeBlock)+";
 const cellAttributes = { align: { default: null }, backgroundColor: { default: null }, backgroundColorName: { default: null } };
 
 export const TableCell = TiptapTableCell.extend({
@@ -207,10 +232,12 @@ export const TableHeader = TiptapTableHeader.extend({
 // MARK: Files and embeds
 
 const media = { group: "block", atom: true, defining: true, draggable: true, isolating: true };
-const diagram = { src: "", title: undefined, alt: undefined, width: null, height: null, size: null, aspectRatio: null, align: "center", attachmentId: undefined };
+/** `draftId` (Docmost 0.98.1): the web editor's unsaved drawing, until it becomes the attachment. */
+const diagram = { src: "", title: undefined, alt: undefined, width: null, height: null, size: null, aspectRatio: null, align: "center", draftId: null, attachmentId: undefined };
 
+/** `href` (Docmost 0.98.1): where the image links to. */
 export const Image = docmostNode("image", { ...media, inline: false }, {
-  src: "", width: null, height: null, align: "center", alt: undefined, attachmentId: undefined, size: null, aspectRatio: null, placeholder: null,
+  src: "", width: null, height: null, align: "center", alt: undefined, href: null, attachmentId: undefined, size: null, aspectRatio: null, placeholder: null,
 });
 export const Video = docmostNode("video", media, {
   src: "", alt: undefined, attachmentId: undefined, width: null, height: null, size: null, align: "center", aspectRatio: null, placeholder: null,
@@ -221,7 +248,8 @@ export const Pdf = docmostNode("pdf", media, { src: "", name: undefined, attachm
 export const Attachment = docmostNode("attachment", { ...media, inline: false }, { url: "", name: undefined, mime: undefined, size: null, attachmentId: undefined, placeholder: null });
 export const Drawio = docmostNode("drawio", { ...media, inline: false }, diagram);
 export const Excalidraw = docmostNode("excalidraw", { ...media, inline: false }, diagram);
-export const Embed = docmostNode("embed", { ...media, inline: false }, { src: "", provider: "", align: "center", width: 800, height: 600 });
+/** `widthPercent` (Docmost 0.98.1): the width as a share of the page, over `width`. */
+export const Embed = docmostNode("embed", { ...media, inline: false }, { src: "", provider: "", align: "center", width: 800, widthPercent: null, height: 600 });
 
 // MARK: Inline nodes and marks
 
@@ -232,6 +260,8 @@ export const Mention = docmostNode("mention", { ...inline, priority: 101, select
   id: null, label: null, entityType: null, entityId: null, slugId: null, creatorId: null, anchorId: null,
 });
 export const MathInline = docmostNode("mathInline", inline, { text: "" });
+/** A place in the text that a link can point to (Docmost 0.98.1), named by `id`; it shows nothing. */
+export const SectionAnchor = docmostNode("sectionAnchor", { ...inline, selectable: false }, { id: null });
 export const Status = docmostNode("status", { ...inline, selectable: true, draggable: true }, { text: "", color: "gray" });
 
 /**
@@ -277,6 +307,11 @@ export const Comment = Mark.create({
 /** A link to an issue, pull request, design, … shown as a card or, inline, as a chip; `provider` names the service. */
 export const IntegrationCard = docmostNode("integrationCard", { group: "block", inline: false, atom: true, draggable: true, defining: true, isolating: true }, { url: "", provider: "" });
 export const IntegrationMention = docmostNode("integrationMention", { group: "inline", inline: true, atom: true, selectable: true, draggable: false }, { url: "", provider: "" });
+
+/** A web page's preview (Docmost 0.98.1) as a card or, inline, as a chip: its address, title, description and images. */
+const preview = { url: "", title: null, description: null, image: null, icon: null };
+export const LinkCard = docmostNode("linkCard", { group: "block", inline: false, atom: true, draggable: true, defining: true, isolating: true }, preview);
+export const LinkMention = docmostNode("linkMention", { group: "inline", inline: true, atom: true, selectable: true, draggable: false }, preview);
 
 const microsoftBlock = { group: "block", inline: false, atom: true, draggable: true, defining: true, isolating: true };
 /**

@@ -240,8 +240,18 @@ final class EngineConnection {
     /// The engine failed (`onFailure`).
     private func failed(_ failure: EngineFailure) {
         switch failure {
-        // Like a failed start: read-only, and `resume` tries again.
+        // Like a failed start: read-only, and `resume` tries again. Also once live, when a collaborator's change brings
+        // what the editor can't follow (Docmost 0.98.1's order of table columns or footnotes).
         case .unsupportedContent:
+            // Input the engine hadn't taken goes in once it is back, as after an error.
+            owner?.connectionKeepsInput()
+            if isLive {
+                // The engine unbound its editor but is still connected: closed in turn, as leaving closes it, so what the
+                // server hasn't confirmed is kept before a `resume` (pull to refresh) opens it again.
+                suspend()
+            } else {
+                owner?.connectionEndsEditing()
+            }
             readOnlyReason = .notConnected
             owner?.connectionSays(String(localized: "This page has content that this version of the app can't edit yet. You can edit it in the web editor."))
         case .connectionRefused:

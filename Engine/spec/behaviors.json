@@ -1,5 +1,5 @@
 {
- "docmost": "v0.98.0",
+ "docmost": "v0.98.1",
  "blockIds": {
   "lengths": [
    12
@@ -345,6 +345,7 @@
      "width": null,
      "height": null,
      "align": "center",
+     "href": null,
      "size": null,
      "aspectRatio": null,
      "placeholder": null
@@ -17032,7 +17033,9 @@
     "type": "subpages",
     "attrs": {
      "dir": "auto",
-     "sortBy": "title-asc"
+     "sortBy": "title-asc",
+     "heading": "",
+     "hideHeading": false
     }
    },
    {

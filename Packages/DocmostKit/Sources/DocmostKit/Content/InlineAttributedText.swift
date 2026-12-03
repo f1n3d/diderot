@@ -309,6 +309,10 @@ public enum InlineAttributedText {
         case "date": return CalendarDay(node.string("date"))?.label() ?? "📅"
         case "templatePlaceholder": return node.string("hint") ?? ""
         case "templateVariable": return node.string("name") ?? ""
+        // Docmost 0.98.1: a web page's preview by its title or address, and an anchor for links, which the reader leaves
+        // out; while editing it shows, so it isn't deleted unseen.
+        case "linkMention": return node.string("title").flatMap { $0.isEmpty ? nil : $0 } ?? node.string("url") ?? ""
+        case "sectionAnchor": return "§"
         default: return "\u{FFFC}"
         }
     }

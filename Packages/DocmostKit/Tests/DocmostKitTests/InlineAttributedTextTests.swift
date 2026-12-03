@@ -79,6 +79,20 @@ struct InlineAttributedTextTests {
         #expect(InlineAttributedText.inlines(from: text) == nodes)
     }
 
+    /// Docmost 0.98.1's link preview and anchor survive editing like the other atoms: the preview shows its title, the
+    /// anchor a section sign, so it isn't deleted unseen.
+    @Test func keepsDocmost0981Atoms() {
+        let nodes = [
+            PMNode(type: "text", text: "see "),
+            PMNode(type: "linkMention", attrs: ["url": "https://example.com", "title": "Example"]),
+            PMNode(type: "sectionAnchor", attrs: ["id": "here"]),
+            PMNode(type: "linkMention", attrs: ["url": "https://example.com/a", "title": .null]),
+        ]
+        let text = InlineAttributedText.attributedString(from: nodes)
+        #expect(String(text.characters) == "see Example§https://example.com/a")
+        #expect(InlineAttributedText.inlines(from: text) == nodes)
+    }
+
     @Test func lineBreaksNeverReachTheEditorAsReturn() {
         let formula = PMNode(type: "mathInline", attrs: ["text": "a \\\\\nb"])
         let text = InlineAttributedText.attributedString(from: [formula])

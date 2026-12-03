@@ -9,12 +9,12 @@ import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import { ChangeHold, connection } from "./connection";
 import { fits, type Place } from "./fits";
-import { bindingChanges } from "./guards";
+import { bindingChanges, bringsLayout } from "./guards";
 import { columnCountEdit, conversions, convertEdit, referenceEdit, toggleDetailsEdit, unsyncEdit, type Kind } from "./conversions";
 import { backspaceEdit, backspacePlan, enterEdit, enterLinesEdit, type BackspacePlan, type Cursor, type KeyEdit } from "./keys";
 import { ListJoiner } from "./extensions";
 import { DocumentSchedule, documentDelay } from "./schedule";
-import { editorOptions, schemaExtensions } from "./schema";
+import { editorOptions, pageExtensions, schemaExtensions } from "./schema";
 import { applyPlacement, applySteps, itemLevelSteps, locate, pathOf, setCommentResolved, unsetComment, type Placement, type Step, type Target } from "./steps";
 import { runTableCommand, tableAround, type TableCommand } from "./tables";
 
@@ -42,6 +42,11 @@ type OpenOptions = {
    * a page's verification back, the app asks for the page's status first.
    */
   holds?: boolean;
+  /**
+   * The server runs Docmost 0.98.1 or newer: the engine makes that version's automatic changes (`pageExtensions`), no
+   * empty paragraph after the last block and ids for diagrams too. Default false, 0.98.0's.
+   */
+  docmost0981?: boolean;
 };
 
 function emit(type: string, payload: Record<string, unknown> = {}) {
@@ -73,6 +78,17 @@ class DocmostEngine {
   private failed = false;
   /** With `OpenOptions.holds`: what of the page's changes may go out. */
   private hold?: ChangeHold;
+  /** Stops watching the shared document for Docmost's layout attributes (`watchLayout`). */
+  private unwatchLayout?: () => void;
+  /** `OpenOptions.docmost0981`. */
+  private docmost0981 = false;
+  /**
+   * Set when a collaborator's change unbound the editor (`watchLayout`): a reconnect binds it no more, as it would close
+   * the connection while the app still saves what the server hasn't confirmed.
+   */
+  private unbound = false;
+  /** The page as the editor had it when it was unbound, for `unsentChanges`. */
+  private unboundDocument?: JSONContent;
 
   open(options: OpenOptions) {
     this.close();
@@ -85,6 +101,7 @@ class DocmostEngine {
     let token = options.token;
     let connects = 0;
     this.hold = options.holds ? new ChangeHold(() => this.emitUnconfirmed()) : undefined;
+    this.docmost0981 = options.docmost0981 ?? false;
     const { socket, provider } = connection(options.wsUrl, {
       name: `page.${options.pageId}`,
       token: async () => {
@@ -97,9 +114,10 @@ class DocmostEngine {
         if (this.hold) emit("held", { connect: this.hold.connects });
       },
       onSynced: ({ state }) => {
-        if (state && !this.editor && !this.attachEditor()) return;
+        if (state && !this.editor && !this.unbound && !this.attachEditor()) return;
         emit("synced", { synced: state });
-        if (state) this.documents.change(0);
+        // Unbound (`watchLayout`), there is no editor whose document could go out: the app keeps the one it has.
+        if (state && !this.unbound) this.documents.change(0);
       },
       onAuthenticationFailed: ({ reason }) => emit("authenticationFailed", { error: reason }),
       // "readonly" when the server lets the connection only read (a reader, a page in the trash).
@@ -133,6 +151,8 @@ class DocmostEngine {
 
   close() {
     this.documents.cancel();
+    this.unwatchLayout?.();
+    this.unwatchLayout = undefined;
     this.editor?.destroy();
     this.provider?.destroy();
     this.socket?.destroy();
@@ -143,6 +163,8 @@ class DocmostEngine {
     this.host = undefined;
     this.failed = false;
     this.hold = undefined;
+    this.unbound = false;
+    this.unboundDocument = undefined;
   }
 
   /**
@@ -186,11 +208,12 @@ class DocmostEngine {
     if (!this.provider.hasUnsyncedChanges && !this.hold?.withheld) return { changes: "", document: null };
     // In the same answer, so the app needn't ask for the document and decode it only to store it again; this runs every
     // 2 s while someone types offline.
-    return { changes: base64(Y.encodeStateAsUpdate(this.provider.document)), document: this.editor ? JSON.stringify(this.editor.getJSON()) : null };
+    const document = this.editor?.getJSON() ?? this.unboundDocument;
+    return { changes: base64(Y.encodeStateAsUpdate(this.provider.document)), document: document ? JSON.stringify(document) : null };
   }
 
   getDocument(): JSONContent {
-    return this.editor?.getJSON() ?? { type: "doc", content: [] };
+    return this.editor?.getJSON() ?? this.unboundDocument ?? { type: "doc", content: [] };
   }
 
   /**
@@ -557,9 +580,10 @@ class DocmostEngine {
         element: this.host,
         editable: true,
         // After the server's list, as the web client has its own: lists that come to lie next to each other join.
-        extensions: [...schemaExtensions, ListJoiner, Collaboration.configure({ document: ydoc, provider: synced })],
+        extensions: [...pageExtensions(this.docmost0981), ListJoiner, Collaboration.configure({ document: ydoc, provider: synced })],
         onUpdate: () => this.documents.change(documentDelay),
       });
+      this.watchLayout(ydoc);
     } catch (error) {
       // Bound halfway at most: closed, and the app takes it for a start that failed.
       emit("error", { error: String(error) });
@@ -568,6 +592,34 @@ class DocmostEngine {
       return false;
     }
     return true;
+  }
+
+  /**
+   * A collaborator's change that brings Docmost 0.98.1's order of table columns or footnotes (`bringsLayout`) unbinds
+   * the editor at once, before it writes again: the binding would show such a table's cells in their old columns, and
+   * its plugins (the trailing paragraph, the footnotes section) write after others' changes too. The connection stays,
+   * so the app can keep what the server hasn't confirmed (`unsentChanges`); it closes the page then, read-only.
+   */
+  private watchLayout(ydoc: Y.Doc) {
+    const fragment = ydoc.getXmlFragment("default");
+    const watch = (events: Y.YEvent<any>[]) => {
+      if (!this.editor || !bringsLayout(events)) return;
+      this.unwatchLayout?.();
+      this.unwatchLayout = undefined;
+      this.documents.cancel();
+      const editor = this.editor;
+      this.editor = undefined;
+      this.unbound = true;
+      this.unboundDocument = editor.getJSON();
+      try {
+        editor.destroy();
+      } catch (error) {
+        emit("error", { error: String(error) });
+      }
+      emit("unsupported", { error: "unsupported change", live: true });
+    };
+    fragment.observeDeep(watch);
+    this.unwatchLayout = () => fragment.unobserveDeep(watch);
   }
 
   /** Applied (true), refused (false) or no engine to take it (null), as the block operations above return. */

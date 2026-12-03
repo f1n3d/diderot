@@ -10,6 +10,7 @@
 #   AREA=schnell Tools/run-uitests.sh   # one app area: schnell (10 core tests), editor, bloecke, seiten, datenbanken, server
 #   PORT=3001 Tools/run-uitests.sh      # against the Docmost 0.97 dev instance (~/Repositories/docmost-dev-097)
 #   PORT=3002 Tools/run-uitests.sh      # against the Docmost 0.98 dev instance (~/Repositories/docmost-dev-098)
+#   PORT=3003 Tools/run-uitests.sh      # against the Docmost 0.98.1 dev instance (~/Repositories/docmost-dev-0981)
 #
 # Each run makes its test page anew: "Editor-Test" at the root of the space "demo" (DOCMOST_UITEST_PAGE_TITLE,
 # DOCMOST_UITEST_SPACE_SLUG). A page of that title there from an earlier run is deleted for good, with its subpages.

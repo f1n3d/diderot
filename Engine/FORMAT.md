@@ -3,8 +3,11 @@
 The engine edits a page through a ProseMirror document bound to the page's Yjs document. Whatever the engine's schema
 can't hold is lost when it writes back, so the schema must match the one the Docmost server and its web editor use,
 and the engine must make the same automatic changes to documents that the web editor makes. This file describes both
-for **Docmost v0.98.0**, the newest version the app supports (newer servers open pages read-only, see
-`ReadySession.isNewerThanEditor`). Docmost 0.97 has the same format without dates, template hints, Microsoft 365 files
+for **Docmost v0.98.1**, the newest version the app supports (newer servers open pages read-only, see
+`ReadySession.isNewerThanEditor`; patch releases count, as 0.98.1 changed the format). Docmost 0.98.0 has the same format
+without link previews, section anchors, the lists "Recently updated" and "Pages by label", linked images, an embed's
+`widthPercent`, a diagram's `draftId` and id, a subpages list's heading, and the order of table columns and footnotes
+kept apart from their content ("Child order"). Docmost 0.97 has 0.98.0's format without dates, template hints, Microsoft 365 files
 and folders and the audio's `name`; Docmost 0.96 also without tabs, integration links and the attributes `sortBy`
 (sub-pages) and `integrationProvider` (links). The app offers each only on servers that know it.
 
@@ -84,7 +87,10 @@ TipTap's StarterKit provides most of these unchanged; Docmost adds block ids and
 | `detailsContent` | `block*` | block | defining, not selectable | |
 | `mathBlock` | | block | atom, isolating | `text` = `""` |
 | `pageBreak` | | block | atom, selectable | |
-| `subpages` | | block | atom, draggable, isolating | |
+| `subpages` | | block | atom, draggable, isolating | `sortBy` = `"default"`, `heading` = `""` and `hideHeading` = false (0.98.1, validated) |
+| `recentlyUpdated` | | block | atom, draggable, isolating | `limit` = 15, `scope` = `"current"`, `spaceIds`, `excludeSpaceIds`, `labels`, `excludeLabels` = `[]`, `match` = `"any"`, `hideHeading` = false (validated) |
+| `itemsByLabel` | | block | atom, draggable, isolating | `labels` = `[]`, `match` = `"any"`, `excludeLabels` = `[]`, `scope` = `"current"`, `spaceIds` = `[]`, `sortBy` = `"title"`, `sortDirection` = `"asc"`, `limit` = 15, `heading` = `""`, `showLabels`, `showSpace`, `excludeCurrentPage` = false |
+| `linkCard` | | block | atom, defining, draggable, isolating, not inline | `url` = `""`, `title`, `description`, `image`, `icon` |
 | `columns` | `column+` | block | defining, isolating | `layout` = `"two_equal"`, `widthMode` = `"normal"` |
 | `column` | `block+` | block | defining, isolating, not selectable | `width` |
 | `transclusionSource` | see below | block | defining, isolating | `id` |
@@ -101,12 +107,19 @@ TipTap's StarterKit provides most of these unchanged; Docmost adds block ids and
 - `details` is a toggle: a one-line summary and the content that opens below it.
 - `mathBlock` (and `mathInline` below) hold LaTeX in `text`.
 - `subpages` lists the page's child pages; `sortBy` (default `"default"`) is the order the web lists them in:
-  `"default"` (as in the page tree), `"title-asc"` or `"recent"`.
+  `"default"` (as in the page tree), `"title-asc"` or `"recent"`. From 0.98.1 a title stands above the list: `heading`,
+  or the web's own where it is empty, unless `hideHeading`. Both must be of their type (ProseMirror's `validate`).
+- `recentlyUpdated` and `itemsByLabel` (0.98.1) list pages the server finds when the page shows: the ones changed last,
+  or the ones with the chosen labels, from the page's space (`scope` `"current"`), chosen spaces (`"spaces"`) or the
+  whole workspace. They come right after `subpages` in the schema and may stand where it may (table cells, synced
+  blocks). As text (`leafText`) "Recently updated" is its title, nothing with `hideHeading`; "Pages by label" has none.
+- `linkCard` (0.98.1) previews a web page as a card: its address and what the server read from it. It comes after
+  `integrationMention` in the schema, with `linkMention`, its inline form; only the Microsoft 365 types follow them.
 - `columns` lays out two or more `column`s; `layout` names the column widths, `width` overrides one column's.
 - A synced block (`transclusionSource`) holds blocks that other pages show through a `transclusionReference`. It may
   contain `paragraph`, `heading`, `blockquote`, `codeBlock`, `horizontalRule`, `bulletList`, `orderedList`,
   `taskList`, `image`, `video`, `audio`, `attachment`, `callout`, `details`, `embed`, `mathBlock`, `table`, `drawio`,
-  `excalidraw`, `pdf`, `subpages`, `columns` and `youtube`, one or more in any order.
+  `excalidraw`, `pdf`, `subpages`, `recentlyUpdated`, `itemsByLabel`, `columns` and `youtube`, one or more in any order.
 - `base` shows the database on the page `pageId`; `pendingKey` is the web editor's.
 - `tabs` shows one `tab` at a time: each has a one-line label (`tabLabel`) and its blocks (`tabPanel`), and an `id`
   (see "Tab ids"). Tabs come after the toggle types in the schema. They may sit at the top level, in callouts, columns,
@@ -129,25 +142,28 @@ TipTap's table extension, with Docmost's limits on cell content and three more c
 | `tableHeader` | see below | | isolating, table role `header_cell` | as `tableCell` |
 
 A cell holds one or more of `paragraph`, `heading`, `bulletList`, `orderedList`, `taskList`, `blockquote`, `callout`,
-`image`, `video`, `audio`, `subpages`, `attachment`, `mathBlock`, `details` and `codeBlock`. No tables in tables.
+`image`, `video`, `audio`, `subpages`, `recentlyUpdated`, `itemsByLabel`, `attachment`, `mathBlock`, `details` and
+`codeBlock`. No tables in tables.
 
 ### Files and embeds
 
 | Node | Group | Flags | Attributes |
 |---|---|---|---|
-| `image` | block | atom, defining, draggable, isolating, not inline | `src` = `""`, `alt` *unset*, `attachmentId` *unset*, `width`, `height`, `aspectRatio`, `size`, `align` = `"center"`, `placeholder` |
+| `image` | block | atom, defining, draggable, isolating, not inline | `src` = `""`, `alt` *unset*, `attachmentId` *unset*, `width`, `height`, `aspectRatio`, `size`, `align` = `"center"`, `placeholder`, `href` (0.98.1) |
 | `video` | block | atom, defining, draggable, isolating | as `image` |
 | `audio` | block | atom, defining, draggable, isolating | `src` = `""`, `name` *unset*, `attachmentId` *unset*, `size`, `placeholder` |
 | `pdf` | block | atom, defining, draggable, isolating | `src` = `""`, `attachmentId` *unset*, `name` *unset*, `size`, `width` = 800, `height` = 600, `placeholder` |
 | `attachment` | block | atom, defining, draggable, isolating, not inline | `url` = `""`, `attachmentId` *unset*, `name` *unset*, `mime` *unset*, `size`, `placeholder` |
-| `drawio` | block | atom, defining, draggable, isolating, not inline | `src` = `""`, `alt` *unset*, `title` *unset*, `attachmentId` *unset*, `width`, `height`, `aspectRatio`, `size`, `align` = `"center"` |
+| `drawio` | block | atom, defining, draggable, isolating, not inline | `src` = `""`, `alt` *unset*, `title` *unset*, `attachmentId` *unset*, `width`, `height`, `aspectRatio`, `size`, `align` = `"center"`, `draftId` and `id` (0.98.1) |
 | `excalidraw` | block | as `drawio` | as `drawio` |
-| `embed` | block | atom, defining, draggable, isolating, not inline | `src` = `""`, `provider` = `""`, `width` = 800, `height` = 600, `align` = `"center"` |
+| `embed` | block | atom, defining, draggable, isolating, not inline | `src` = `""`, `provider` = `""`, `width` = 800, `widthPercent` (0.98.1), `height` = 600, `align` = `"center"` |
 | `youtube` | block | draggable, not inline | TipTap's YouTube node: `src`, `start` = 0, `width` = 640, `height` = 480 |
 | `microsoftFile` | block | atom, defining, draggable, isolating, not inline | `items` = `[]`, `width` = 800, `height` = 600, `align` = `"center"`, `pendingKey` |
 | `microsoftFolder` | block | atom, defining, draggable, isolating, not inline | `driveId` = `""`, `itemId` = `""`, `webUrl` = `""`, `name` = `""` |
 
-Uploaded files point to their attachment (`attachmentId`) and its address (`src`, for attachments `url`). Since 0.98 an
+Uploaded files point to their attachment (`attachmentId`) and its address (`src`, for attachments `url`). From 0.98.1
+an image may link somewhere (`href`), an embed may take a share of the page's width (`widthPercent`, over `width`), and
+a diagram has a block id and, while drawn in the web editor, its unsaved drawing (`draftId`). Since 0.98 an
 audio block also has the file's name (`name`, *unset*: older ones have none, and the web then shows the last part of
 `src`).
 
@@ -164,10 +180,13 @@ keeps only `https://` addresses on `sharepoint.com` and its subdomains. They com
 | `status` | | inline, atom, selectable, draggable | `text` = `""`, `color` = `"gray"` |
 | `footnoteReference` | `text*` | inline, atom, draggable | `data-id`, `referenceNumber`, `href`, `class` = `"footnote-ref"` |
 | `integrationMention` | | inline, atom, selectable, not draggable | `url` = `""`, `provider` = `""` |
+| `linkMention` | | inline, atom, selectable, not draggable | as `linkCard` |
+| `sectionAnchor` | | inline, atom, not selectable | `id` |
 | `date` | | inline, atom | `date` |
 | `templatePlaceholder` | | inline, atom | `hint` = `""`, a string |
 
-All seven are in the group `inline`. A mention points to a user or a page (`entityType` `"user"` or `"page"`,
+All nine are in the group `inline`. `sectionAnchor` (0.98.1) marks a place in the text that a link can point to; it
+shows nothing and comes right after `heading` in the schema. A mention points to a user or a page (`entityType` `"user"` or `"page"`,
 `entityId`, for pages also `slugId`). The mention node comes third in the schema, right after the code block.
 `integrationMention` is the inline form of `integrationCard`.
 
@@ -212,8 +231,9 @@ also those made by code and those that apply changes from other users (Yjs), so 
 
 ### Block ids
 
-Paragraphs, headings and synced blocks carry an `id`: 12 random lowercase letters (`a`–`z`). TipTap's UniqueID
-extension assigns them, configured with these three types and this id format, and follows TipTap's rules: a change
+Paragraphs, headings and synced blocks carry an `id`: 12 random lowercase letters (`a`–`z`); from 0.98.1 section anchors
+and diagrams (`drawio`, `excalidraw`) do too, which older servers keep without reading. TipTap's UniqueID extension
+assigns them, configured with these six types and this id format, and follows TipTap's rules: a change
 gives new and changed blocks without an id one; changes from other users are left alone; once a page has synced, every
 block still without an id gets one.
 
@@ -243,6 +263,12 @@ If the last block (before the footnotes section, if there is one) isn't a paragr
 there is always a place to type below a table, an image or a list. This is checked after every transaction once the
 document has changed, including changes from other users, and also for the first transaction on a document that
 needs the paragraph.
+
+From 0.98.1 the web editor does this only without live collaboration, as the server's extensions still do (so `spec/`
+has it). Bound to a page, it shows an empty line there instead and writes the paragraph once one types into it. The
+engine then leaves the paragraph out (`OpenOptions.docmost0981`, `pageExtensions` in src/schema.ts); the app puts a new
+paragraph at the end when one taps below the last block. On older servers the engine also gives only paragraphs,
+headings and synced blocks ids, as their web editor does.
 
 ### No indentation in lists and tables
 
@@ -289,6 +315,18 @@ the engine adds it to its editor on its own (`ListJoiner`). Unlike the client's,
 changes, not after a collaborator's or after undo and redo: two clients that both join what a third one left would each
 move the items, and the page would hold them twice.
 
+## Child order (0.98.1)
+
+From 0.98.1 a table may show its columns in another order than its rows hold their cells, and the footnotes section
+its footnotes in another order than it holds them: moving a column through Docmost's block edits (its API) changes
+attributes, not the cells, so collaborators' edits in the cells stay where they are. The order lives in attributes the
+schema doesn't have: `docmostTableColumns` on the table, `docmostColumnBasis` on each row, `docmostColumnId` on the
+cells and `docmostFootnoteOrder` on the footnotes section. Docmost's client reads the children in that order through
+its own change to y-tiptap (AGPL), which the engine doesn't have. Bound to such a page, its binding would show the
+cells in their old columns, and its next write there would drop the attributes, as y-tiptap removes those the schema
+doesn't know. So the engine edits no page that holds one (`bindingChanges`), and a collaborator's change that brings
+one closes the page while it is open (`watchLayout` in src/engine.ts): read-only, the web editor edits it.
+
 ## Left out
 
 The engine never types, pastes, clicks or selects: the app does that natively and sends whole blocks. So everything
@@ -303,11 +341,11 @@ reference (type a character, delete it); the engine doesn't, as it never makes s
 
 ## A newer Docmost
 
-1. Check out the new version next to this repository: `git -C ../docmost checkout v0.98.0`. (0.97.0 came without a Git
+1. Check out the new version next to this repository: `git -C ../docmost checkout v0.98.1`. (0.97.0 came without a Git
    tag at first: the tag was set locally on its release commit, `git -C ../docmost tag v0.97.0 e113d652`.)
 2. If the server's extension list changed (`apps/server/src/collaboration/collaboration.util.ts`), update
    `tools/docmost-reference.ts`. A package the new extensions import goes into the development dependencies, in
-   Docmost's version (0.98's dates brought `date-fns`).
+   Docmost's version (0.98's dates brought `date-fns`; 0.98.1's page lists `uuid` and `validator`).
 3. `pnpm run observe` records the new version in `spec/`; `git diff spec` shows what changed.
 4. Describe the changes here, adapt `src/extensions.ts` until `pnpm run check` passes, and add scenarios to
    `tools/behaviors.ts` for new automatic changes.

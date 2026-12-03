@@ -92,6 +92,7 @@ export function bindingChanges(ydoc: Y.Doc, schema: Schema): boolean {
   // No client writes hooks. y-tiptap 3.3 binds one inside a block without a word and drops it with the block's next
   // edit (3.0 threw there, as it still does at the top level), so the copy below wouldn't show it.
   if (holdsHook(ydoc.getXmlFragment("default"))) return true;
+  if (holdsLayout(ydoc.getXmlFragment("default"))) return true;
   let changed = false;
   try {
     const copy = copyContent(ydoc.getXmlFragment("default"));
@@ -106,6 +107,46 @@ export function bindingChanges(ydoc: Y.Doc, schema: Schema): boolean {
 }
 
 type XmlContent = Y.XmlElement | Y.XmlText | Y.XmlHook;
+
+/**
+ * Docmost 0.98.1's order of a table's columns and of the footnotes, kept apart from the order of the Yjs children: a
+ * column moved on the web changes these attributes, not the cells (FORMAT.md, "Child order"). The engine's binding reads
+ * the children as they are, so it would show the cells in their old columns, and its next write to such a table or
+ * footnotes section would drop the attributes, which y-tiptap removes as the schema doesn't know them.
+ */
+const layoutAttributes: Record<string, string> = {
+  table: "docmostTableColumns",
+  tableRow: "docmostColumnBasis",
+  tableCell: "docmostColumnId",
+  tableHeader: "docmostColumnId",
+  footnotes: "docmostFootnoteOrder",
+};
+
+const isLayoutAttribute = (nodeName: string, key: string | null) =>
+  key !== null && Object.hasOwn(layoutAttributes, nodeName) && layoutAttributes[nodeName] === key;
+
+/** Whether `type` or any element in it holds one of Docmost's layout attributes (`layoutAttributes`). */
+export function holdsLayout(type: Y.XmlFragment | Y.XmlElement): boolean {
+  if (type instanceof Y.XmlElement && Object.hasOwn(layoutAttributes, type.nodeName) && type.hasAttribute(layoutAttributes[type.nodeName])) return true;
+  return type.toArray().some((child) => child instanceof Y.XmlElement && holdsLayout(child));
+}
+
+/**
+ * Whether changes to the page's shared document brought one of Docmost's layout attributes: set on an element, or on
+ * one inside content that came in.
+ */
+export function bringsLayout(events: readonly Y.YEvent<any>[]): boolean {
+  return events.some((event) => {
+    const target = event.target;
+    if (target instanceof Y.XmlElement && [...event.changes.keys.keys()].some((key) => isLayoutAttribute(target.nodeName, key) && target.hasAttribute(key))) return true;
+    for (const item of event.changes.added) {
+      for (const content of item.content.getContent()) {
+        if (content instanceof Y.XmlElement && holdsLayout(content)) return true;
+      }
+    }
+    return false;
+  });
+}
 
 const holdsHook = (type: Y.XmlFragment | Y.XmlElement): boolean =>
   type.toArray().some((child) => child instanceof Y.XmlHook || (child instanceof Y.XmlElement && holdsHook(child)));
