@@ -54,6 +54,8 @@
     "lowlight": "3.3.0",
     "react": "19.2.7",
     "react-dom": "19.2.7",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "uuid": "14.0.0",
+    "validator": "13.15.23"
   }
 }
