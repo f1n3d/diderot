@@ -122,7 +122,7 @@ struct PageView: View {
                 }
             }
         }
-        .environment(\.renderContext, RenderContext(session: session, pageId: state.value?.id))
+        .environment(\.renderContext, RenderContext(session: session, pageId: state.value?.id, spaceId: state.value?.spaceId))
         .environment(\.linkPreviews, session.linkPreviews)
         .navigationTitle(state.value?.displayTitle ?? selection.title ?? "")
         .toolbarTitleDisplayMode(.inline)
@@ -294,7 +294,7 @@ struct PageView: View {
             model.upload(items.count, to: target) { try await UploadFile.photo(items[$0], server: $1) }
         }
         .linkFullScreenCover(item: $presentation) { presentation in
-            PresentationView(pageId: presentation.pageId, title: presentation.title, document: presentation.document) { url in
+            PresentationView(pageId: presentation.pageId, spaceId: state.value?.spaceId, title: presentation.title, document: presentation.document) { url in
                 handle(url, outside: OpenURLAction { _ in .discarded })
             }
         }

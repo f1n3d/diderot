@@ -495,6 +495,8 @@ struct SubpagesNodeView: View {
         let model = model, ref = ref
         SubpagesBlockView(
             sortBy: node.string("sortBy").flatMap(SubpagesSort.init(rawValue:)) ?? .manual,
+            heading: (node.string("heading") ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+            hidesHeading: node.bool("hideHeading") ?? false,
             sort: model.isEditable && model.dependencies.hasDocmost097Features ? { order in
                 Task { await model.setAttributes(of: ref, ["sortBy": .string(order.rawValue)]) }
             } : nil

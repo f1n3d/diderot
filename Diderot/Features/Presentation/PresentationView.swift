@@ -7,6 +7,8 @@ import DocmostKit
 /// slides; on an iPad a laser pointer can follow the pointer. The screen stays on meanwhile.
 struct PresentationView: View {
     let pageId: String
+    /// The page's space, for its page lists (`RenderContext.spaceId`).
+    let spaceId: String?
     let title: String
     /// Takes page, database entry and comment links, after the presentation closed for them.
     let openLink: (URL) -> Void
@@ -37,8 +39,9 @@ struct PresentationView: View {
 
     private static let spacing: CGFloat = 16
 
-    init(pageId: String, title: String, document: ContentDocument, openLink: @escaping (URL) -> Void) {
+    init(pageId: String, spaceId: String? = nil, title: String, document: ContentDocument, openLink: @escaping (URL) -> Void) {
         self.pageId = pageId
+        self.spaceId = spaceId
         self.title = title
         self.openLink = openLink
         self.document = document
@@ -160,7 +163,7 @@ struct PresentationView: View {
             }
         }
         .mediaViewer { document }
-        .environment(\.renderContext, RenderContext(session: session, pageId: pageId))
+        .environment(\.renderContext, RenderContext(session: session, pageId: pageId, spaceId: spaceId))
         .environment(\.linkPreviews, session.linkPreviews)
         .environment(slideNavigation)
         // Comment marks neither show nor open their comment, as on the web.

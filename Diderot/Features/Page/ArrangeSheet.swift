@@ -61,6 +61,9 @@ struct ArrangeSheet: View {
         case "excalidraw": return String(localized: "Excalidraw drawing")
         case "base": return String(localized: "Database (inline)")
         case "integrationCard": return IntegrationLinks.describe(node.string("url") ?? "").title
+        case "linkCard": return ContentParser.linkPreview(node).title ?? ContentParser.linkPreview(node).location
+        case "recentlyUpdated": return String(localized: "Recently Updated")
+        case "itemsByLabel": return String(localized: "Pages by Label")
         case "tabs": return String(localized: "Tabs")
         case "video": return String(localized: "Video")
         case "audio": return String(localized: "Audio")
@@ -101,7 +104,9 @@ struct ArrangeSheet: View {
         case "excalidraw": "scribble.variable"
         case "base": "tablecells.badge.ellipsis"
         case "tabs": "rectangle.topthird.inset.filled"
-        case "integrationCard": "link"
+        case "integrationCard", "linkCard": "link"
+        case "recentlyUpdated": "clock.arrow.circlepath"
+        case "itemsByLabel": "tag"
         case "video": "video"
         case "audio": "waveform"
         case "pdf": "doc.richtext"

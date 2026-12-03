@@ -6,12 +6,18 @@ struct ContentImageView: View {
     let image: ImageBlock
     @Environment(\.renderContext) private var context
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.openURL) private var openURL
     @State private var loaded: UIImage?
     @State private var standIn = MediaStandIn.loading
     @State private var gate = MediaGate()
     @State private var availableWidth: CGFloat = 0
 
     private var url: URL? { context.mediaURL(image.src) }
+
+    /// The image's link, read and opened as a text link's.
+    private var link: URL? {
+        image.href.flatMap { ContentLinkRouter.url(for: $0, baseURL: context.baseURL) }
+    }
 
     var body: some View {
         HStack {
@@ -30,11 +36,19 @@ struct ContentImageView: View {
     @ViewBuilder
     private var content: some View {
         if let loaded {
-            ResizableImage(image: loaded)
+            let shown = ResizableImage(image: loaded)
                 .aspectRatio(contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .accessibilityLabel(image.alt ?? String(localized: "Image"))
-                .opensFullScreen(ViewerMedia(src: image.src, title: image.alt, isDiagram: false))
+            // A linked image (Docmost 0.98.1) opens its link, as on the web, where it doesn't enlarge either.
+            if let link {
+                Button { openURL(link) } label: { shown }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(.isLink)
+                    .accessibilityIdentifier("linked-image")
+            } else {
+                shown.opensFullScreen(ViewerMedia(src: image.src, title: image.alt, isDiagram: false))
+            }
         } else {
             switch standIn {
             case .loading:

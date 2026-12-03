@@ -60,6 +60,30 @@ extension Endpoints {
             .post("pages/breadcrumbs", body: PageIdBody(pageId: pageId))
         }
 
+        public struct RecentlyUpdatedBody: Encodable, Sendable {
+            public let spaceId: String
+            public let scope: String
+            /// Only with the scope `spaces`: with another scope the server answers no pages.
+            public let spaceIds: [String]?
+            public let excludeSpaceIds: [String]?
+            public let labels: [String]?
+            public let excludeLabels: [String]?
+            public let match: String
+            public let limit: Int
+        }
+
+        /// A "Recently updated" block's pages (Docmost 0.98.1), newest change first; `spaceId` is the page's own space,
+        /// which the scope `current` means. A plain array, from the spaces the user may read.
+        public static func recentlyUpdated(_ query: RecentlyUpdatedQuery, spaceId: String) -> Endpoint<[RecentlyUpdatedPage]> {
+            .post("pages/recently-updated", body: RecentlyUpdatedBody(
+                spaceId: spaceId, scope: query.scope.rawValue, spaceIds: query.scope == .spaces ? query.spaceIds : nil,
+                excludeSpaceIds: query.excludeSpaceIds.isEmpty ? nil : query.excludeSpaceIds,
+                labels: query.labels.isEmpty ? nil : query.labels,
+                excludeLabels: query.excludeLabels.isEmpty ? nil : query.excludeLabels,
+                match: query.match.rawValue, limit: query.limit
+            ))
+        }
+
         public struct RecentBody: Encodable, Sendable {
             public var spaceId: String?
             public var limit: Int?
@@ -85,6 +109,34 @@ extension Endpoints {
         /// where the server has no enterprise code. `pageId` is the page's UUID: servers refuse a slug id with 400.
         public static func verificationInfo(pageId: String) -> Endpoint<PageVerification> {
             .post("pages/verification-info", body: PageIdBody(pageId: pageId))
+        }
+    }
+
+    public enum Labels {
+        public struct QueryPagesBody: Encodable, Sendable {
+            public let labels: [String]
+            public let match: String
+            public let excludeLabels: [String]?
+            public let scope: String
+            public let spaceIds: [String]?
+            public let pageId: String?
+            public let sortBy: String
+            public let sortDirection: String
+            public let limit: Int
+            public let excludeCurrentPage: Bool?
+            public let showLabels: Bool
+        }
+
+        /// A "Pages by label" block's pages (Docmost 0.98.1). `pageId` is the page the block is on: the scope `current`
+        /// means its space, and the block can leave it out of the list.
+        public static func queryPages(_ query: PagesByLabelQuery, pageId: String?) -> Endpoint<LabeledPages> {
+            .post("labels/query-pages", body: QueryPagesBody(
+                labels: query.labels, match: query.match.rawValue,
+                excludeLabels: query.excludeLabels.isEmpty ? nil : query.excludeLabels, scope: query.scope.rawValue,
+                spaceIds: query.scope == .spaces ? query.spaceIds : nil, pageId: pageId, sortBy: query.sortBy.rawValue,
+                sortDirection: query.ascending ? "asc" : "desc", limit: query.limit,
+                excludeCurrentPage: pageId == nil ? nil : query.excludesCurrentPage, showLabels: query.showsLabels
+            ))
         }
     }
 }

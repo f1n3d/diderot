@@ -431,8 +431,9 @@ struct ContentParserTests {
         #expect(audio.name == "memo.m4a")
     }
 
-    /// Docmost 0.98.1's link previews show as links and cards; an anchor shows nothing. Its lists of pages (recently
-    /// updated, by label) are blocks the reader doesn't know yet.
+    /// Docmost 0.98.1's link previews show as links and cards (images and icons only from web addresses); an anchor
+    /// shows nothing. The lists of pages keep their filters within what the server takes, subpages their heading, an
+    /// image its link.
     @Test func docmost0981Content() {
         let page = "https://example.com/post"
         let json: JSONValue = ["type": "doc", "content": [
@@ -443,8 +444,13 @@ struct ContentParserTests {
                 ["type": "linkMention", "attrs": ["url": .string(page), "title": ""]],
                 ["type": "linkMention", "attrs": ["url": ""]],
             ]],
-            ["type": "linkCard", "attrs": ["url": .string(page), "title": "A post", "description": "About it"]],
-            ["type": "recentlyUpdated", "attrs": ["scope": "current"]],
+            ["type": "linkCard", "attrs": ["url": .string(page), "title": "A post", "description": "About it",
+                                           "image": "https://example.com/a.png", "icon": "javascript:alert(1)"]],
+            ["type": "recentlyUpdated", "attrs": ["scope": "spaces", "spaceIds": ["s1", 2], "limit": 999, "hideHeading": true]],
+            ["type": "itemsByLabel", "attrs": ["labels": ["a", "b"], "match": "all", "sortBy": "updatedAt",
+                                               "sortDirection": "desc", "limit": 0, "heading": "  Docs ", "showSpace": true]],
+            ["type": "subpages", "attrs": ["heading": " Contents ", "hideHeading": true]],
+            ["type": "image", "attrs": ["src": "/files/a.png", "href": "https://example.com"]],
         ]]
         let doc = ContentDocument(json: json)
         guard case .paragraph(let text) = doc.blocks[0].kind else { Issue.record("expected paragraph"); return }
@@ -455,9 +461,21 @@ struct ContentParserTests {
         #expect(style.link == Link(href: page))
         guard case .text(let address, _) = text.inlines[2] else { Issue.record("expected linked text"); return }
         #expect(address == page)
-        #expect(doc.blocks[1].kind == .integrationCard(IntegrationLink(url: page, provider: "")))
-        guard case .unknown(let type, _) = doc.blocks[2].kind else { Issue.record("expected an unknown block"); return }
-        #expect(type == "recentlyUpdated")
+        #expect(doc.blocks[1].kind == .linkCard(WebPagePreview(url: page, title: "A post", description: "About it",
+                                                             image: URL(string: "https://example.com/a.png"), icon: nil)))
+        #expect(doc.blocks[2].kind == .recentlyUpdated(RecentlyUpdatedQuery(limit: 200, scope: .spaces, spaceIds: ["s1"]),
+                                                        hidesHeading: true))
+        #expect(doc.blocks[3].kind == .pagesByLabel(PagesByLabelQuery(labels: ["a", "b"], match: .all, sortBy: .updatedAt,
+                                                                       ascending: false, limit: 1, heading: "Docs", showsSpace: true)))
+        #expect(doc.blocks[4].kind == .subpages(sortBy: .manual, heading: "Contents", hidesHeading: true))
+        guard case .image(let image) = doc.blocks[5].kind else { Issue.record("expected an image"); return }
+        #expect(image.href == "https://example.com")
+    }
+
+    @Test func linkPreviewLocation() {
+        #expect(WebPagePreview(url: "https://example.com/a%20b/").location == "example.com/a b")
+        #expect(WebPagePreview(url: "https://example.com").location == "example.com")
+        #expect(WebPagePreview(url: "not a url").location == "not a url")
     }
 
     @Test func calendarDays() {
