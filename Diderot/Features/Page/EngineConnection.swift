@@ -245,8 +245,13 @@ final class EngineConnection {
         case .unsupportedContent:
             // Input the engine hadn't taken goes in once it is back, as after an error.
             owner?.connectionKeepsInput()
-            owner?.connectionEndsEditing()
-            if isLive { lifecycle = .closed }
+            if isLive {
+                // The engine unbound its editor but is still connected: closed in turn, as leaving closes it, so what the
+                // server hasn't confirmed is kept before a `resume` (pull to refresh) opens it again.
+                suspend()
+            } else {
+                owner?.connectionEndsEditing()
+            }
             readOnlyReason = .notConnected
             owner?.connectionSays(String(localized: "This page has content that this version of the app can't edit yet. You can edit it in the web editor."))
         case .connectionRefused:

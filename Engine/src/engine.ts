@@ -116,7 +116,8 @@ class DocmostEngine {
       onSynced: ({ state }) => {
         if (state && !this.editor && !this.unbound && !this.attachEditor()) return;
         emit("synced", { synced: state });
-        if (state) this.documents.change(0);
+        // Unbound (`watchLayout`), there is no editor whose document could go out: the app keeps the one it has.
+        if (state && !this.unbound) this.documents.change(0);
       },
       onAuthenticationFailed: ({ reason }) => emit("authenticationFailed", { error: reason }),
       // "readonly" when the server lets the connection only read (a reader, a page in the trash).
@@ -212,7 +213,7 @@ class DocmostEngine {
   }
 
   getDocument(): JSONContent {
-    return this.editor?.getJSON() ?? { type: "doc", content: [] };
+    return this.editor?.getJSON() ?? this.unboundDocument ?? { type: "doc", content: [] };
   }
 
   /**

@@ -797,22 +797,12 @@ final class WebDocumentEngine: DocumentEngine {
             }
         case "unsupported":
             AppLog.ui.error("Engine closed the page: \(event.error ?? "?", privacy: .public)")
+            status = .failed(event.error ?? "")
             participants = []
-            guard event.live == true else {
-                status = .failed(event.error ?? "")
-                onFailure?(.unsupportedContent)
-                return
-            }
-            // A collaborator's change the editor can't follow, once the page was live: read-only at once, as the engine
-            // takes no more edits; it is still connected, so what the server hasn't confirmed is kept before it closes.
+            // Also once the page was live (`event.live`), for a collaborator's change the editor can't follow: the engine
+            // takes no more edits but is still connected, and the page closes it in turn (`EngineConnection.failed`), so
+            // what the server hasn't confirmed is kept first.
             onFailure?(.unsupportedContent)
-            let attempt = opens
-            Task {
-                await saveUnsentChanges()
-                guard opens == attempt else { return }
-                unload()
-                status = .failed(event.error ?? "")
-            }
         case "authenticationFailed":
             AppLog.ui.error("Live connection refused: \(event.error ?? "?", privacy: .public)")
             status = .failed(event.error ?? "")
@@ -865,9 +855,6 @@ struct EngineEvent: Decodable {
     let scope: String?
     /// "permissions" (Docmost 0.97's `page.permissions`): "write", "read" or "none".
     let access: String?
-    /// "unsupported": the page was live (a collaborator's change the editor can't follow); its connection stays until
-    /// the app closes it.
-    let live: Bool?
 
     /// Read one by one: the web client's entries have only `name` and `color`, no user id, and an entry that doesn't
     /// read (a number for a name) is left out; it emptied the whole list.
