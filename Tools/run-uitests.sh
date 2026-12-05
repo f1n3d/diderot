@@ -89,6 +89,11 @@ docmost_098() {
   python3 -c 'import sys; v = sys.argv[1].split("."); sys.exit(0 if len(v) > 1 and (int(v[0]), int(v[1])) >= (0, 98) else 1)' \
     "$SERVER_VERSION" 2>/dev/null
 }
+# Patch releases count from 0.98.1, which changed the format.
+docmost_0981() {
+  python3 -c 'import sys; v = sys.argv[1].split("."); sys.exit(0 if len(v) > 2 and (int(v[0]), int(v[1]), int(v[2])) >= (0, 98, 1) else 1)' \
+    "$SERVER_VERSION" 2>/dev/null
+}
 
 # The test page, new each run. Resetting one page's content instead left every run's content in the page's Yjs state:
 # on November 9, 2026 it held 366 KB for 5 KB of content, the app took about 3 s to open it, and once the first open
@@ -322,6 +327,52 @@ APPEND_PAGE=${NOTE_PAGES%% *} FOOTNOTES_PAGE=${NOTE_PAGES##* }
 [ -n "$NOTE_PAGES" ] || echo "No pages for the Append Note tests"
 export TEST_RUNNER_DOCMOST_UITEST_APPEND_PAGE="$APPEND_PAGE" TEST_RUNNER_DOCMOST_UITEST_FOOTNOTES_PAGE="$FOOTNOTES_PAGE"
 
+# The page of the column order test (EditorUITests test113, Docmost 0.98.1), "Fixture: Spaltenreihenfolge" under
+# "Fixtures", its content made anew each run: a table whose columns show in the order 3, 1, 2 and footnotes shown in the
+# order of their references (B, then A), as Docmost's block edits leave them, the cells and footnotes where they were.
+# The server takes no such order through its API, so Engine/tools/seed-child-order.ts writes it as a collab client.
+ORDER_PAGE=""
+if docmost_0981; then
+  ORDER_PAGE=$(python3 - "$PAGE" <<'PY' || true
+import os, subprocess, sys
+from dev_api import base_url, session
+call = session().call
+space = call("pages/info", {"pageId": sys.argv[1]})["spaceId"]
+def child(title, parent=None):
+    pages = call("pages/sidebar-pages", {"spaceId": space, **({"pageId": parent} if parent else {}), "limit": 100})["items"]
+    return next((page for page in pages if page["title"] == title), None)
+root = child("Fixtures")
+if root is None:
+    sys.exit("No page \"Fixtures\" (Tools/seed-fixtures.py)")
+title = "Fixture: Spaltenreihenfolge"
+page = child(title, root["id"]) or call("pages/create", {"spaceId": space, "parentPageId": root["id"], "title": title})
+text = lambda value: {"type": "text", "text": value}
+paragraph = lambda *nodes: {"type": "paragraph", "content": list(nodes)}
+cell = lambda kind, value: {"type": kind, "attrs": {"colspan": 1, "rowspan": 1}, "content": [paragraph(text(value))]}
+row = lambda kind, *values: {"type": "tableRow", "content": [cell(kind, value) for value in values]}
+# Numbered as the footnotes are stored: B's reference comes first, B is the second footnote.
+reference = lambda id, number: {"type": "footnoteReference",
+                                "attrs": {"class": "footnote-ref", "data-id": id, "referenceNumber": number, "href": "#fn:" + number}}
+footnote = lambda id, number, value: {"type": "footnote", "attrs": {"id": "fn:" + number, "data-id": id}, "content": [paragraph(text(value))]}
+blocks = [
+    paragraph(text("Zuerst B"), reference("uitestfnb", "2"), text(", dann A"), reference("uitestfna", "1"), text(".")),
+    {"type": "table", "content": [row("tableHeader", "Spalte 1", "Spalte 2", "Spalte 3"),
+                                  row("tableCell", "Zelle eins", "Zelle zwei", "Zelle drei")]},
+    {"type": "footnotes", "attrs": {"class": "footnotes"},
+     "content": [footnote("uitestfna", "1", "Fußnote A"), footnote("uitestfnb", "2", "Fußnote B")]},
+]
+call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content": blocks}, "operation": "replace", "format": "json"})
+# The token goes to the tool in its environment, not on its command line.
+environment = {**os.environ, "SEED_COLLAB_URL": base_url().replace("http", "ws", 1) + "/collab", "SEED_PAGE": page["id"],
+               "SEED_TOKEN": call("auth/collab-token")["token"], "COLUMNS": "3,1,2"}
+subprocess.run(["node", "tools/run.mjs", "tools/seed-child-order.ts"], cwd="Engine", env=environment, check=True, stdout=sys.stderr)
+print(page["id"])
+PY
+  )
+  [ -n "$ORDER_PAGE" ] || echo "No page for the column order test"
+fi
+export TEST_RUNNER_DOCMOST_UITEST_ORDER_PAGE="$ORDER_PAGE"
+
 # The pages of the rename tests (HomeUITests test47, test48, test51) under "Fixtures", one each, named back each run
 # (also after a run that renamed one to "Umbenennen47x<stamp>") and updated now, which keeps them near the top of
 # Recently Updated: first in a short run, below the pages the tests before them update in a whole run (the tests scroll
@@ -406,7 +457,7 @@ case "${AREA:-}" in
   "") ;;
   schnell) ONLY="$E/test1_TapParagraphTypeAndBold,$E/test5_ReturnAndBackspace,$E/test6_CreatePageFromSpace,$E/test8_TableInsertRow,$E/test9_SlashCommandQuote,$E/test42_EditAfterReturningToPage,HomeUITests/test19_SearchTabShowsHomeThenResults,HomeUITests/test50_TrashConfirmationAtRow,BaseUITests/test22_BasePageFromTree,BaseUITests/test25_BaseKanbanColumnsAndCard" ;;
   editor) ONLY="$E/test1_TapParagraphTypeAndBold,$E/test2_AddParagraphTypeAndBold,$E/test3_TapListItemAndType,$E/test4_NavigateAndEdit,$E/test5_ReturnAndBackspace,$E/test87_ReturnAtLineStartKeepsText,$E/test10_MentionPage,$E/test14_LongTypingKeepsCaretVisible,$E/test15_ToolbarActions,$E/test16_ExitListKeepsKeyboard,$E/test17_BackspaceAfterTableKeepsKeyboard,$E/test59_ReturnKeepsPagePosition,$E/test60_NewItemStartsWithCapital,$E/test61_VoiceOverEditsInTheBlock,$E/test42_EditAfterReturningToPage,$E/test44_BackspaceJoinsListItems,$E/test88_TrashDeletesListItem,$E/test90_BackspaceLeavesCodeAndList,$E/test92_IndentAndOutdentListItems,$E/test93_BackspaceLeavesQuoteCalloutAndToggle,$E/test94_MarkdownMarksTurnLines,$E/test95_FormatMenuOffersOnlyKeptFormats,$E/test96_EmptyLineShowsPlaceholder,$E/test97_AlignAndIndentParagraph,$E/test98_TextAndHighlightColors,$E/test99_HardwareKeysAsOnTheWeb,$E/test100_ArrowsMoveBetweenBlocks,$E/test101_SystemUndoThroughTheHistory,$E/test102_NestedReturnAndBackspaceAfterList,$E/test104_ToggleKeyWrapsTheLine,$E/test52_TapPlacesCaret,$E/test53_TableCellGrows,$E/test68_CalloutGrowsWithItsText,$E/test54_EmptyItemSplitsList,$E/test55_HeadingLeavesList,$E/test56_EmptyLineLeavesQuote,$E/test74_PastePageLink,$E/test83_PasteLines,$E/test75_LongPressWhileEditingBelongsToTheText,$E/test58_NewerServerOpensPagesReadOnly,$E/test106_PageShowsTheEngineAsAVisiblePage" ;;
-  bloecke) ONLY="$E/test7_DragBlock,$E/test91_ListItemsMoveAndDuplicateAlone,$E/test8_TableInsertRow,$E/test80_TableToolbar,$E/test9_SlashCommandQuote,$E/test13_TableRowsCentered,$E/test34_InsertMenuListsWebCommands,$E/test35_InlineCommands,$E/test36_BlockCommands,$E/test37_Columns,$E/test38_SyncedBlocks,$E/test39_PlusMenusAndDatabase,$E/test40_CodeBlockLanguage,$E/test63_SwitchBetweenTextAndCode,$E/test89_BlockMenuDeletesListAndCode,$E/test41_ToggleContent,$E/test43_ReturnInToggleTitle,$E/test45_CollapseToggle,$E/test46_EditAfterOpeningEmbed,$E/test69_Tabs,$E/test73_TabDrag,$E/test70_SubpagesSort,$E/test72_PasteIntegrationLink,$E/test84_PreviewStaysOpenWhenABlockComesInAbove,$E/test103_CalloutIcon,$E/test109_Dates" ;;
+  bloecke) ONLY="$E/test7_DragBlock,$E/test91_ListItemsMoveAndDuplicateAlone,$E/test8_TableInsertRow,$E/test80_TableToolbar,$E/test9_SlashCommandQuote,$E/test13_TableRowsCentered,$E/test34_InsertMenuListsWebCommands,$E/test35_InlineCommands,$E/test36_BlockCommands,$E/test37_Columns,$E/test38_SyncedBlocks,$E/test39_PlusMenusAndDatabase,$E/test40_CodeBlockLanguage,$E/test63_SwitchBetweenTextAndCode,$E/test89_BlockMenuDeletesListAndCode,$E/test41_ToggleContent,$E/test43_ReturnInToggleTitle,$E/test45_CollapseToggle,$E/test46_EditAfterOpeningEmbed,$E/test69_Tabs,$E/test73_TabDrag,$E/test70_SubpagesSort,$E/test72_PasteIntegrationLink,$E/test84_PreviewStaysOpenWhenABlockComesInAbove,$E/test103_CalloutIcon,$E/test109_Dates,$E/test113_ColumnOrderOfDocmost0981" ;;
   seiten) ONLY="$E/test6_CreatePageFromSpace,$E/test11_TreeDragToTop,$E/test79_TreeDropZones,$E/test32_FindOnPage,$E/test107_FindCentersAMatchDeepInALongList,$E/test108_FindAsksAgainForABlockThatWasntBuilt,$E/test33_Comments,$E/test105_ShowOnPageAboveTheKeyboard,$E/test64_LinksLeaveTheAppAsInABrowser,$E/test66_WebLayoutStaysOnThePage,$E/test67_WebEditorStaysOnTheServer,$E/test49_HistoryVersionShowsImage,$E/test81_ImageViewer,$E/test62_PageEditableWhenBackOnline,$E/test71_CommentLink,$E/test76_PresentationMode,$E/test77_PageAttachments,$E/test78_Templates,$E/test110_TemplateFields,$E/test111_PageCover,$E/test85_AppendNoteKeptAcrossLaunches,$E/test86_AppendNoteRefusedOnAPageWithFootnotes,HomeUITests" ;;
   datenbanken) ONLY="BaseUITests" ;;
   server) ONLY="ServerUITests" ;;
@@ -1007,6 +1058,29 @@ dates = [(n.get("attrs") or {}).get("date") for n in nodes(termin, "date")]
 today = datetime.date.today().isoformat()
 checks = [
     ("EditorUITests/test109_Dates", "Date: one date node, " + today + ", in Termin" + stamp + " (" + str(dates) + ")", dates == [today]),
+]
+sys.exit(0 if report(checks) else 1)
+PY
+fi
+
+# Docmost 0.98.1's order of columns and footnotes (EditorUITests test113), as the server reads the page: still 3, 1, 2
+# and B before A, the text typed at the end of "Zelle eins" there, and the new row's under "Spalte 1".
+if [ -n "$ORDER_PAGE" ]; then
+  python3 - "$STAMP" "$ORDER_PAGE" <<'PY' || CHECKS_FAILED=1
+import sys
+from dev_api import session
+from uitest_checks import report
+stamp, page = sys.argv[1], sys.argv[2]
+blocks = (session().call("pages/info", {"pageId": page, "format": "json"}).get("content") or {}).get("content") or []
+def text(node):
+    return (node.get("text") or "") + "".join(text(child) for child in node.get("content") or [])
+table = next((block for block in blocks if block.get("type") == "table"), {})
+rows = [[text(cell) for cell in row.get("content") or []] for row in table.get("content") or []]
+notes = [text(note) for block in blocks if block.get("type") == "footnotes" for note in block.get("content") or []]
+expected = [["Spalte 3", "Spalte 1", "Spalte 2"], ["Zelle drei", "Zelle eins neu" + stamp, "Zelle zwei"], ["", "Neu" + stamp, ""]]
+checks = [
+    ("EditorUITests/test113_ColumnOrderOfDocmost0981", "Column order: the table reads " + str(rows), rows == expected),
+    ("EditorUITests/test113_ColumnOrderOfDocmost0981", "Column order: the footnotes read " + str(notes), notes == ["Fußnote B", "Fußnote A"]),
 ]
 sys.exit(0 if report(checks) else 1)
 PY

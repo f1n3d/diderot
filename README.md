@@ -161,7 +161,8 @@ DOCMOST_DEBUG_PAGE=<pageId> DOCMOST_DEBUG_EDIT="Neuer Absatz" Tools/run-sim.sh
 # under a second address (127.0.0.1, or the Mac's LAN address: DOCMOST_UITEST_ALT_SERVER).
 # For the bell tests the script first creates two mentions of the admin (Tools/seed-notifications.py), for the database
 # tests the test database and a page embedding it (Tools/seed-bases.py), for the two-client test the page "Fixture:
-# Zwei Clients" (a PDF between two paragraphs). It also stands in for a colleague: a test writes a page update into the
+# Zwei Clients" (a PDF between two paragraphs), and on Docmost 0.98.1 the page "Fixture: Spaltenreihenfolge", whose
+# table shows its columns in another order (Engine/tools/seed-child-order.ts writes it as a collab client). It also stands in for a colleague: a test writes a page update into the
 # folder DOCMOST_UITEST_COLLEAGUE, and the script sends it as another client. On a simulator it turns the keyboard's
 # automatic minimization off, so the on-screen keyboard stays up while a test types.
 # With it up, iOS doesn't pass the first ⌘ key the text view handles itself (⌘Z, ⌘B) after a launch on: a test repeats

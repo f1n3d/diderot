@@ -1968,8 +1968,8 @@ struct DocumentModelTests {
         #expect(engine.lifecycle == ["close", "open", "close"])
     }
 
-    /// Content the editor can't follow that a collaborator brings while the page is live (Docmost 0.98.1's order of table
-    /// columns): the page closes the still connected engine in turn, so a pull to refresh opens it only after the close
+    /// Content the editor can't follow that a collaborator brings while the page is live (as Docmost 0.98.1's order of
+    /// table columns was before the engine read it): the page closes the still connected engine in turn, so a pull to refresh opens it only after the close
     /// kept what the server hasn't confirmed. The engine closed it in a task of its own, beside the reopen.
     @Test(.timeLimit(.minutes(1))) func unsupportedChangeWhileLiveClosesBeforeReopening() async throws {
         let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))

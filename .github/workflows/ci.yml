@@ -60,7 +60,9 @@ jobs:
         # differences the tool lists as kept or open (compare-keys). Until November 19, 2026 only a Mac with a Docmost
         # checkout ran them. The tools look for Docmost's sources next to this repository; they need none of its
         # dependencies. v0.98.1 is the newest version the engine knows (tools/docmost-reference.ts loads its extensions).
-        # They run Docmost's extensions on the engine's TipTap, 3.35.0 as in 0.98.
+        # They run Docmost's extensions on the engine's TipTap, 3.35.0 as in 0.98. compare-order runs Docmost 0.98.1's
+        # order of table columns and footnotes as its web client reads it (its change to y-tiptap, from the checkout) and as
+        # the engine does, through random edits, column moves and offline colleagues: 300 pages, about 3,500 steps.
         working-directory: Engine
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
@@ -69,6 +71,7 @@ jobs:
           git clone --quiet --depth 1 --branch v0.98.1 https://github.com/docmost/docmost.git ../../docmost
           corepack pnpm run compare
           corepack pnpm run compare-keys
+          ROUNDS=300 corepack pnpm run compare-order
 
       - name: Project checks
         # Tools/check-project.sh: translations, project.yml against the Xcode project, shellcheck. The tools in the versions

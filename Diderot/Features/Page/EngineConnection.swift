@@ -240,8 +240,8 @@ final class EngineConnection {
     /// The engine failed (`onFailure`).
     private func failed(_ failure: EngineFailure) {
         switch failure {
-        // Like a failed start: read-only, and `resume` tries again. Also once live, when a collaborator's change brings
-        // what the editor can't follow (Docmost 0.98.1's order of table columns or footnotes).
+        // Like a failed start: read-only, and `resume` tries again. Also once live, should a collaborator's change bring
+        // what the editor can't follow (`WebDocumentEngine`'s "unsupported").
         case .unsupportedContent:
             // Input the engine hadn't taken goes in once it is back, as after an error.
             owner?.connectionKeepsInput()

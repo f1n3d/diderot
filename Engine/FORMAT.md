@@ -319,13 +319,40 @@ move the items, and the page would hold them twice.
 
 From 0.98.1 a table may show its columns in another order than its rows hold their cells, and the footnotes section
 its footnotes in another order than it holds them: moving a column through Docmost's block edits (its API) changes
-attributes, not the cells, so collaborators' edits in the cells stay where they are. The order lives in attributes the
-schema doesn't have: `docmostTableColumns` on the table, `docmostColumnBasis` on each row, `docmostColumnId` on the
-cells and `docmostFootnoteOrder` on the footnotes section. Docmost's client reads the children in that order through
-its own change to y-tiptap (AGPL), which the engine doesn't have. Bound to such a page, its binding would show the
-cells in their old columns, and its next write there would drop the attributes, as y-tiptap removes those the schema
-doesn't know. So the engine edits no page that holds one (`bindingChanges`), and a collaborator's change that brings
-one closes the page while it is open (`watchLayout` in src/engine.ts): read-only, the web editor edits it.
+attributes, not the cells, so collaborators' edits in the cells stay where they are. So far only those block edits
+write such an order; the web's column handles move the cells. The order lives in attributes no editor node holds:
+
+- `docmostTableColumns` on the table: for each shown column, the original column it is (numbers from 1).
+- `docmostColumnBasis` on a row that changed under a column order: `columns`, the table's order then; `cells`, its
+  cells in shown order; `canonical`, in the order of the original columns; each cell named by its key. A row inserted
+  under an order holds only that order: its cells are in it already.
+- `docmostColumnId` on a cell: the key it is named by. A cell's own key is its Yjs item id (`client:clock`); a row's
+  record writes the key on each cell, so a cell written anew (undo, a copy) keeps its name while no cell of the row
+  has it as its own.
+- `docmostFootnoteOrder` on the footnotes section: the footnotes' `data-id`s in shown order.
+
+**Reading.** While every row of a table was recorded under the table's order, each shows its cells as its record names
+them. Otherwise (rows from offline or older clients) the rows go onto one grid of original columns, spans included, and
+show in the first order that keeps each merged cell together with its widths: the table's, the original one, one a row
+was recorded under; failing all, in the original order. A cell no record names stays behind the cell it follows in the
+row. The footnotes show in the order of their references while each footnote has its own `data-id` and exactly one
+reference: the references in the shown order of the page (cells as they show), then those inside footnotes as each
+footnote comes up. That order also numbers them: `id` (`fn:N`) and `referenceNumber` come from it, whatever is stored.
+Otherwise they show as the section's order names their ids.
+
+**Writing.** Cells inserted into or deleted from a row under an order write the row's record anew and the keys on its
+cells; a row inserted into such a table takes the table's order; footnotes inserted write the section's order anew.
+The binding keeps the attributes: y-tiptap would drop them as attributes the schema doesn't know.
+
+Docmost's client reads and writes the order through its own change to y-tiptap. The engine has its own
+(`patches/@tiptap__y-tiptap@3.3.1.patch`, applied by pnpm): wherever the binding reads, compares or writes the children
+of a row or of the footnotes section, positions included, it asks `src/order.ts`, and after a change from elsewhere it
+builds anew the nodes a change of order moves or renumbers. The rules above were taken down from the behavior of
+Docmost's client; `src/order.ts` and the patch were then written from such a description and y-tiptap's own code
+alone, without Docmost's (AGPL-3.0). `pnpm run compare-order` (also in CI) holds them to Docmost's client: Docmost's change to y-tiptap and the engine's, each binding an editor to a copy of one page, take
+the same random edits to tables and footnotes, while a server moves columns and reorders footnotes as Docmost's block
+edits do and a colleague edits too, at times offline. After each step the engine's editor must show what Docmost's
+shows, and both documents must be the same.
 
 ## Left out
 
@@ -341,7 +368,8 @@ reference (type a character, delete it); the engine doesn't, as it never makes s
 
 ## A newer Docmost
 
-1. Check out the new version next to this repository: `git -C ../docmost checkout v0.98.1`. (0.97.0 came without a Git
+1. Check out the new version next to this repository: `git -C ../docmost checkout v0.98.1` (or elsewhere, named by
+   `DOCMOST_CHECKOUT`). (0.97.0 came without a Git
    tag at first: the tag was set locally on its release commit, `git -C ../docmost tag v0.97.0 e113d652`.)
 2. If the server's extension list changed (`apps/server/src/collaboration/collaboration.util.ts`), update
    `tools/docmost-reference.ts`. A package the new extensions import goes into the development dependencies, in
