@@ -347,9 +347,9 @@ The binding keeps the attributes: y-tiptap would drop them as attributes the sch
 Docmost's client reads and writes the order through its own change to y-tiptap. The engine has its own
 (`patches/@tiptap__y-tiptap@3.3.1.patch`, applied by pnpm): wherever the binding reads, compares or writes the children
 of a row or of the footnotes section, positions included, it asks `src/order.ts`, and after a change from elsewhere it
-builds anew the nodes a change of order moves or renumbers. The rules above were taken down from the behavior of
-Docmost's client; `src/order.ts` and the patch were then written from such a description and y-tiptap's own code
-alone, without Docmost's (AGPL-3.0). `pnpm run compare-order` (also in CI) holds them to Docmost's client: Docmost's change to y-tiptap and the engine's, each binding an editor to a copy of one page, take
+builds anew the nodes a change of order moves or renumbers. The rules above describe Docmost's client, whose
+source (AGPL-3.0) was read to write them down; `src/order.ts` and the patch were then written from such a description
+and y-tiptap's own code alone, without Docmost's. `pnpm run compare-order` (also in CI) holds them to Docmost's client: Docmost's change to y-tiptap and the engine's, each binding an editor to a copy of one page, take
 the same random edits to tables and footnotes, while a server moves columns and reorders footnotes as Docmost's block
 edits do and a colleague edits too, at times offline. After each step the engine's editor must show what Docmost's
 shows, and both documents must be the same.
