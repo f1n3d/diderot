@@ -799,9 +799,10 @@ final class WebDocumentEngine: DocumentEngine {
             AppLog.ui.error("Engine closed the page: \(event.error ?? "?", privacy: .public)")
             status = .failed(event.error ?? "")
             participants = []
-            // Also once the page was live (`event.live`), for a collaborator's change the editor can't follow: the engine
-            // takes no more edits but is still connected, and the page closes it in turn (`EngineConnection.failed`), so
-            // what the server hasn't confirmed is kept first.
+            // Also once the page was live (`event.live`), should a collaborator's change bring what the editor can't follow
+            // (none does since the engine reads Docmost 0.98.1's order of columns and footnotes): the engine takes no more
+            // edits but is still connected, and the page closes it in turn (`EngineConnection.failed`), so what the server
+            // hasn't confirmed is kept first.
             onFailure?(.unsupportedContent)
         case "authenticationFailed":
             AppLog.ui.error("Live connection refused: \(event.error ?? "?", privacy: .public)")

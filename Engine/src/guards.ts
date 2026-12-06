@@ -4,6 +4,7 @@ import type { JSONContent } from "@tiptap/core";
 import { Node as PMNode, type Schema } from "@tiptap/pm/model";
 import { initProseMirrorDoc } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
+import { cellKey, installChildOrder } from "./order";
 
 /**
  * Throws when a block from the app doesn't fit the schema at some level: inserting it checks only the content of its
@@ -86,16 +87,19 @@ export function unchanged(current: PMNode, expected: JSONContent): boolean {
  * schema can't hold (unknown types or marks, content a newer Docmost allows in more places) and syncs that to the
  * server, so it runs on a copy here: of the content only, which is all the binding reads. A copy of the whole state
  * took the page's history along, on a page edited for long most of its state; it cost as much as the sync itself on
- * every open, on the UI tests' page (6,718 clients) half a second in Node and more in the app.
+ * every open, on the UI tests' page (6,718 clients) half a second in Node and more in the app. With `childOrder` the
+ * binding will read Docmost 0.98.1's order of table columns and footnotes (src/order.ts), and so does the copy, with
+ * each cell named as in the page.
  */
-export function bindingChanges(ydoc: Y.Doc, schema: Schema): boolean {
+export function bindingChanges(ydoc: Y.Doc, schema: Schema, childOrder = false): boolean {
   // No client writes hooks. y-tiptap 3.3 binds one inside a block without a word and drops it with the block's next
   // edit (3.0 threw there, as it still does at the top level), so the copy below wouldn't show it.
   if (holdsHook(ydoc.getXmlFragment("default"))) return true;
-  if (holdsLayout(ydoc.getXmlFragment("default"))) return true;
   let changed = false;
   try {
-    const copy = copyContent(ydoc.getXmlFragment("default"));
+    const originals = new Map<Y.XmlElement, Y.XmlElement>();
+    const copy = copyContent(ydoc.getXmlFragment("default"), originals);
+    if (childOrder) installChildOrder(copy, (cell) => cellKey(originals.get(cell) ?? cell));
     copy.on("update", () => (changed = true));
     const { doc } = initProseMirrorDoc(copy.getXmlFragment("default"), schema);
     // Binding also fits the top level into the schema's order and drops what doesn't fit.
@@ -108,46 +112,6 @@ export function bindingChanges(ydoc: Y.Doc, schema: Schema): boolean {
 
 type XmlContent = Y.XmlElement | Y.XmlText | Y.XmlHook;
 
-/**
- * Docmost 0.98.1's order of a table's columns and of the footnotes, kept apart from the order of the Yjs children: a
- * column moved on the web changes these attributes, not the cells (FORMAT.md, "Child order"). The engine's binding reads
- * the children as they are, so it would show the cells in their old columns, and its next write to such a table or
- * footnotes section would drop the attributes, which y-tiptap removes as the schema doesn't know them.
- */
-const layoutAttributes: Record<string, string> = {
-  table: "docmostTableColumns",
-  tableRow: "docmostColumnBasis",
-  tableCell: "docmostColumnId",
-  tableHeader: "docmostColumnId",
-  footnotes: "docmostFootnoteOrder",
-};
-
-const isLayoutAttribute = (nodeName: string, key: string | null) =>
-  key !== null && Object.hasOwn(layoutAttributes, nodeName) && layoutAttributes[nodeName] === key;
-
-/** Whether `type` or any element in it holds one of Docmost's layout attributes (`layoutAttributes`). */
-export function holdsLayout(type: Y.XmlFragment | Y.XmlElement): boolean {
-  if (type instanceof Y.XmlElement && Object.hasOwn(layoutAttributes, type.nodeName) && type.hasAttribute(layoutAttributes[type.nodeName])) return true;
-  return type.toArray().some((child) => child instanceof Y.XmlElement && holdsLayout(child));
-}
-
-/**
- * Whether changes to the page's shared document brought one of Docmost's layout attributes: set on an element, or on
- * one inside content that came in.
- */
-export function bringsLayout(events: readonly Y.YEvent<any>[]): boolean {
-  return events.some((event) => {
-    const target = event.target;
-    if (target instanceof Y.XmlElement && [...event.changes.keys.keys()].some((key) => isLayoutAttribute(target.nodeName, key) && target.hasAttribute(key))) return true;
-    for (const item of event.changes.added) {
-      for (const content of item.content.getContent()) {
-        if (content instanceof Y.XmlElement && holdsLayout(content)) return true;
-      }
-    }
-    return false;
-  });
-}
-
 const holdsHook = (type: Y.XmlFragment | Y.XmlElement): boolean =>
   type.toArray().some((child) => child instanceof Y.XmlHook || (child instanceof Y.XmlElement && holdsHook(child)));
 
@@ -157,21 +121,23 @@ const holdsHook = (type: Y.XmlFragment | Y.XmlElement): boolean =>
  * client a new id when content from elsewhere carries its own): y-tiptap joins neighboring texts the reading client
  * wrote itself (its fix for duplicated characters), which would count as a change on the copy. Copied into a second
  * document instead, a page without history (all content) took longer than the copy of the whole state had.
+ * `originals` gets each copied element's original.
  */
-function copyContent(fragment: Y.XmlFragment): Y.Doc {
+function copyContent(fragment: Y.XmlFragment, originals: Map<Y.XmlElement, Y.XmlElement>): Y.Doc {
   const copy = new Y.Doc();
   // `insert` takes hooks as well; Yjs types it for elements and text only.
-  copy.getXmlFragment("default").insert(0, fragment.toArray().map(copyType) as (Y.XmlElement | Y.XmlText)[]);
+  copy.getXmlFragment("default").insert(0, fragment.toArray().map((type) => copyType(type, originals)) as (Y.XmlElement | Y.XmlText)[]);
   copy.clientID ^= 1;
   return copy;
 }
 
-function copyType(type: XmlContent): XmlContent {
+function copyType(type: XmlContent, originals: Map<Y.XmlElement, Y.XmlElement>): XmlContent {
   if (type instanceof Y.XmlElement) {
     const element = new Y.XmlElement(type.nodeName);
+    originals.set(element, type);
     // Any JSON value, as y-tiptap writes them; Yjs types attributes as strings unless told otherwise.
     for (const [key, value] of Object.entries(type.getAttributes())) element.setAttribute(key, copyValue(value) as string);
-    element.insert(0, type.toArray().map(copyType) as (Y.XmlElement | Y.XmlText)[]);
+    element.insert(0, type.toArray().map((child) => copyType(child, originals)) as (Y.XmlElement | Y.XmlText)[]);
     return element;
   }
   if (type instanceof Y.XmlText) {

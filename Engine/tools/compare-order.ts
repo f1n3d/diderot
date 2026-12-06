@@ -1,0 +1,434 @@
+// Runs Docmost 0.98.1's order of table columns and footnotes (FORMAT.md, "Child order") as its web client does and as
+// the engine does, side by side (`pnpm run compare-order`, needs a Docmost checkout like compare). Docmost's side is its
+// change to y-tiptap and its own reading of the layout attributes, from the checkout; the engine's is src/order.ts and
+// patches/@tiptap__y-tiptap@3.3.1.patch. Both bind an editor of the same schema and plugins to a copy of one page, with
+// the same Yjs client, and make the same random edits to tables and footnotes, while a server moves columns and
+// reorders footnotes as Docmost's block edits do (its own functions) and another web client edits too, at times while
+// out of touch. After every step, the engine's editor must show what Docmost's shows, Docmost must read the engine's
+// document as its own, and the two documents must be the same. SEED and ROUNDS vary the run.
+import { Editor, getSchema, type JSONContent } from "@tiptap/core";
+import { Node as PMNode } from "@tiptap/pm/model";
+import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
+import { TableMap } from "@tiptap/pm/tables";
+import * as ours from "@tiptap/y-tiptap";
+// @ts-expect-error: y-tiptap with Docmost's patch, a copy run.mjs makes.
+import * as theirs from "docmost-y-tiptap";
+import * as Y from "yjs";
+import { getPageChildOrder, installPageChildOrder, setTableColumnOrder } from "editor-ext/lib/table/yjs-column-order";
+import { setFootnoteOrder } from "editor-ext/lib/footnotes/yjs-footnote-order";
+import { installChildOrder } from "../src/order";
+import { editorOptions, pageExtensions } from "../src/schema";
+import { runTableCommand, type TableCommand } from "../src/tables";
+
+let seed = Number(process.env.SEED ?? 1);
+const rounds = Number(process.env.ROUNDS ?? 60);
+const random = () => {
+  seed = (seed * 1103515245 + 12345) % 2147483648;
+  return seed / 2147483648;
+};
+const chance = (p: number) => random() < p;
+const below = (n: number) => Math.floor(random() * n);
+const pick = <T>(list: readonly T[]): T => list[below(list.length)];
+const shuffled = <T>(list: readonly T[]) => {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = below(i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+};
+
+// Without block ids: UniqueID leaves changes from other users alone by the engine's y-tiptap's plugin key, which
+// Docmost's copy doesn't carry, so the two sides would differ by the ids alone. Without the trailing paragraph, as the
+// engine and Docmost's client have it on 0.98.1.
+const extensions = pageExtensions(true).filter((extension) => extension.name !== "uniqueID");
+const schema = getSchema(extensions);
+const plugins = () => new Editor({ ...editorOptions, extensions, content: { type: "doc", content: [{ type: "paragraph" }] } }).state.plugins;
+
+// MARK: Editors without a view
+
+type Binding = typeof ours;
+const docmost = theirs as Binding;
+
+/**
+ * Stands in for ProseMirror's view, which needs a DOM: it applies transactions and runs the views of the sync and undo
+ * plugins, which is all the binding asks of a view.
+ */
+class Headless {
+  state: EditorState;
+  private readonly views: { update?: (view: never, previous: EditorState) => void }[] = [];
+
+  constructor(state: EditorState) {
+    this.state = state;
+    for (const plugin of state.plugins as Plugin[]) {
+      const key = (plugin as unknown as { key: string }).key;
+      if (plugin.spec.view && /^y-(sync|undo)\$/.test(key)) this.views.push(plugin.spec.view(this as never));
+    }
+  }
+
+  dispatch(tr: Transaction) {
+    const previous = this.state;
+    this.state = this.state.apply(tr);
+    for (const view of this.views) view.update?.(this as never, previous);
+  }
+
+  hasFocus() {
+    return false;
+  }
+}
+
+/** A client: a Yjs document with a client id of its own (or shared, for the two compared sides) and an editor bound to it. */
+class Client {
+  readonly doc = new Y.Doc();
+  readonly view: Headless;
+
+  constructor(readonly binding: Binding, clientID: number, state: Uint8Array, install: (doc: Y.Doc) => void) {
+    this.doc.clientID = clientID;
+    Y.applyUpdate(this.doc, state);
+    install(this.doc);
+    const fragment = this.doc.getXmlFragment("default");
+    this.view = new Headless(EditorState.create({ schema, plugins: [binding.ySyncPlugin(fragment), binding.yUndoPlugin(), ...plugins()] }));
+  }
+
+  /** Applies what `from` has and this client lacks. */
+  receive(from: Y.Doc) {
+    Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(from, Y.encodeStateVector(this.doc)), "remote");
+  }
+
+  undo() {
+    return this.binding.undo(this.view.state);
+  }
+
+  stopCapturing() {
+    this.binding.yUndoPluginKey.getState(this.view.state)?.undoManager?.stopCapturing();
+  }
+}
+
+/** What Docmost reads from a client's document: a copy with its child order, through its y-tiptap. */
+function docmostReading(doc: Y.Doc): JSONContent {
+  const copy = new Y.Doc();
+  Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc));
+  installPageChildOrder(copy);
+  return docmost.yXmlFragmentToProseMirrorRootNode(copy.getXmlFragment("default"), schema).toJSON();
+}
+
+// MARK: Pages
+
+const t = (text: string): JSONContent => ({ type: "text", text });
+const ref = (id: string): JSONContent => ({ type: "footnoteReference", attrs: { "data-id": id } });
+const p = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", ...(content.length ? { content } : {}) });
+let footnoteIds = 0;
+const newFootnote = () => `f${++footnoteIds}`;
+
+/** A table of up to 5 by 5 cells, some spanning two rows or columns, with a header row at times and widths kept at times. */
+function randomTable(name: string, footnotes: string[]): JSONContent {
+  for (;;) {
+    const rows = 1 + below(5);
+    const columns = 1 + below(5);
+    const taken: boolean[][] = Array.from({ length: rows }, () => Array(columns).fill(false));
+    const header = chance(0.3);
+    const widths = chance(0.4);
+    const content: JSONContent[] = [];
+    for (let r = 0; r < rows; r++) {
+      const cells: JSONContent[] = [];
+      for (let c = 0; c < columns; c++) {
+        if (taken[r][c]) continue;
+        let colspan = 1;
+        let rowspan = 1;
+        if (chance(0.2)) {
+          colspan = 1 + below(Math.min(2, columns - c));
+          rowspan = 1 + below(Math.min(2, rows - r));
+          for (let dr = 0; dr < rowspan; dr++) for (let dc = 0; dc < colspan; dc++) if (taken[r + dr][c + dc]) colspan = rowspan = 1;
+        }
+        for (let dr = 0; dr < rowspan; dr++) for (let dc = 0; dc < colspan; dc++) taken[r + dr][c + dc] = true;
+        const text: JSONContent[] = [t(`${name}${r}${c}`)];
+        if (chance(0.1)) {
+          const id = newFootnote();
+          footnotes.push(id);
+          text.push(ref(id));
+        }
+        cells.push({
+          type: header && r === 0 ? "tableHeader" : "tableCell",
+          attrs: { colspan, rowspan, colwidth: widths ? Array.from({ length: colspan }, () => 80 + 20 * below(4)) : null },
+          content: [p(...text)],
+        });
+      }
+      content.push({ type: "tableRow", content: cells });
+    }
+    const table = PMNode.fromJSON(schema, { type: "table", content });
+    if (!TableMap.get(table).problems && content.every((row) => row.content!.length > 0)) return table.toJSON();
+  }
+}
+
+function randomPage(): JSONContent {
+  const footnotes: string[] = [];
+  const paragraph = (name: string) => {
+    const content: JSONContent[] = [t(name)];
+    for (let i = below(3); i > 0; i--) {
+      const id = newFootnote();
+      footnotes.push(id);
+      content.push(ref(id), t(`${name}${i}`));
+    }
+    return p(...content);
+  };
+  const content: JSONContent[] = [paragraph("A"), randomTable("T", footnotes), paragraph("B")];
+  if (chance(0.5)) content.push(randomTable("U", footnotes), paragraph("C"));
+  if (footnotes.length) {
+    content.push({ type: "footnotes", content: footnotes.map((id, index) =>
+      ({ type: "footnote", attrs: { id: `fn:${index + 1}`, "data-id": id }, content: [p(t(`note ${id}`))] })) });
+  }
+  return { type: "doc", content };
+}
+
+// MARK: The server's block edits
+
+/** Every table on the server's page: its Yjs element and the table as Docmost reads it. */
+function serverTables(server: Y.Doc) {
+  const read = docmostReading(server);
+  const tables: { element: Y.XmlElement; node: PMNode }[] = [];
+  const fragment = server.getXmlFragment("default");
+  fragment.toArray().forEach((element, index) => {
+    if (element instanceof Y.XmlElement && element.nodeName === "table") tables.push({ element, node: PMNode.fromJSON(schema, read.content![index]) });
+  });
+  return tables;
+}
+
+/**
+ * Moves a table's columns into a random order as Docmost's block edits do (its `setTableColumnOrder`, each row's cells
+ * in their new order): only orders that keep every merged cell together.
+ */
+function moveColumns(server: Y.Doc): string | undefined {
+  const tables = serverTables(server);
+  if (!tables.length) return undefined;
+  const { element, node } = pick(tables);
+  const map = TableMap.get(node);
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const order = shuffled(Array.from({ length: map.width }, (_, index) => index + 1));
+    const position = new Map(order.map((column, index) => [column - 1, index]));
+    const rows = new Map<Y.XmlElement, Y.XmlElement[]>();
+    let together = true;
+    node.forEach((row, rowOffset, r) => {
+      const yRow = element.get(r) as Y.XmlElement;
+      const cells = (getPageChildOrder(yRow)?.children() ?? yRow.toArray()) as Y.XmlElement[];
+      const placed: { cell: Y.XmlElement; at: number }[] = [];
+      row.forEach((_, cellOffset, index) => {
+        const rect = map.findCell(rowOffset + 1 + cellOffset);
+        const at = Array.from({ length: rect.right - rect.left }, (_, i) => position.get(rect.left + i)!);
+        if (Math.max(...at) - Math.min(...at) + 1 !== at.length) together = false;
+        placed.push({ cell: cells[index], at: Math.min(...at) });
+      });
+      rows.set(yRow, placed.sort((a, b) => a.at - b.at).map(({ cell }) => cell));
+    });
+    if (!together) continue;
+    server.transact(() => setTableColumnOrder(element, order, rows));
+    return `columns ${order.join(",")}`;
+  }
+  return undefined;
+}
+
+/**
+ * The footnotes' order as Docmost's block edits write it after moving citations: the order of the references, while
+ * the footnotes stay where they are; at times one that doesn't match (stale ids, one missing), as offline clients leave.
+ */
+function orderFootnotes(server: Y.Doc): string | undefined {
+  const fragment = server.getXmlFragment("default");
+  const list = fragment.length ? fragment.get(fragment.length - 1) : undefined;
+  if (!(list instanceof Y.XmlElement) || list.nodeName !== "footnotes") return undefined;
+  const ids = (list.toArray() as Y.XmlElement[]).map((footnote) => footnote.getAttribute("data-id") as string);
+  const order = chance(0.7) ? shuffled(ids) : [...shuffled(ids).slice(1), "gone"];
+  server.transact(() => setFootnoteOrder(list, order));
+  return `footnotes ${order.join(",")}`;
+}
+
+// MARK: Edits
+
+type Edit =
+  | { kind: "type"; pos: number }
+  | { kind: "table"; pos: number; cell: [number, number]; command: TableCommand }
+  | { kind: "reference"; pos: number; id: string }
+  | { kind: "unreference"; pos: number }
+  | { kind: "move"; from: number; to: number }
+  | { kind: "undo" };
+
+const commands: TableCommand[] = ["addRowBefore", "addRowAfter", "addColumnBefore", "addColumnAfter", "deleteRow", "deleteColumn",
+  "mergeRight", "mergeDown", "split", "moveColumnLeft", "moveColumnRight", "moveRowUp", "moveRowDown", "toggleHeaderRow",
+  "toggleHeaderColumn"].map((name) => ({ name } as TableCommand));
+
+/** A random edit of tables and footnotes on `doc`, as the user of a client makes them. */
+function randomEdit(doc: PMNode): Edit | undefined {
+  const textblocks: number[] = [];
+  const references: number[] = [];
+  const tables: { pos: number; node: PMNode }[] = [];
+  doc.descendants((node, pos) => {
+    if (node.isTextblock) textblocks.push(pos + 1 + (chance(0.5) ? 0 : node.content.size));
+    if (node.type.name === "footnoteReference") references.push(pos);
+    if (node.type.name === "table") tables.push({ pos, node });
+    return node.type.name !== "footnoteReference";
+  });
+  const roll = random();
+  if (roll < 0.15 && textblocks.length) return { kind: "type", pos: pick(textblocks) };
+  if (roll < 0.55 && tables.length) {
+    const { pos, node } = pick(tables);
+    const r = below(node.childCount);
+    if (node.child(r).childCount === 0) return undefined;
+    return { kind: "table", pos, cell: [r, below(node.child(r).childCount)], command: pick(commands) };
+  }
+  if (roll < 0.7 && textblocks.length) return { kind: "reference", pos: pick(textblocks), id: newFootnote() };
+  if (roll < 0.8 && references.length) return { kind: "unreference", pos: pick(references) };
+  if (roll < 0.9) {
+    const blocks = doc.childCount - (doc.lastChild?.type.name === "footnotes" ? 1 : 0);
+    if (blocks > 1) return { kind: "move", from: below(blocks), to: below(blocks) };
+  }
+  return { kind: "undo" };
+}
+
+/** Makes `edit` on a client's editor; false when it doesn't apply there. */
+function make(client: Client, edit: Edit): boolean {
+  client.stopCapturing();
+  try {
+    return apply(client, edit);
+  } catch {
+    return false;
+  }
+}
+
+function apply(client: Client, edit: Edit): boolean {
+  const { state } = client.view;
+  switch (edit.kind) {
+    case "type":
+      client.view.dispatch(state.tr.insertText("x", edit.pos));
+      return true;
+    case "table": {
+      const result = runTableCommand(state, edit.pos, edit.cell, edit.command);
+      if (!result?.tr?.docChanged) return false;
+      client.view.dispatch(result.tr);
+      return true;
+    }
+    case "reference":
+      client.view.dispatch(state.tr.insert(edit.pos, schema.nodes.footnoteReference.create({ "data-id": edit.id })));
+      return true;
+    case "unreference":
+      client.view.dispatch(state.tr.delete(edit.pos, edit.pos + state.doc.nodeAt(edit.pos)!.nodeSize));
+      return true;
+    case "move": {
+      let from = 0;
+      for (let i = 0; i < edit.from; i++) from += state.doc.child(i).nodeSize;
+      const block = state.doc.child(edit.from);
+      const tr = state.tr.delete(from, from + block.nodeSize);
+      let to = 0;
+      for (let i = 0; i < edit.to; i++) to += tr.doc.child(i).nodeSize;
+      client.view.dispatch(tr.insert(to, block));
+      return true;
+    }
+    case "undo":
+      return client.undo();
+  }
+}
+
+// MARK: Run
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const failures: string[] = [];
+const totals = { steps: 0, columnMoves: 0, footnoteOrders: 0, edits: 0, colleague: 0, offline: 0 };
+let docmostInconsistent = 0;
+
+for (let round = 0; round < rounds; round++) {
+  const start = seed;
+  const log: string[] = [];
+  const server = new Y.Doc();
+  server.clientID = 9;
+  ours.prosemirrorJSONToYXmlFragment(schema, randomPage(), server.getXmlFragment("default"));
+  installPageChildOrder(server);
+  for (let i = below(3); i > 0; i--) log.push(moveColumns(server) ?? "");
+  if (chance(0.5)) log.push(orderFootnotes(server) ?? "");
+
+  const state = Y.encodeStateAsUpdate(server);
+  const web = new Client(docmost, 7, state, installPageChildOrder);
+  const engine = new Client(ours, 7, state, (doc) => installChildOrder(doc));
+  const colleague = new Client(docmost, 11, state, installPageChildOrder);
+  // The compared clients send nothing: the server gets the web client's changes (the engine's are the same).
+  const send = () => server.transact(() => Y.applyUpdate(server, Y.encodeStateAsUpdate(web.doc, Y.encodeStateVector(server))));
+  send();
+  let colleagueOnline = true;
+
+  const compare = (step: string) => {
+    totals.steps++;
+    log.push(step);
+    const shown = engine.view.state.doc.toJSON();
+    const webShown = web.view.state.doc.toJSON();
+    const read = docmostReading(engine.doc);
+    const webRead = docmostReading(web.doc);
+    // Docmost's own editor doesn't always show what Docmost reads from its document afresh (footnote numbers and order,
+    // seen where references and footnotes don't pair up): counted only, as the engine is held to Docmost's editor.
+    if (!same(webShown, webRead)) docmostInconsistent++;
+    const problems = [
+      !same(shown, webShown) && "the engine's editor shows another page than Docmost's",
+      !same(read, webRead) && "Docmost reads the engine's document as another page",
+      !Buffer.from(Y.encodeStateAsUpdate(engine.doc)).equals(Buffer.from(Y.encodeStateAsUpdate(web.doc))) && "the documents differ",
+    ].filter(Boolean);
+    if (!problems.length) return true;
+    failures.push(`SEED=${start} ROUNDS=1, after ${log.filter(Boolean).join(" → ")}: ${problems.join("; ")}\n`
+      + `  engine:  ${describe(shown)}\n  Docmost: ${describe(webShown)}\n  Docmost reads the engine's: ${describe(read)}`);
+    return false;
+  };
+
+  if (!compare("open")) continue;
+  for (let step = 0; step < 12; step++) {
+    const roll = random();
+    let name: string | undefined;
+    if (roll < 0.5) {
+      const edit = randomEdit(web.view.state.doc);
+      if (!edit || !make(web, edit)) continue;
+      const applied = make(engine, edit);
+      totals.edits++;
+      // Before either hears from the server: a change the engine left out would come to it from there.
+      if (!compare(applied ? `edit ${JSON.stringify(edit)}` : `${edit.kind} applied by Docmost only`)) break;
+      send();
+      continue;
+    } else if (roll < 0.65) {
+      name = moveColumns(server);
+      if (name) totals.columnMoves++;
+    } else if (roll < 0.72) {
+      name = orderFootnotes(server);
+      if (name) totals.footnoteOrders++;
+    } else if (roll < 0.9) {
+      // A colleague on the web, at times out of touch for a while: their edits meet the others' late.
+      if (colleagueOnline) colleague.receive(server);
+      const edit = randomEdit(colleague.view.state.doc);
+      if (!edit || !make(colleague, edit)) continue;
+      name = `colleague ${edit.kind}${colleagueOnline ? "" : " offline"}`;
+      totals.colleague++;
+      if (!colleagueOnline) totals.offline++;
+    } else {
+      colleagueOnline = !colleagueOnline;
+      name = colleagueOnline ? "colleague back" : "colleague away";
+    }
+    if (colleagueOnline) {
+      Y.applyUpdate(server, Y.encodeStateAsUpdate(colleague.doc, Y.encodeStateVector(server)));
+      colleague.receive(server);
+    }
+    web.receive(server);
+    engine.receive(server);
+    send();
+    if (!compare(name)) break;
+  }
+}
+
+/** A page in short: blocks by their text, tables by rows, footnote numbers. */
+function describe(doc: JSONContent): string {
+  const text = (node: JSONContent): string => node.type === "text" ? node.text!
+    : node.type === "footnoteReference" ? `[${node.attrs?.referenceNumber ?? "?"}]`
+    : (node.content ?? []).map(text).join(node.type === "tableRow" ? " | " : node.type === "table" ? " / " : node.type === "footnotes" ? " ; " : "");
+  return (doc.content ?? []).map((block) => block.type === "table" ? `{${text(block)}}` : block.type === "footnotes"
+    ? `notes(${(block.content ?? []).map((note) => `${note.attrs?.id}=${text(note)}`).join(", ")})` : text(block)).join(" ");
+}
+
+console.log(`${totals.steps} steps in ${rounds} pages: ${totals.edits} edits on both sides, ${totals.columnMoves} column moves and `
+  + `${totals.footnoteOrders} footnote orders by the server, ${totals.colleague} edits by a colleague (${totals.offline} offline).`);
+if (docmostInconsistent) console.log(`(${docmostInconsistent} times Docmost's own editor showed other than Docmost read: not compared.)`);
+if (failures.length) {
+  for (const failure of failures.slice(0, 5)) console.log(`✗ ${failure}`);
+  console.log(`${failures.length} page(s) where the engine and Docmost part`);
+  process.exit(1);
+}
+console.log("The engine shows and writes Docmost's order of columns and footnotes as Docmost's client does.");

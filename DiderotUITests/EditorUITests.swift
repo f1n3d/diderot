@@ -3297,6 +3297,43 @@ import XCTest
         XCTAssertTrue(add.waitForExistence(timeout: 10), "“Add Cover” doesn't come back")
     }
 
+    // MARK: - Docmost 0.98.1 (`PORT=3003 Tools/run-uitests.sh`; skipped on older servers)
+
+    /// A table that shows its columns in another order than its rows hold their cells, and footnotes shown in another
+    /// order than the section holds them, as Docmost 0.98.1's block edits leave a page ("Fixture: Spaltenreihenfolge",
+    /// made anew each run by Tools/run-uitests.sh). The app shows the columns as the web does, 3, 1, 2, and the footnotes
+    /// in the order of their references, B before A, and edits the page: text at the end of "Zelle eins", and a row
+    /// below it, typed into under "Spalte 1". The script checks that the server reads both there, the order kept.
+    func test113_ColumnOrderOfDocmost0981() throws {
+        let page = environment["DOCMOST_UITEST_ORDER_PAGE"] ?? ""
+        try XCTSkipIf(page.isEmpty, "No page with a column order (Docmost 0.98.1, Tools/run-uitests.sh)")
+        let app = launchScriptPage(page)
+        func label(_ text: String) -> XCUIElement {
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        }
+        let headers = ["Spalte 3", "Spalte 1", "Spalte 2"].map(label)
+        for (header, text) in zip(headers, ["Spalte 3", "Spalte 1", "Spalte 2"]) {
+            XCTAssertTrue(header.waitForExistence(timeout: 10), "The table shows no “\(text)”")
+        }
+        let lefts = headers.map(\.frame.minX)
+        XCTAssertTrue(zip(lefts, lefts.dropFirst()).allSatisfy { $0 < $1 }, "The columns don't show in the order 3, 1, 2: \(lefts)")
+        let notes = [label("Fußnote B"), label("Fußnote A")]
+        XCTAssertTrue(scrollTo(notes[1], in: app), "The footnotes don't show")
+        XCTAssertLessThan(notes[0].frame.minY, notes[1].frame.minY, "Footnote B doesn't show before footnote A")
+        snapshot(app, "113-order")
+
+        // Read-only, as before the engine read the order, the cell wouldn't take the tap.
+        let editor = edit(app, blockContaining: "Zelle eins")
+        editor.typeText(" neu\(stamp)")
+        Thread.sleep(forTimeInterval: 0.6)
+        tapToolbarButton(app, "editor-table")
+        tapToolbarButton(app, "table-insert-row-below")
+        Thread.sleep(forTimeInterval: 0.6)
+        activeEditor(app, timeout: 10, "The new row doesn't become editable").typeText("Neu\(stamp)")
+        snapshot(app, "113-new-row")
+        finishEditing(app)
+    }
+
     // MARK: - Docmost 0.97 (`PORT=3001 Tools/run-uitests.sh`; skipped on older servers)
 
     /// Tabs: "/reiter" inserts "Tab 1" and "Tab 2" with the cursor in the first; "+" adds a tab and asks for its name;
