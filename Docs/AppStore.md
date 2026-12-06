@@ -62,9 +62,17 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notes,knowledge base,documentation,self-hosted,editor,team,pages,markdown
 
-**What's New in This Version** (4000 at most; version 1.2.7, with 1.2.6's below it for those who skip it; older lists are left out for the limit)
+**What's New in This Version** (4000 at most; version 1.2.8, with 1.2.7's below it for those who skip it; older lists are left out for the limit)
 
-> 1.2.7 makes the app more reliable throughout, from a review of all of its code.
+> New in 1.2.8: Diderot works with Docmost 0.98.1.
+> • Pages on Docmost 0.98.1 open for editing; the editor knows its new blocks and attributes and keeps them
+> • Link previews: cards show the linked page's title, description and address, and in text the title shows as a link
+> • "Recently updated" and "Pages by label" list their pages as on the web; a tap opens a page, pull to refresh loads them again
+> • An image with a link opens the link
+> • Subpages lists show their own heading, or none
+> • Tables whose columns were reordered through Docmost's API open read-only, with a note that the web editor edits them; when such a change arrives while the page is open, everything not yet saved is kept
+>
+> New in 1.2.7: the app is more reliable throughout, from a review of all of its code.
 > • Signing in: when a sign-in fails, "Try Again" stays for the saved sign-in; the server entry lists your saved servers, a way back from one that doesn't answer; back in the app, it notices a Docmost upgrade or a changed license
 > • Editing: text that comes right after typing, pasting or uploading is kept; pasted lines with Windows or classic Mac line ends become lines of their own; titles renamed quickly in a row arrive in order
 > • Comments go out exactly once, and text typed after Send stays in the field
@@ -73,20 +81,6 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > • Export and Duplicate wait for longer work on the server, and Cancel stops an export
 > • Find on Page is faster on long pages, and code blocks keep their line numbers on their lines
 > • The offline cache stays within 300 MB while the app runs, too
->
-> New in 1.2.6: Diderot works with Docmost 0.98 as with 0.96 and 0.97, and brings its new features to iPhone and iPad:
-> • Pages on Docmost 0.98 open for editing, with its new blocks: dates ("/date") that show as a chip in your language and change with a calendar, SharePoint files and folders as cards, chemistry in formulas, and Google Docs, Sheets and Slides embeds
-> • Page covers above the title: add one, pick colors, gradients or textures or upload a photo, move it and remove it
-> • Verified and approved pages open read-only, as on the web: "Edit" asks first, as a change takes the approval back
-> • Templates with fields ask for their values, and typing replaces a template's hint
-> • Databases: a calendar view with the chosen day's entries and "New Entry" on that day; dates with an end and a time, filters like "today" in your time zone, and "Created by" with its person
-> • Profiles: an @mention or a member opens the person's profile with their recently edited pages and shared spaces
-> • A space shows its home page first; archived spaces are marked, and admins can restore them
-> • Workspace announcements show at the top of Home
-> • Comments: "Resolve" works without a license, as on the web, and also changes the mark in the text
-> • Integration links (GitHub, Jira, Linear …) work on 0.98 too
-> • New notifications: a verified or approved page was changed, a database import finished or failed
-> • Where exports are disabled, Export and "Copy as Markdown" are turned off
 
 
 ## Deutsch
@@ -133,9 +127,17 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notizen,wissensdatenbank,dokumentation,selbst gehostet,editor,team,seiten,markdown
 
-**Neu in dieser Version** (höchstens 4000; Version 1.2.7, darunter die von 1.2.6 für alle, die sie überspringen; ältere sind wegen der Grenze weggelassen)
+**Neu in dieser Version** (höchstens 4000; Version 1.2.8, darunter die von 1.2.7 für alle, die sie überspringen; ältere sind wegen der Grenze weggelassen)
 
-> 1.2.7 macht die App durchweg verlässlicher, nach einer Durchsicht ihres ganzen Codes.
+> Neu in 1.2.8: Diderot funktioniert mit Docmost 0.98.1.
+> • Seiten auf Docmost 0.98.1 lassen sich bearbeiten; der Editor kennt die neuen Blöcke und Attribute und behält sie
+> • Link-Vorschauen: Karten zeigen Titel, Beschreibung und Adresse der verlinkten Seite, im Text erscheint der Titel als Link
+> • „Zuletzt geändert“ und „Seiten nach Label“ listen ihre Seiten wie im Web; ein Tipp öffnet die Seite, Ziehen zum Aktualisieren lädt sie neu
+> • Ein Bild mit Link öffnet den Link
+> • Unterseiten-Listen zeigen ihre eigene Überschrift oder keine
+> • Tabellen, deren Spalten über Docmosts API umsortiert wurden, öffnen nur zum Lesen, mit dem Hinweis, dass der Web-Editor sie bearbeitet; kommt so eine Änderung, während die Seite offen ist, bleibt alles noch nicht Gespeicherte erhalten
+>
+> Neu in 1.2.7: Die App ist durchweg verlässlicher, nach einer Durchsicht ihres ganzen Codes.
 > • Anmeldung: Scheitert eine Anmeldung, bleibt „Erneut versuchen“ für die gespeicherte; der Servereintrag zeigt deine gespeicherten Server, ein Weg zurück von einem, der nicht antwortet; zurück in der App bemerkt sie ein Docmost-Update oder eine geänderte Lizenz
 > • Bearbeiten: Text direkt nach dem Tippen, Einfügen oder Hochladen bleibt erhalten; eingefügte Zeilen mit Windows- oder alten Mac-Zeilenenden werden eigene Zeilen; schnell nacheinander umbenannte Titel kommen in der richtigen Reihenfolge an
 > • Kommentare gehen genau einmal hinaus, und Text nach „Senden“ bleibt im Feld
@@ -144,20 +146,6 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > • Exportieren und Duplizieren warten auf längere Arbeit des Servers, und „Abbrechen“ stoppt einen Export
 > • Auf der Seite suchen ist auf langen Seiten schneller, und Codeblöcke halten ihre Zeilennummern auf ihren Zeilen
 > • Der Offline-Speicher bleibt auch während die App läuft unter 300 MB
->
-> Neu in 1.2.6: Diderot funktioniert mit Docmost 0.98 wie mit 0.96 und 0.97 und bringt die Neuerungen auf iPhone und iPad:
-> • Seiten auf Docmost 0.98 lassen sich bearbeiten, mit den neuen Blöcken: Daten („/Datum“) als Chip in deiner Sprache, die sich per Kalender ändern lassen, SharePoint-Dateien und -Ordner als Karten, Chemie in Formeln und eingebettete Google Docs, Sheets und Slides
-> • Seitencover über dem Titel: eines hinzufügen, Farben, Verläufe oder Texturen wählen oder ein Foto hochladen, es verschieben und entfernen
-> • Verifizierte und freigegebene Seiten öffnen wie im Web nur zum Lesen: „Bearbeiten“ fragt vorher, denn eine Änderung nimmt die Freigabe zurück
-> • Vorlagen mit Feldern fragen nach den Werten, und Tippen ersetzt einen Hinweis der Vorlage
-> • Datenbanken: eine Kalenderansicht mit den Einträgen des gewählten Tages und „Neuer Eintrag“ an diesem Tag; Daten mit Enddatum und Uhrzeit, Filter wie „heute“ in deiner Zeitzone und „Erstellt von“ mit der Person
-> • Profile: Eine @-Erwähnung oder ein Mitglied öffnet das Profil mit zuletzt bearbeiteten Seiten und gemeinsamen Bereichen
-> • Ein Bereich zeigt zuerst seine Startseite; archivierte Bereiche sind markiert, und Admins können sie wiederherstellen
-> • Ankündigungen des Workspace erscheinen oben auf der Startseite
-> • Kommentare: „Erledigt“ geht wie im Web ohne Lizenz und ändert auch die Markierung im Text
-> • Integrationslinks (GitHub, Jira, Linear …) funktionieren auch auf 0.98
-> • Neue Benachrichtigungen: Eine verifizierte oder freigegebene Seite wurde geändert, ein Datenbank-Import ist fertig oder gescheitert
-> • Wo der Export gesperrt ist, sind Export und „Als Markdown kopieren“ ausgegraut
 
 
 ## App Review
@@ -165,7 +153,7 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 Notes for Apple's reviewers (English, 4000 characters at most). They answer the six points App Review asks new developer accounts (Guideline 2.1, Information Needed, October 2026), and the same text goes into the reply in App Store Connect. The demo account's email and password go into the "Sign-in required" fields, never into this file. App Store Connect takes one attachment here: `Diderot-AppReview.mp4`, the screen recording of the release build on an iPhone (launch to sign-out), then the databases on a licensed server.
 
 > 1. Screen recording
-> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 1.2.7 works the same in these steps. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The few seconds in which the password manager fills in the sign-in are cut out, as it shows private entries. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
+> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 1.2.8 works the same in these steps. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The few seconds in which the password manager fills in the sign-in are cut out, as it shows private entries. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
 > • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members. The app only signs in to existing accounts, so it has no registration or deletion flow.
 > • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. There is no public content and no way to reach people outside the workspace. The workspace's administrators decide who is a member and can deactivate or remove members; space administrators can delete any page or comment.
 > • Paid content: none. The app is free, with no in-app purchases, subscriptions, ads or links to buy anything.
