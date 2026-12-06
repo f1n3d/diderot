@@ -62,25 +62,18 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notes,knowledge base,documentation,self-hosted,editor,team,pages,markdown
 
-**What's New in This Version** (4000 at most; version 1.2.8, with 1.2.7's below it for those who skip it; older lists are left out for the limit)
+**What's New in This Version** (4000 at most; version 1.2.9, with 1.2.8's below it for those who skip it; older lists are left out for the limit)
 
+> New in 1.2.9: tables and footnotes that Docmost reordered can be edited.
+> • On Docmost 0.98.1, tables whose columns were reordered through Docmost's API, and footnotes in an order of their own, now open for editing instead of read-only: they show in the same order and with the same numbers as on the web, and cells, rows, columns and footnotes can be edited, added, moved and deleted
+> • When such a reordering arrives while the page is open, the page follows it and stays open for editing
+>
 > New in 1.2.8: Diderot works with Docmost 0.98.1.
 > • Pages on Docmost 0.98.1 open for editing; the editor knows its new blocks and attributes and keeps them
 > • Link previews: cards show the linked page's title, description and address, and in text the title shows as a link
 > • "Recently updated" and "Pages by label" list their pages as on the web; a tap opens a page, pull to refresh loads them again
 > • An image with a link opens the link
 > • Subpages lists show their own heading, or none
-> • Tables whose columns were reordered through Docmost's API open read-only, with a note that the web editor edits them; when such a change arrives while the page is open, everything not yet saved is kept
->
-> New in 1.2.7: the app is more reliable throughout, from a review of all of its code.
-> • Signing in: when a sign-in fails, "Try Again" stays for the saved sign-in; the server entry lists your saved servers, a way back from one that doesn't answer; back in the app, it notices a Docmost upgrade or a changed license
-> • Editing: text that comes right after typing, pasting or uploading is kept; pasted lines with Windows or classic Mac line ends become lines of their own; titles renamed quickly in a row arrive in order
-> • Comments go out exactly once, and text typed after Send stays in the field
-> • Animated GIFs play on the page and full screen, as on the web
-> • Databases: "Load More" asks again after a failure; on a board, a new grouping option gets its column; the calendar shows its spinner until the month is there
-> • Export and Duplicate wait for longer work on the server, and Cancel stops an export
-> • Find on Page is faster on long pages, and code blocks keep their line numbers on their lines
-> • The offline cache stays within 300 MB while the app runs, too
 
 
 ## Deutsch
@@ -127,25 +120,18 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notizen,wissensdatenbank,dokumentation,selbst gehostet,editor,team,seiten,markdown
 
-**Neu in dieser Version** (höchstens 4000; Version 1.2.8, darunter die von 1.2.7 für alle, die sie überspringen; ältere sind wegen der Grenze weggelassen)
+**Neu in dieser Version** (höchstens 4000; Version 1.2.9, darunter die von 1.2.8 für alle, die sie überspringen; ältere sind wegen der Grenze weggelassen)
 
+> Neu in 1.2.9: Von Docmost umsortierte Tabellen und Fußnoten lassen sich bearbeiten.
+> • Auf Docmost 0.98.1 öffnen Tabellen, deren Spalten über Docmosts API umsortiert wurden, und Fußnoten in eigener Reihenfolge jetzt zum Bearbeiten statt nur zum Lesen: Sie zeigen dieselbe Reihenfolge und dieselben Nummern wie im Web, und Zellen, Zeilen, Spalten und Fußnoten lassen sich bearbeiten, hinzufügen, verschieben und löschen
+> • Kommt so eine Umsortierung, während die Seite offen ist, folgt die Seite ihr und bleibt zum Bearbeiten offen
+>
 > Neu in 1.2.8: Diderot funktioniert mit Docmost 0.98.1.
 > • Seiten auf Docmost 0.98.1 lassen sich bearbeiten; der Editor kennt die neuen Blöcke und Attribute und behält sie
 > • Link-Vorschauen: Karten zeigen Titel, Beschreibung und Adresse der verlinkten Seite, im Text erscheint der Titel als Link
 > • „Zuletzt geändert“ und „Seiten nach Label“ listen ihre Seiten wie im Web; ein Tipp öffnet die Seite, Ziehen zum Aktualisieren lädt sie neu
 > • Ein Bild mit Link öffnet den Link
 > • Unterseiten-Listen zeigen ihre eigene Überschrift oder keine
-> • Tabellen, deren Spalten über Docmosts API umsortiert wurden, öffnen nur zum Lesen, mit dem Hinweis, dass der Web-Editor sie bearbeitet; kommt so eine Änderung, während die Seite offen ist, bleibt alles noch nicht Gespeicherte erhalten
->
-> Neu in 1.2.7: Die App ist durchweg verlässlicher, nach einer Durchsicht ihres ganzen Codes.
-> • Anmeldung: Scheitert eine Anmeldung, bleibt „Erneut versuchen“ für die gespeicherte; der Servereintrag zeigt deine gespeicherten Server, ein Weg zurück von einem, der nicht antwortet; zurück in der App bemerkt sie ein Docmost-Update oder eine geänderte Lizenz
-> • Bearbeiten: Text direkt nach dem Tippen, Einfügen oder Hochladen bleibt erhalten; eingefügte Zeilen mit Windows- oder alten Mac-Zeilenenden werden eigene Zeilen; schnell nacheinander umbenannte Titel kommen in der richtigen Reihenfolge an
-> • Kommentare gehen genau einmal hinaus, und Text nach „Senden“ bleibt im Feld
-> • Animierte GIFs laufen wie im Web auf der Seite und im Vollbild
-> • Datenbanken: „Mehr laden“ fragt nach einem Fehler erneut; im Board bekommt eine neue Gruppen-Option ihre Spalte; der Kalender zeigt den Ladekreis, bis der Monat da ist
-> • Exportieren und Duplizieren warten auf längere Arbeit des Servers, und „Abbrechen“ stoppt einen Export
-> • Auf der Seite suchen ist auf langen Seiten schneller, und Codeblöcke halten ihre Zeilennummern auf ihren Zeilen
-> • Der Offline-Speicher bleibt auch während die App läuft unter 300 MB
 
 
 ## App Review
@@ -153,7 +139,7 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 Notes for Apple's reviewers (English, 4000 characters at most). They answer the six points App Review asks new developer accounts (Guideline 2.1, Information Needed, October 2026), and the same text goes into the reply in App Store Connect. The demo account's email and password go into the "Sign-in required" fields, never into this file. App Store Connect takes one attachment here: `Diderot-AppReview.mp4`, the screen recording of the release build on an iPhone (launch to sign-out), then the databases on a licensed server.
 
 > 1. Screen recording
-> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 1.2.8 works the same in these steps. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The few seconds in which the password manager fills in the sign-in are cut out, as it shows private entries. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
+> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 1.2.9 works the same in these steps. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The few seconds in which the password manager fills in the sign-in are cut out, as it shows private entries. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
 > • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members. The app only signs in to existing accounts, so it has no registration or deletion flow.
 > • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. There is no public content and no way to reach people outside the workspace. The workspace's administrators decide who is a member and can deactivate or remove members; space administrators can delete any page or comment.
 > • Paid content: none. The app is free, with no in-app purchases, subscriptions, ads or links to buy anything.
