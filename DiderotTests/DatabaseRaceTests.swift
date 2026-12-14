@@ -583,6 +583,32 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// The user creates an entry while the view's rows load, and the server read them before the entry was made: the
+        /// rows' answer doesn't take it away again. It did, and its open sheet said it no longer existed and dropped what
+        /// was typed into it.
+        @Test(arguments: [false, true]) func rowCreatedDuringALoadStays(board: Bool) async throws {
+            let (model, session): (BaseModel, AppSession)
+            if board {
+                (session, model) = try await boardsOnA()
+            } else {
+                (model, session) = try await editableBase()
+            }
+            defer { UserDefaults.standard.removeObject(forKey: "base.view.\(model.pageId)") }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r3", "cells": {}, "position": "z"}}"# }
+                let created = await model.createRow()
+                #expect(created?.id == "r3")
+                StubURLProtocol.body.withLock { $0 = Self.rows("r1") }
+            } }
+            await model.loadRows()
+            StubURLProtocol.body.withLock { $0 = nil }
+            let shown = board ? model.columns.flatMap { $0.list.rows.map(\.id) } : model.table.rows.map(\.id)
+            #expect(shown == ["r1", "r3"])
+            #expect(model.row(id: "r3") != nil, "its sheet finds it")
+            _ = session
+            await removeCaches()
+        }
+
         /// The user creates an entry and switches to another board before the answer arrives.
         @Test func lateCreateAnswerKeepsTheNewView() async throws {
             let (session, model) = try await boardsOnA()

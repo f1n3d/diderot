@@ -87,6 +87,8 @@ final class BaseModel {
     @ObservationIgnored private var deletedRowIds: Set<String> = []
     /// Rows a write saved while a load ran: an answer the server gave before the write doesn't revert them.
     @ObservationIgnored private var savedDuringLoad: [String: BaseRow] = [:]
+    /// Rows created while a load ran, by the view they were made in: an answer the server gave before them keeps them.
+    @ObservationIgnored private var createdDuringLoad: [(viewId: String?, row: BaseRow)] = []
     @ObservationIgnored private var runningLoads = 0
     /// Counts row loads started: only the newest one's end hides the spinner (a month stepped past hid it with its
     /// dropped answer while the month shown still loaded).
@@ -247,7 +249,10 @@ final class BaseModel {
         // rows and ends the spinner.
         defer {
             runningLoads -= 1
-            if runningLoads == 0 { savedDuringLoad = [:] }
+            if runningLoads == 0 {
+                savedDuringLoad = [:]
+                createdDuringLoad = []
+            }
             if load == startedLoads { isLoadingRows = false }
         }
         do {
@@ -608,13 +613,8 @@ final class BaseModel {
             }
             // Switched tabs meanwhile: the new view shows the row only if its own load found it; no sheet opens there.
             guard selectedView == view else { return nil }
-            if groupByProperty != nil {
-                place(created)
-            } else if view?.kind == .calendar {
-                calendar.rows.append(created)
-            } else {
-                table.rows.append(created)
-            }
+            add(created)
+            if runningLoads > 0 { createdDuringLoad.append((view?.id, created)) }
             lastCreatedRowId = created.id
             await storeSnapshot()
             return created
@@ -775,12 +775,16 @@ final class BaseModel {
         if pending.settle(rowId) { await storeSnapshot() }
     }
 
-    /// The user's saved and pending changes over a rows answer the server may have given before them; only for rows the
-    /// answer shows, so a view switched to meanwhile gets no row it leaves out.
+    /// The user's new rows, saved and pending changes over a rows answer the server may have given before them; changes
+    /// only for rows the answer shows, and new rows only in the view they were made in, so a view switched to meanwhile
+    /// gets no row it leaves out.
     private func reapplyOwnChanges() {
         func shown(_ id: String) -> Bool {
             table.rows.contains { $0.id == id } || columns.contains { $0.list.rows.contains { $0.id == id } }
                 || calendar.rows.contains { $0.id == id }
+        }
+        for (viewId, row) in createdDuringLoad where viewId == selectedView?.id && !shown(row.id) && !deletedRowIds.contains(row.id) {
+            add(row)
         }
         for row in savedDuringLoad.values where shown(row.id) { place(row) }
         for rowId in pending.pendingRowIds where shown(rowId) { place(pending.overlay(rowId: rowId)) }
@@ -795,6 +799,17 @@ final class BaseModel {
         case .url: return String(localized: "Not a valid link")
         case .email: return String(localized: "Not a valid email address")
         default: return String(localized: "Invalid value for “\(property.name)”")
+        }
+    }
+
+    /// A new row in the selected view: on the board in its column, at the end of the table or the calendar's rows.
+    private func add(_ row: BaseRow) {
+        if groupByProperty != nil {
+            place(row)
+        } else if selectedView?.kind == .calendar {
+            calendar.rows.append(row)
+        } else {
+            table.rows.append(row)
         }
     }
 
