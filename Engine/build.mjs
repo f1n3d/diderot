@@ -31,7 +31,7 @@ export const highlightOptions = {
 };
 
 // Run itself (`node build.mjs`), not imported; the real path, as `import.meta.url` has it.
-if (import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   const outfile = path.resolve(here, "../Diderot/Resources/Engine/engine.js");
   fs.mkdirSync(path.dirname(outfile), { recursive: true });
   await build({ ...engineOptions, outfile, logLevel: "info" });
