@@ -229,6 +229,10 @@ struct BaseDateTests {
         #expect(try picked(12, in: newYork) == ["start": "2026-10-09", "end": "2026-10-12"])
         #expect(try picked(5, in: newYork) == ["start": "2026-10-05", "end": "2026-10-09"])
         #expect(try picked(9, in: newYork) == ["start": "2026-10-09"])
+        // A range kept with time where the property shows days now ends on its end's day.
+        let timed = try #require(BaseDateCell(["start": "2026-10-09T07:00:00.000Z", "end": "2026-10-11T08:00:00.000Z"]))
+        let date = try #require(gregorian(in: berlin).date(from: DateComponents(year: 2026, month: 10, day: 5)))
+        #expect(BaseValue.end(date, kind: .date, of: timed, timeZone: berlin) == ["start": "2026-10-05", "end": "2026-10-11"])
     }
 
     /// With time the end is the picked moment while it comes after the start; a day before the start's moves the start

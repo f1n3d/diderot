@@ -165,7 +165,8 @@ enum BaseValue {
         // A day an older server stored is a moment (midnight UTC): as a day, a day's end compares with it.
         let start = kind == .date ? .day(cell.start.day(in: timeZone)) : cell.start
         if day < start.day(in: timeZone) {
-            return BaseDateCell(start: moved(start, to: day, timeZone: timeZone), end: cell.end ?? start).value(asObject: true)
+            let end: BaseDateCell.Part? = kind == .date ? cell.end.map { .day($0.day(in: timeZone)) } : cell.end
+            return BaseDateCell(start: moved(start, to: day, timeZone: timeZone), end: end ?? start).value(asObject: true)
         }
         let end: BaseDateCell.Part = kind == .datetime ? .instant(picked) : .day(day)
         return BaseDateCell(start: start, end: end).value(asObject: true)
