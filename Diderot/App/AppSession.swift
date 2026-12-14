@@ -550,7 +550,8 @@ final class AppSession {
         // An offline start's are asked for when it reconnects (`finishSignIn`): the saved ones may be from before an upgrade.
         if session.restoredOffline { await reconnectIfNeeded() } else { await askLicenseAndVersionIfDue(of: session)?.value }
         guard isStillCurrent(session), let current = ready else { return false }
-        return PageLoader.checksVerification(on: current)
+        // Still offline: the saved ones may be old, so each page's own verification decides.
+        return current.restoredOffline || PageLoader.checksVerification(on: current)
     }
 
     /// The current session; while returning to the app or the network asks for the license and version
