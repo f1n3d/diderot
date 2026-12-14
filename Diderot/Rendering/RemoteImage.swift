@@ -126,8 +126,8 @@ struct ContentImageView: View {
         } catch {
             guard let failed = MediaGate.standIn(after: error) else { return }
             standIn = failed
-            // File names are user content and logs can be exported, so only the folder, as the client logs it.
-            AppLog.ui.debug("Image failed: \(url.deletingLastPathComponent().path, privacy: .public) – \(error.userMessage, privacy: .public)")
+            // Logs can be exported, and an image's URL is page content: the client's own line has the server's folder.
+            AppLog.ui.debug("Image failed: \(url.deletingLastPathComponent().path, privacy: .private) – \(error.userMessage, privacy: .public)")
         }
     }
 }

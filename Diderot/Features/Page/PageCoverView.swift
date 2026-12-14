@@ -276,7 +276,7 @@ struct PageCoverBand: View {
         } catch {
             guard let failed = MediaGate.standIn(after: error) else { return }
             standIn = failed
-            AppLog.ui.debug("Cover failed: \(url.deletingLastPathComponent().path, privacy: .public) – \(error.userMessage, privacy: .public)")
+            AppLog.ui.debug("Cover failed: \(url.deletingLastPathComponent().path, privacy: .private) – \(error.userMessage, privacy: .public)")
         }
     }
 }

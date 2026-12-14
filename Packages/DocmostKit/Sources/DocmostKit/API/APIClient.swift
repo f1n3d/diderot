@@ -104,9 +104,12 @@ public actor APIClient {
     public func downloadFile(at url: URL, maxBytes: Int64? = nil) async throws -> (file: URL, response: HTTPURLResponse) {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
-        applyHeaders(to: &request, requiresAuth: Origin(url) == Origin(baseURL))
-        // File names are user content and logs can be exported, so log only the folder (`/api/files/<id>`).
-        return try await download(request, path: url.deletingLastPathComponent().path, readsClock: false, maxBytes: maxBytes)
+        let ownServer = Origin(url) == Origin(baseURL)
+        applyHeaders(to: &request, requiresAuth: ownServer)
+        // File names are user content and logs can be exported, so log only the folder (`/api/files/<id>`); another host's
+        // path, from the page's content, not at all.
+        let path = ownServer ? url.deletingLastPathComponent().path : "(other host)"
+        return try await download(request, path: path, readsClock: false, maxBytes: maxBytes)
     }
 
     /// Sends an endpoint whose answer is a file (a page export) and downloads it as `downloadFile` does.
