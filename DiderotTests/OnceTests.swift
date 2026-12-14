@@ -19,4 +19,15 @@ struct OnceTests {
         let notices = try #require(LicensesView.notices)
         #expect(!notices.sections.isEmpty && notices.sections.allSatisfy { !$0.entries.isEmpty })
     }
+
+    /// Section titles are read from the file, so no check of the catalog sees one: each has a German title, but for
+    /// names. "Syntax colors" showed in English.
+    @Test func licenseSectionsHaveGermanTitles() throws {
+        let notices = try #require(LicensesView.notices)
+        let german = try #require(Bundle.main.path(forResource: "de", ofType: "lproj").flatMap(Bundle.init(path:)))
+        let names: Set = ["Diderot", "KaTeX", "Mermaid"]
+        for title in notices.sections.map(\.title) where !names.contains(title) {
+            #expect(german.localizedString(forKey: title, value: nil, table: nil) != title, "\(title)")
+        }
+    }
 }
