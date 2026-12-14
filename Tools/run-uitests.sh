@@ -78,6 +78,9 @@ api users/me > /dev/null || { echo "Signing in failed" >&2; exit 1; }
 # ones under integrations/installed and answers integrations, 0.97's path, with all it offers: those have no id, and
 # only the installed ones count.
 SERVER_VERSION=$(api version --field currentVersion 2>/dev/null || true)
+# A step that makes test data and fails fails the run: the tests and checks needing it skip, and the run passed.
+SETUP_FAILED=0
+[ -n "$SERVER_VERSION" ] || { echo "Could not read the server's version: the tests of Docmost 0.97 and later skip" >&2; SETUP_FAILED=1; }
 INTEGRATIONS=$({ api integrations/installed || api integrations; } 2>/dev/null |
   python3 -c 'import json, sys; print(",".join(i["type"] for i in json.load(sys.stdin) if "id" in i))' 2>/dev/null || true)
 echo "Docmost ${SERVER_VERSION:-(version unknown)} on port $PORT${INTEGRATIONS:+, integrations: $INTEGRATIONS}"
@@ -134,7 +137,7 @@ export TEST_RUNNER_DOCMOST_UITEST_SPACE_SLUG="$SPACE_SLUG" TEST_RUNNER_DOCMOST_U
 # Two child pages of the test page for the sub-pages sort test (test70; Docmost offers the order from two pages on),
 # created in the order B, A so that sorting by title changes it.
 if docmost_097; then
-  python3 - "$PAGE" <<'PY' || echo "Could not create the child pages for the sub-pages test"
+  python3 - "$PAGE" <<'PY' || { echo "Could not create the child pages for the sub-pages test" >&2; SETUP_FAILED=1; }
 import sys
 from dev_api import session
 page = sys.argv[1]
@@ -147,7 +150,7 @@ fi
 
 # Pages below the test page for the tree's drop zones (EditorUITests test79): "Baum-Ziel<stamp>" with the subpage
 # "Baum-Kind<stamp>", then "Baum-Quelle<stamp>".
-python3 - "$STAMP" "$PAGE" <<'PY' || echo "Could not create the pages for the tree drop test"
+python3 - "$STAMP" "$PAGE" <<'PY' || { echo "Could not create the pages for the tree drop test" >&2; SETUP_FAILED=1; }
 import sys
 from dev_api import session
 stamp, page = sys.argv[1], sys.argv[2]
@@ -167,19 +170,20 @@ python3 -c 'import json, sys; print(json.dumps({"pageId": sys.argv[1], "operatio
 
 # Two mentions of the admin for the bell tests (HomeUITests: test18 opens one, test31 swipes one away),
 # posted by "Test-Kollegin" as comments on the test page, and her reply to one of them (EditorUITests test33).
-Tools/seed-notifications.py "$PAGE" --count 2 || echo "Could not create notifications for the bell tests"
+Tools/seed-notifications.py "$PAGE" --count 2 || { echo "Could not create notifications for the bell tests" >&2; SETUP_FAILED=1; }
 
 # A file on the test page for the attachments list (EditorUITests test77), which opens and deletes it.
 mkdir -p Tools/.cache
 ATTACHMENT="Tools/.cache/Anhang$STAMP.txt"
 printf 'Anhang für den UI-Test %s\n' "$STAMP" > "$ATTACHMENT"
-Tools/dev_api.py upload "$PAGE" "$ATTACHMENT" text/plain || echo "Could not upload the file for the attachments test"
+Tools/dev_api.py upload "$PAGE" "$ATTACHMENT" text/plain || { echo "Could not upload the file for the attachments test" >&2; SETUP_FAILED=1; }
 rm -f "$ATTACHMENT"
 
 # Databases "Kanban-Test", "Datenbank-Test" and "Projekte › Projektplan", and the page "Datenbank-Einbettung", for the BaseUITests.
 while IFS='=' read -r key value; do
   case "$key" in DOCMOST_UITEST_BASE|DOCMOST_UITEST_BASE_HOST|DOCMOST_UITEST_BASE_FULL|DOCMOST_UITEST_BASE_NESTED|DOCMOST_UITEST_BASE_IDS) export "TEST_RUNNER_$key=$value" ;; esac
 done < <(Tools/seed-bases.py "$PAGE" || echo "Could not create database test data" >&2)
+[ -n "${TEST_RUNNER_DOCMOST_UITEST_BASE_IDS:-}" ] || SETUP_FAILED=1
 
 # Templates for EditorUITests test78 (Enterprise feature `templates`): "Vorlage<stamp> Bereich" of the test page's space
 # and "Vorlage<stamp> Global"; their IDs for the check and clean-up below. Without the license nothing is made. Those
@@ -472,11 +476,12 @@ fi
 
 TEST_FAILED=0
 RUN_START=$(date "+%Y-%m-%d %H:%M:%S")
+RUN_OUTPUT="Tools/.cache/uitests-output.log"
 xcodebuild -project Diderot.xcodeproj -scheme DiderotUI -configuration Debug \
   -destination "id=$UDID" -derivedDataPath "$DERIVED" -resultBundlePath "$RESULTS" \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -collect-test-diagnostics never \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration ${ONLY_ARGS[@]+"${ONLY_ARGS[@]}"} test 2>&1 \
-  | grep --line-buffered -E "Test Case .* (passed|failed)|error:|XCTAssert|\*\* TEST" || TEST_FAILED=1
+  | grep --line-buffered -E "Test Case .* (passed|failed|skipped)|error:|XCTAssert|\*\* TEST" | tee "$RUN_OUTPUT" || TEST_FAILED=1
 
 mkdir -p "$ATTACHMENTS"
 xcrun xcresulttool export attachments --path "$RESULTS" --output-path "$ATTACHMENTS" >/dev/null 2>&1 || true
@@ -1141,4 +1146,8 @@ sys.exit(0 if report([("EditorUITests/test11_TreeDragToTop", "Tree: test page is
                        first.get("id") == sys.argv[1])]) else 1)
 ' "$PAGE" || CHECKS_FAILED=1
 
-exit $(( TEST_FAILED || CHECKS_FAILED ))
+# A skip says why in its line above; a run whose test data failed counts as failed.
+SKIPPED=$(grep -c "' skipped (" "$RUN_OUTPUT" || true)
+[ "$SKIPPED" = 0 ] || echo "$SKIPPED test(s) skipped: see their lines above"
+[ "$SETUP_FAILED" = 0 ] || echo "Test data failed (\"Could not …\" above): the tests and checks that need it didn't run" >&2
+exit $(( TEST_FAILED || CHECKS_FAILED || SETUP_FAILED ))
