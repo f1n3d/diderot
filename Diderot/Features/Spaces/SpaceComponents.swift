@@ -73,7 +73,7 @@ struct RemoteThumbnail<ClipShape: Shape, Placeholder: View>: View {
             .task(id: url) {
                 if loaded == url, image != nil { return }
                 image = nil
-                guard let (data, _) = try? await URLSession.shared.data(from: url) else { return }
+                guard let (data, _) = try? await URLSession.thumbnails.data(from: url) else { return }
                 image = await MediaLoader.decode(data, targetPixelWidth: Int((size * displayScale).rounded(.up)))
                 loaded = url
             }
@@ -150,4 +150,17 @@ struct SpaceRouteView: View {
             }
         }
     }
+}
+
+extension URLSession {
+    /// Avatars and logos (`RemoteThumbnail`), without cookies: one set by a host elsewhere would mark the reader with
+    /// each later picture from there. Their answers stay in the shared URL cache, which removing a server's data clears.
+    static let thumbnails: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.urlCache = .shared
+        return URLSession(configuration: configuration)
+    }()
 }
