@@ -37,10 +37,12 @@ struct DownloadTests {
 
         // Another host, which page content may link, gets no token.
         MockURLProtocol.respond(with: .init(body: content))
-        let (other, _) = try await client.downloadFile(at: URL(string: "https://elsewhere.example/a.pdf")!)
+        let (other, _) = try await client.downloadFile(at: URL(string: "https://elsewhere.example/hr/dismissals/a.pdf")!)
         defer { try? FileManager.default.removeItem(at: other) }
         #expect(try Data(contentsOf: other) == content)
         #expect(MockURLProtocol.recordedRequests.first?.value(forHTTPHeaderField: "Authorization") == nil)
+        // Its path is page content too, not a file id: none of it is logged.
+        #expect(paths.withLock { $0 }.last == "(other host)")
     }
 
     /// URLSession downloads an error's body like any other: the client reads the server's message from it and removes it.
