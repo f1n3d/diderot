@@ -2376,8 +2376,10 @@ final class DocumentModel {
     private func pasteLinesIntoTitle(_ text: String) -> Bool {
         guard let active, active.type == "detailsSummary", text.contains(where: Self.isLineEnd),
               case .insertionPoint(let cursor) = activeSelection.indices(in: activeText) else { return false }
-        let combined = AttributedString(activeText[..<cursor]) + AttributedString(text) + AttributedString(activeText[cursor...])
-        let caret = activeText.characters.distance(from: activeText.startIndex, to: cursor) + text.count
+        let tail = AttributedString(activeText[cursor...])
+        let combined = AttributedString(activeText[..<cursor]) + AttributedString(text) + tail
+        // Counted in `combined`: a pasted accent or skin tone joins the character before the cursor there.
+        let caret = combined.characters.count - tail.characters.count
         Task.immediate {
             typingSwitches += 1
             defer { typingSwitchEnded() }

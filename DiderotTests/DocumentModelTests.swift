@@ -381,6 +381,31 @@ struct DocumentModelTests {
         #expect(paste.lines.map { $0.map(\.plainText).joined() } == ["B"])
     }
 
+    /// A paste whose first character joins the one before the cursor (an accent, a skin tone) still cuts the title where
+    /// the pasted text ends. Counted apart, the two parts had one character more than the title, and the cut ran past the
+    /// last line's end and ended the app.
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        ("Cafe", 4, "\u{0301}\nNext", "Café", "Next"),
+        ("CafeX", 4, "\u{0301}\nN", "CaféX", "N"),
+        ("👍", 1, "🏽\nmehr", "👍🏽", "mehr"),
+    ]) func pastedLinesJoiningTheCharacterBeforeKeepTheTitle(title: String, cursor: Int, pasted: String, kept: String, line: String) async throws {
+        let summary = PMNode(type: "detailsSummary", content: [PMNode(type: "text", text: title)])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [
+            PMNode(type: "details", attrs: ["open": .bool(true)], content: [summary, PMNode(type: "detailsContent", content: [PMNode(type: "paragraph")])]),
+        ]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0, 0], node: summary), node: summary)
+        engine.enterResult = .moved(EngineCursor(path: [0, 1, 0], offset: 0))
+        model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.characters.index(model.activeText.startIndex, offsetBy: cursor))
+
+        #expect(model.pasteLink(pasted))
+        while engine.enteredLines.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+
+        let paste = try #require(engine.enteredLines.first)
+        #expect(paste.node.plainText == kept)
+        #expect(paste.lines.map { $0.map(\.plainText).joined() } == [line])
+    }
+
     /// Lines dictated into a toggle's title (no paste to say where the cursor was) don't cut the title at a cursor the text
     /// view may not have moved yet: the title keeps the first line, the others go into its content.
     @Test(.timeLimit(.minutes(1))) func dictatedLinesDontCutATitle() async throws {
