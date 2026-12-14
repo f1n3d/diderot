@@ -609,6 +609,30 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A load's answer that arrives after a newer load's doesn't replace it: a row deleted on the server meanwhile
+        /// came back, and opening it failed.
+        @Test(arguments: [false, true]) func olderLoadAnswerYieldsToTheNewer(board: Bool) async throws {
+            let (model, session): (BaseModel, AppSession)
+            if board {
+                (session, model) = try await boardsOnA()
+            } else {
+                (model, session) = try await editableBase()
+            }
+            defer { UserDefaults.standard.removeObject(forKey: "base.view.\(model.pageId)") }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                StubURLProtocol.body.withLock { $0 = Self.rows("r1") }
+                await model.loadRows()
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [{"id": "r1", "cells": {}, "position": "a"}, {"id": "r2", "cells": {}, "position": "b"}], "meta": {"hasNextPage": false}}}"# }
+            } }
+            await model.loadRows()
+            StubURLProtocol.body.withLock { $0 = nil }
+            let shown = board ? model.columns.flatMap { $0.list.rows.map(\.id) } : model.table.rows.map(\.id)
+            #expect(shown == ["r1"])
+            #expect(!model.isLoadingRows)
+            _ = session
+            await removeCaches()
+        }
+
         /// The user creates an entry and switches to another board before the answer arrives.
         @Test func lateCreateAnswerKeepsTheNewView() async throws {
             let (session, model) = try await boardsOnA()

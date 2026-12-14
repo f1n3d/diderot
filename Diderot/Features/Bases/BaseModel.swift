@@ -245,8 +245,8 @@ final class BaseModel {
         runningLoads += 1
         startedLoads += 1
         let load = startedLoads
-        // Switched tabs, moved to another month (or the view changed in a reload) meanwhile: the newer load shows the
-        // rows and ends the spinner.
+        // Switched tabs, moved to another month, the view changed in a reload or loaded again meanwhile: the newer load
+        // shows the rows and ends the spinner. An older answer arriving after it would bring back rows deleted since.
         defer {
             runningLoads -= 1
             if runningLoads == 0 {
@@ -259,7 +259,7 @@ final class BaseModel {
             switch view.kind {
             case .table:
                 let page = try await fetch(filter: BaseLayout.filter(of: view), sorts: BaseLayout.sorts(of: view), cursor: nil)
-                guard selectedView == view else { return }
+                guard selectedView == view, load == startedLoads else { return }
                 table = BaseRowList(rows: page.items, cursor: page.meta.nextCursor, hasMore: page.meta.hasNextPage)
                 failedMore = []
                 table.rows.removeAll { deletedRowIds.contains($0.id) }
@@ -293,7 +293,7 @@ final class BaseModel {
                     )
                     merge(page.references)
                 }
-                guard selectedView == view else { return }
+                guard selectedView == view, load == startedLoads else { return }
                 for index in loaded.indices { loaded[index].list.rows.removeAll { deletedRowIds.contains($0.id) } }
                 // An option added while the columns loaded keeps its column, with a card set to it meanwhile.
                 if let current = groupByProperty {
@@ -313,7 +313,7 @@ final class BaseModel {
                     viewer: ViewerDateContext()
                 ))
                 // Moved to another month meanwhile: its own load shows its rows.
-                guard selectedView == view, calendarMonth == month else { return }
+                guard selectedView == view, calendarMonth == month, load == startedLoads else { return }
                 calendar = BaseCalendarList(
                     from: month.from.value, rows: answer.items.filter { !deletedRowIds.contains($0.id) }, total: answer.meta.total,
                     truncated: answer.meta.truncated, timeZone: answer.meta.timeZone
@@ -324,7 +324,7 @@ final class BaseModel {
             await storeSnapshot()
         } catch is CancellationError {
         } catch {
-            if selectedView == view { showRowsError(error) }
+            if selectedView == view, load == startedLoads { showRowsError(error) }
         }
     }
 
