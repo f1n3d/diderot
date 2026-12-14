@@ -735,17 +735,22 @@ final class AppSession {
     }
 
     /// Whether the signed-out server keeps its offline copies from before: for the same person when they sign in again.
+    /// Not who was signed in there, which stays (`clearSavedContent`).
     func hasSavedContent(of server: ServerInfo) async -> Bool {
-        await makeCache(for: server.url).totalSize() > 0
+        await makeCache(for: server.url).totalSize(excluding: [CacheKey.currentUser]) > 0
     }
 
     /// Removes the offline copies and files the signed-out server's sign-in left, on its sign-in screen: once signed
     /// out, the server was in no list where they could be removed, as the privacy policy says they can (code review R16).
     /// Not its changes the server doesn't have yet: they go out at the next sign-in there. The web editor's go with
-    /// signing out (R24); after a 401 they are still there, and stay.
+    /// signing out (R24); after a 401 they are still there, and stay. So does who was signed in: without them, another
+    /// user signing in counted as the same and got the web editor's data (`storeCurrentUser`).
     func clearSavedContent(of server: ServerInfo) async {
         guard case .signedOut(let current) = state, Self.isSameServer(current, as: server) else { return }
-        await makeCache(for: server.url).removeAll()
+        let cache = makeCache(for: server.url)
+        let user = await cache.read(CurrentUser.self, key: CacheKey.currentUser)
+        await cache.removeAll()
+        if let user { await cache.write(user, key: CacheKey.currentUser) }
         await removeLocalData(for: server.url, .savedContent)
     }
 

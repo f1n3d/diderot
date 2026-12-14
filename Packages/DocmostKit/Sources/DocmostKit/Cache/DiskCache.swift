@@ -98,9 +98,12 @@ public actor DiskCache {
         }
     }
 
-    public func totalSize() -> Int {
+    /// The entries' size together, without those of `keys`.
+    public func totalSize(excluding keys: Set<String> = []) -> Int {
         guard let urls = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
-        return urls.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        let excluded = Set(keys.map(Self.safeName))
+        return urls.filter { !excluded.contains($0.deletingPathExtension().lastPathComponent) }
+            .reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 
     // MARK: - Internal
