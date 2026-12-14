@@ -162,11 +162,14 @@ enum BaseValue {
     /// `setTimeOfDay` for the end; a cell without an end ends at its old start then).
     static func end(_ picked: Date, kind: BaseDateKind, of cell: BaseDateCell, timeZone: TimeZone = .current) -> JSONValue {
         let day = CalendarDay(containing: picked, in: timeZone)
-        if day < cell.start.day(in: timeZone) {
-            return BaseDateCell(start: moved(cell.start, to: day, timeZone: timeZone), end: cell.end ?? cell.start).value(asObject: true)
+        // A day an older server stored is a moment (midnight UTC): as a day, a day's end compares with it.
+        let start = kind == .date ? .day(cell.start.day(in: timeZone)) : cell.start
+        if day < start.day(in: timeZone) {
+            let end: BaseDateCell.Part? = kind == .date ? cell.end.map { .day($0.day(in: timeZone)) } : cell.end
+            return BaseDateCell(start: moved(start, to: day, timeZone: timeZone), end: end ?? start).value(asObject: true)
         }
         let end: BaseDateCell.Part = kind == .datetime ? .instant(picked) : .day(day)
-        return BaseDateCell(start: cell.start, end: end).value(asObject: true)
+        return BaseDateCell(start: start, end: end).value(asObject: true)
     }
 
     /// The cell once "End Date" is turned on or off (Docmost 0.98), nil where nothing changes: off ends a range; on gives
