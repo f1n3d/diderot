@@ -263,6 +263,17 @@ struct MediaLoaderTests {
     private var requests: Int { FileServer.state.withLock { $0.requests } }
     private var stopped: Int { FileServer.state.withLock { $0.stopped } }
 
+    /// An avatar, logo or link card's picture over its limit is refused while it arrives: the whole file was held in
+    /// memory before the decode looked at it, and one of several GB, which a link card's page can name, ended the app.
+    @Test func aThumbnailOverItsLimitIsRefused() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FileServer.self]
+        let session = URLSession(configuration: configuration)
+        FileServer.state.withLock { $0.answer = (200, Data(repeating: 7, count: 2_000)) }
+        #expect(try await session.data(from: image, maxBytes: 1_000) == nil)
+        #expect(try await session.data(from: image, maxBytes: 5_000)?.count == 2_000)
+    }
+
     @Test func oneDownloadForAllWhoWait() async throws {
         FileServer.state.withLock { $0.holds = true }
         let loader = loader(), image = image
