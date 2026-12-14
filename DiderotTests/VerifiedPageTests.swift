@@ -91,6 +91,28 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// After an offline start the kept titles wait for the server's license and version, not the saved ones: a server
+        /// upgraded to Docmost 0.98 with `page:verification` meanwhile has a verified page's title wait for "Edit". The
+        /// saved ones had no verification, and the rename took it back.
+        @Test func keptTitleAfterAnOfflineStartWaitsForTheServersLicense() async throws {
+            let session = try await offlineSessionOnA()
+            defer {
+                resetStub()
+                UnsentChanges.removeAll(server: a)
+            }
+            try #require(session.ready?.entitlements.has("page:verification") == false)
+            await session.keepUnsentTitle("Neu", pageId: "p1", spaceId: "s1")
+            // One answer for users/me, workspace/entitlements, version, the verification and the rename alike.
+            StubURLProtocol.body.withLock {
+                $0 = #"{"data": {"user": {"id": "u1", "email": "u1@example.com"}, "workspace": {"id": "w1", "name": "Docs"}, "currentVersion": "0.98.0", "tier": "enterprise", "features": ["page:verification"], "id": "p1", "title": "Neu", "status": "verified"}}"#
+            }
+            StubURLProtocol.requests.withLock { $0 = [] }
+            #expect(await session.sendUnsentTitles().spaces.isEmpty)
+            #expect(await session.unsentTitle(pageId: "p1") == "Neu")
+            #expect(!StubURLProtocol.requests.withLock { $0 }.contains("a.example.com/api/pages/update"))
+            await removeCaches()
+        }
+
         /// "Edit" chosen while the app sends kept titles on its own (back in the app, a slow server) sends the page's title
         /// once that send is done. The page's send used to be dropped meanwhile, and the app's own skips a verified page:
         /// the title stayed on the device for as long as the page was open, which said it goes once the server answers.

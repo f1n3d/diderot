@@ -547,10 +547,11 @@ final class AppSession {
     /// runs already or is due: the app's return sends kept titles while it asks, and a Docmost upgrade or a license
     /// change found then turns the check on. False once a switch or sign-out ended `session`: nothing of it goes out then.
     private func checksVerificationOnceAnswered(on session: ReadySession) async -> Bool {
-        // An offline session's are asked for when it reconnects (`finishSignIn`).
-        if !session.restoredOffline { await askLicenseAndVersionIfDue(of: session)?.value }
+        // An offline start's are asked for when it reconnects (`finishSignIn`): the saved ones may be from before an upgrade.
+        if session.restoredOffline { await reconnectIfNeeded() } else { await askLicenseAndVersionIfDue(of: session)?.value }
         guard isStillCurrent(session), let current = ready else { return false }
-        return PageLoader.checksVerification(on: current)
+        // Still offline: the saved ones may be old, so each page's own verification decides.
+        return current.restoredOffline || PageLoader.checksVerification(on: current)
     }
 
     /// The current session; while returning to the app or the network asks for the license and version
