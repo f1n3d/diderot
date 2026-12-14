@@ -107,6 +107,30 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// Cleared after a 401, a server's saved content still tells who was signed in there: another user signing in then
+        /// removes the web editor's data, with the edits the one before hadn't sent. Before, the cleared cache took the
+        /// user along, and the next one counted as the same and opened that data.
+        @Test func clearedSavedContentStillTellsAnotherUser() async throws {
+            try store.save(StoredSession(serverURL: a, token: "a"))
+            var removed: [String] = []
+            var environment = SessionEnvironment(protocolClasses: [StubURLProtocol.self])
+            environment.removeLocalData = { url, removal in
+                if removal.webStorage { removed.append(url.host() ?? "") }
+            }
+            let session = AppSession(sessionStore: store, environment: environment)
+            await session.restore()
+            let server = try #require(session.server)
+            await DiskCache(scope: a.absoluteString).write(["page"], key: CacheKey.recentlyOpened)
+            session.handleUnauthorized()
+            await session.clearSavedContent(of: server)
+            #expect(await !session.hasSavedContent(of: server))
+            #expect(removed.isEmpty)
+
+            await Self.signInAnotherUser(to: session, at: a)
+            #expect(removed == ["a.example.com"])
+            await removeCaches()
+        }
+
         /// Clearing the cache, removing another server and signing out remove what the offline cache doesn't cover (files,
         /// web editor data) for that server. Clearing the cache keeps the files staged for upload, which a running upload
         /// reads, and the web editor's own storage, with its edits the server doesn't have yet; so does clearing a
