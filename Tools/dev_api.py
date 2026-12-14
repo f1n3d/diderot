@@ -228,6 +228,36 @@ def session(email=None, password=None, url=None, cache=True):
     return api
 
 
+def ensure_member(admin, email, password, name, cache=True):
+    """`email`'s session on `admin`'s server, after inviting them as a member if they can't sign in. A dev user who
+    still has the fixed password of before gets theirs first."""
+    replace_fixed_password(email, admin.url)
+    try:
+        member = session(email, password, admin.url, cache)
+        member.call("users/me")  # a cached token from before the dev data was reset fails here
+        return member
+    except ApiError as error:
+        if error.status != 401:
+            raise
+    # The fixed password back (the dev data restored from before), or no account yet.
+    if replace_fixed_password(email, admin.url, again=True):
+        return session(email, password, admin.url, cache)
+    admin.call("workspace/invites/create", {"emails": [email], "role": "member", "groupIds": []})
+    invites = admin.call("workspace/invites", {"limit": 100})
+    invite = next((i for i in invites["items"] if i["email"].lower() == email.lower()), None)
+    if invite is None:
+        # Docmost doesn't invite members: the user exists, with another password.
+        sys.exit(f"{email} exists but doesn't take the password given for it: correct that, or remove the user from "
+                 "the workspace (Settings › Members) and run this again")
+    link = admin.call("workspace/invites/link", {"invitationId": invite["id"]})
+    token = re.search(r"token=([^&]+)", link["inviteLink"]).group(1)
+    Api(admin.url).post("workspace/invites/accept", {
+        "invitationId": invite["id"], "token": token, "name": name, "password": password,
+    })
+    print(f"{name} invited ({email})", file=sys.stderr)
+    return session(email, password, admin.url, cache)
+
+
 def run(main):
     """Runs a tool's main(), ending it with an API error's message instead of a traceback."""
     try:
