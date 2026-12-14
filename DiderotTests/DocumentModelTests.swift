@@ -1589,6 +1589,26 @@ struct DocumentModelTests {
         #expect(model.errorMessage != nil)
     }
 
+    /// A refused save of the block still edited keeps its text when a collaborator's block went in above it meanwhile:
+    /// its path changed, and it counted as left, so the text went.
+    @Test(.timeLimit(.minutes(1))) func refusedSaveKeepsTheTextOfABlockMovedMeanwhile() async throws {
+        let first = PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Eins")])
+        let theirs = PMNode(type: "paragraph", attrs: ["id": "x"], content: [PMNode(type: "text", text: "Neu oben")])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [first]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: first), node: first)
+        model.activeText.append(AttributedString(" neu"))
+        model.activeTextChanged()
+        engine.refusesSaves = true
+        engine.whileInserting = { engine.sendDocument(PMNode(type: "doc", content: [theirs, first])) }
+
+        await model.flush()
+
+        #expect(model.errorMessage != nil)
+        #expect(String(model.activeText.characters) == "Eins neu")
+        #expect(model.node(at: [1])?.plainText == "Eins neu")
+    }
+
     /// A block left before its last keys were saved (↓ right after typing, a tap elsewhere, the keyboard closed) shows
     /// them at once, and a tap straight back edits them. It showed its text from before them until the save's document
     /// came back, and editing it again in that time started from there, so the rebase misplaced what was typed then.

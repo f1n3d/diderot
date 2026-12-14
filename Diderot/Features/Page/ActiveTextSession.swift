@@ -211,7 +211,7 @@ final class ActiveTextSession {
         if owner?.sessionReports(result) ?? result.isApplied {
             // Input typed during the save stored a newer override; it stays pending so its commit or `flush` writes it.
             if overrides[ref.identity] == pending { overrides[ref.identity] = nil }
-        } else if active?.ref != ref {
+        } else if active?.ref.identity != ref.identity {
             // Refused for a block no longer edited: its text must not stay over the saved one, nor be written later
             // into another block that takes its place.
             overrides[ref.identity] = nil
