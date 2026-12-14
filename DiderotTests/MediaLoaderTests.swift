@@ -33,6 +33,16 @@ struct MediaLoaderTests {
         #expect(MediaLoader.thumbnailSize(targetPixelWidth: 2560, ratio: 0.5) == 2560)
     }
 
+    /// Avatars and logos load without cookies: through the app's shared session, another host's cookie stayed on the
+    /// device and went along with each later picture from there, across servers and sign-outs.
+    @Test func thumbnailsLoadWithoutCookies() {
+        let configuration = URLSession.thumbnails.configuration
+        #expect(configuration.httpCookieStorage == nil)
+        #expect(!configuration.httpShouldSetCookies)
+        #expect(configuration.httpCookieAcceptPolicy == .never)
+        #expect(configuration.urlCache === URLCache.shared, "removing a server's data clears it")
+    }
+
     /// Media from another host loads only after a tap, unless Settings turns that on; the server's own always loads.
     /// Avatars and logos follow the setting too: a workspace or space logo loaded from anywhere (code review R14).
     @Test func otherServersLoadOnlyWhenAllowed() {
