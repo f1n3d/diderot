@@ -52,7 +52,9 @@ jobs:
           corepack pnpm run check
           corepack pnpm run typecheck
           node build.mjs
-          git diff --exit-code -- ../Diderot/Resources/Engine
+          # Status, not diff: a new output file that was never committed counts too, and the app's build takes it in.
+          changed=$(git status --porcelain -- ../Diderot/Resources/Engine)
+          if [ -n "$changed" ]; then echo "The built engine differs from the committed one:"; echo "$changed"; exit 1; fi
 
       - name: Engine beside Docmost's editor
         # The engine's extensions and Docmost's own, run side by side: 2000 random transactions must leave the same
