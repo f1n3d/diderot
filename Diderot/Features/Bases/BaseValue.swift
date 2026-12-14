@@ -216,13 +216,11 @@ enum BaseValue {
 
     /// File cell entry after upload; `url` is server-relative (web parity).
     static func file(_ attachment: Attachment, mimeType: String) -> JSONValue {
-        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
-        let name = attachment.fileName.addingPercentEncoding(withAllowedCharacters: allowed) ?? attachment.fileName
         var object: [String: JSONValue] = [
             "id": .string(attachment.id),
             "fileName": .string(attachment.fileName),
             "mimeType": .string(attachment.mimeType ?? mimeType),
-            "url": .string("/api/files/\(attachment.id)/\(name)"),
+            "url": .string(attachment.encodedFileURLPath),
         ]
         if let size = attachment.fileSize { object["fileSize"] = .number(Double(size)) }
         return .object(object)

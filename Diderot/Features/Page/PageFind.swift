@@ -235,13 +235,6 @@ enum FindMatcher {
         return result
     }
 
-    /// A search from scratch; `PageFind` keeps the blocks between searches.
-    static func matches(of query: String, options: String.CompareOptions, in document: PMNode, baseURL: URL?,
-                        previewTitle: @escaping (String) -> String?) -> [FindMatch] {
-        guard !query.isEmpty else { return [] }
-        return matches(of: query, options: options, in: blocks(in: document, baseURL: baseURL, previewTitle: previewTitle))
-    }
-
     /// The first text block holding a comment's mark: where "Show on Page" goes, as find goes to a match. Nil where find
     /// doesn't look.
     static func passage(ofComment id: String, in document: PMNode) -> FindMatch? {

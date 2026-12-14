@@ -37,11 +37,8 @@ extension Endpoints.Pages {
     }
 
     /// The `coverPhoto` that makes an upload (`APIClient.uploadCover`) the page's cover, as the web writes it:
-    /// `/api/files/<id>/<name>`, the name encoded as JavaScript's `encodeURIComponent` does.
+    /// `Attachment.encodedFileURLPath`.
     public static func coverPhoto(for attachment: Attachment) -> String {
-        "/api/files/\(attachment.id)/\(attachment.fileName.addingPercentEncoding(withAllowedCharacters: uriComponent) ?? attachment.fileName)"
+        attachment.encodedFileURLPath
     }
-
-    /// What `encodeURIComponent` leaves as it is: ASCII letters and digits, and `-_.!~*'()`.
-    private static let uriComponent = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.!~*'()")
 }

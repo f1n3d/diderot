@@ -160,7 +160,7 @@ nonisolated struct UploadFile: Sendable {
         return UploadFile(fileURL: copy, fileName: url.lastPathComponent, mimeType: mime)
     }
 
-    private static func stamp() -> String {
+    static func stamp() -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd-HHmmss"
