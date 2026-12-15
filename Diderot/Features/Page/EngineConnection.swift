@@ -55,6 +55,18 @@ final class EngineConnection {
     private let page: Page
     /// Serializes engine open/close: leaving while it opens (or returning while it closes) never leaves it half-open.
     @ObservationIgnored private var engineStep: Task<Void, Never>?
+    /// The last close of each page on its way: the page opened again has a connection and engine of its own, which wait
+    /// for it (`resume`). Beside it, the new engine missed the changes that close kept, and dropped them with its own.
+    private static var closes: [PageKey: Task<Void, Never>] = [:]
+
+    private struct PageKey: Hashable {
+        let owner: LiveDocuments.Owner
+        let pageId: String
+    }
+
+    private var pageKey: PageKey? {
+        owner?.dependencies.liveOwner.map { PageKey(owner: $0, pageId: page.id) }
+    }
     @ObservationIgnored private var unsentSave: Task<Void, Never>?
     /// `suspend` calls whose close is still to come: the page stays closing until the last one is done, and an open
     /// queued between them doesn't make it live.
@@ -91,9 +103,10 @@ final class EngineConnection {
         // its document); the unsent changes' save needs only the engine.
         let owner = self.owner
         suspendsAfterUploads = false
-        let previous = engineStep
+        let previous = engineStep, lastClose = pageKey.flatMap { Self.closes[$0] }
         engineStep = Task {
             await previous?.value
+            await lastClose?.value
             guard let engine, engine.status == .idle || readOnlyReason == .notConnected else { return }
             // A refused live connection leaves the engine open with changes the server never confirmed (e.g. made
             // offline): closed as leaving does, it keeps them for the reopened engine to send.
@@ -138,14 +151,22 @@ final class EngineConnection {
         unsentNotKept = nil
         lifecycle = .closing
         pendingCloses += 1
-        let previous = engineStep
+        let previous = engineStep, key = pageKey, lastClose = key.flatMap { Self.closes[$0] }
         let step = Task {
             await previous?.value
+            await lastClose?.value
             await stop(owner)
             pendingCloses -= 1
             if pendingCloses == 0 { lifecycle = .closed }
         }
         engineStep = step
+        if let key {
+            Self.closes[key] = step
+            Task {
+                await step.value
+                if Self.closes[key] == step { Self.closes[key] = nil }
+            }
+        }
         return step
     }
 
