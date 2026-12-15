@@ -320,6 +320,26 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// Typing on after a "Load More" that failed: its error is gone at once, not only once the new search goes out.
+        @Test func typingOnClearsTheError() async throws {
+            let session = try await sessionOnA()
+            let clock = TestClock()
+            let search = SearchModel(query: "a", clock: clock)
+            search.session = session
+            StubURLProtocol.offline.withLock { $0 = true }
+            await search.loadMore()
+            #expect(search.errorMessage != nil)
+            search.query = "ab"
+            // The clock stands still, so the wait for more typing doesn't end by itself.
+            let typing = Task { await search.run() }
+            while !search.isSearching { await Task.yield() }
+            #expect(search.errorMessage == nil)
+            typing.cancel()
+            await typing.value
+            StubURLProtocol.offline.withLock { $0 = false }
+            await removeCaches()
+        }
+
         /// The user changes the query while "Load More" waits, and the new query's results arrive first.
         @Test func lateSearchPageKeepsTheNewQuery() async throws {
             let session = try await sessionOnA()

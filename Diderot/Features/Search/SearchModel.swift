@@ -66,6 +66,8 @@ final class SearchModel {
         }
         // From the first key on: during the debounce, the results said "No Results" for a query not sent yet.
         isSearching = true
+        // Another query's, or a failed "Load More" of the results still shown.
+        errorMessage = nil
         try? await clock.sleep(for: .milliseconds(300))
         guard !Task.isCancelled else { return }
         await search(append: false)
