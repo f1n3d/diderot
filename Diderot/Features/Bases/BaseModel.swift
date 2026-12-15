@@ -689,7 +689,8 @@ final class BaseModel {
     /// server replaces the whole cell, so a file added meanwhile by someone else, or by an upload before this one, would
     /// go. A row the view no longer holds loads first.
     private func changeFiles(rowId: String, propertyId: String, _ change: @escaping @MainActor @Sendable ([JSONValue]) -> [JSONValue]) async {
-        guard await fetchRowIfNeeded(rowId), let shown = row(id: rowId) else { return }
+        // Deleted while the file uploaded: it has no place to go.
+        guard !deletedRowIds.contains(rowId), await fetchRowIfNeeded(rowId), let shown = row(id: rowId) else { return }
         let cells: @MainActor @Sendable (BaseRow) -> [String: JSONValue] = { row in
             let files = change(row.cells[propertyId]?.arrayValue ?? [])
             return [propertyId: files.isEmpty ? .null : .array(files)]
