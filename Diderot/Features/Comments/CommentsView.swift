@@ -157,17 +157,20 @@ struct CommentsView: View {
     @ViewBuilder
     private func menu(for comment: PageComment) -> some View {
         if canComment, !comment.isReply {
-            // A new comment being written becomes the reply rather than vanishing.
             Button("Reply", systemImage: "arrowshape.turn.up.left") {
-                compose(.reply(comment), text: comments.composing == .new ? comments.draft : "")
+                comments.startReply(to: comment)
+                composerFocused = true
             }
             .disabled(comments.isSending)
         }
         if comment.creatorId == currentUserId {
             // The app edits plain text: a comment's links, mentions and formatting would be gone for good.
             if CommentContent.isPlain(comment.content) {
-                Button("Edit", systemImage: "pencil") { compose(.edit(comment), text: CommentContent.plainText(of: comment.content)) }
-                    .disabled(comments.isSending)
+                Button("Edit", systemImage: "pencil") {
+                    comments.startEdit(of: comment, text: CommentContent.plainText(of: comment.content))
+                    composerFocused = true
+                }
+                .disabled(comments.isSending)
             } else {
                 Button {} label: {
                     Label("Edit", systemImage: "pencil")
@@ -222,9 +225,12 @@ struct CommentsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         Spacer()
-                        Button("Cancel") { compose(.new, text: "") }
-                            .font(.caption)
-                            .disabled(comments.isSending)
+                        Button("Cancel") {
+                            comments.cancel()
+                            composerFocused = comments.composing != .new
+                        }
+                        .font(.caption)
+                        .disabled(comments.isSending)
                     }
                 }
                 if let errorMessage = comments.error {
@@ -261,13 +267,6 @@ struct CommentsView: View {
         case .reply: "Write a reply"
         case .edit: "Edit comment"
         }
-    }
-
-    private func compose(_ mode: Composing, text: String) {
-        comments.composing = mode
-        comments.draft = text
-        comments.error = nil
-        composerFocused = mode != .new
     }
 
     /// The send runs in the store, which outlives the sheet: one closed meanwhile shows it when it opens again.

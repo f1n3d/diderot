@@ -257,6 +257,37 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// Editing a comment or replying to one while another is being written: the edit sets it aside until its end, a reply
+        /// takes its text over. Edit and Cancel emptied the composer, and Reply on another comment a reply's text.
+        @Test func aCommentBeingWrittenOutlivesAnEdit() async throws {
+            let session = try await sessionOnA()
+            let comments = PageComments(pageId: "p1", session: session)
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [{"id": "c1"}, {"id": "c2"}], "meta": {"hasNextPage": false}}}"# }
+            await comments.load()
+            let first = try #require(comments.comment(id: "c1")), second = try #require(comments.comment(id: "c2"))
+
+            comments.draft = "Halb"
+            comments.startEdit(of: first, text: "Alt")
+            #expect(comments.composing == .edit(first) && comments.draft == "Alt")
+            comments.cancel()
+            #expect(comments.composing == .new && comments.draft == "Halb", "back after Cancel")
+
+            comments.startReply(to: first)
+            comments.startReply(to: second)
+            #expect(comments.composing == .reply(second) && comments.draft == "Halb", "goes on as the other reply")
+
+            comments.startEdit(of: first, text: "Alt")
+            comments.draft = "Neu"
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "c1"}}"# }
+            #expect(await comments.send() == .edit)
+            #expect(comments.composing == .reply(second) && comments.draft == "Halb", "back after the edit went out")
+            comments.cancel()
+            #expect(comments.composing == .new && comments.draft.isEmpty)
+            StubURLProtocol.body.withLock { $0 = nil }
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// The user changes the query while "Load More" waits, and the new query's results arrive first.
         @Test func lateSearchPageKeepsTheNewQuery() async throws {
             let session = try await sessionOnA()
