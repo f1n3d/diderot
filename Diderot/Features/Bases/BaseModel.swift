@@ -296,7 +296,9 @@ final class BaseModel {
                     merge(page.references)
                 }
                 guard selectedView == view, load == startedLoads else { return }
-                for index in loaded.indices { loaded[index].list.rows.removeAll { deletedRowIds.contains($0.id) } }
+                // Each card once: one moved between two columns' answers came with both.
+                var known = deletedRowIds
+                for index in loaded.indices { loaded[index].list.rows.removeAll { !known.insert($0.id).inserted } }
                 // An option added while the columns loaded keeps its column, with a card set to it meanwhile.
                 if let current = groupByProperty {
                     loaded = Self.kanbanColumns(view: view, groupBy: current, keeping: loaded)
@@ -367,8 +369,13 @@ final class BaseModel {
             columns.first { $0.id == columnId }?.list.cursor == cursor
         } add: { page in
             guard let index = columns.firstIndex(where: { $0.id == columnId }) else { return }
-            let known = Set(columns[index].list.rows.map(\.id)).union(deletedRowIds)
-            columns[index].list.rows = Self.byPosition(columns[index].list.rows + page.items.filter { !known.contains($0.id) })
+            // A card with a change of the user's on its way stays where that put it.
+            let known = Set(columns[index].list.rows.map(\.id)).union(deletedRowIds).union(pending.pendingRowIds)
+            let added = page.items.filter { !known.contains($0.id) }
+            // One moved here by someone else since the other columns loaded leaves the column it showed in.
+            let addedIds = Set(added.map(\.id))
+            for other in columns.indices { columns[other].list.rows.removeAll { addedIds.contains($0.id) } }
+            columns[index].list.rows = Self.byPosition(columns[index].list.rows + added)
             columns[index].list.cursor = page.meta.nextCursor
             columns[index].list.hasMore = page.meta.hasNextPage
         }

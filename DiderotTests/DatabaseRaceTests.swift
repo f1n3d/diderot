@@ -921,6 +921,27 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A card shows in one column: one a collaborator moved between two columns' answers, or before a column's next
+        /// page came, showed in both, and "Next Entry" went back and forth between its two places.
+        @Test func aCardShowsInOneColumn() async throws {
+            let session = try await sessionOnA()
+            let model = BaseModel(pageId: "base-\(UUID().uuidString)", session: session)
+            StubURLProtocol.body.withLock {
+                $0 = #"{"data": {"id": "b", "permissions": {"canEdit": true}, "properties": [{"id": "s", "name": "S", "type": "select", "typeOptions": {"choices": [{"id": "done", "name": "Done"}]}}], "views": [{"id": "v1", "name": "Board", "type": "kanban", "config": {"groupByPropertyId": "s"}}]}}"#
+            }
+            await model.load()
+            // Every column gets the same answer.
+            StubURLProtocol.body.withLock { $0 = Self.rows("r1", next: "c") }
+            await model.loadRows()
+            #expect(model.columns.map { $0.list.rows.map(\.id) } == [["r1"], []])
+            StubURLProtocol.body.withLock { $0 = Self.rows("r1", next: nil) }
+            await model.loadMore(columnId: BaseKanbanColumn.noValueId)
+            StubURLProtocol.body.withLock { $0 = nil }
+            #expect(model.columns.map { $0.list.rows.map(\.id) } == [[], ["r1"]], "where the newer answer has it")
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// The database of `boardsOnA`, as `bases/info` answers.
         private static let boardBase = #"{"data": {"id": "b", "permissions": {"canEdit": true}, "properties": [{"id": "s", "name": "S", "type": "select"}], "views": [{"id": "v1", "name": "A", "type": "kanban", "position": "a", "config": {"groupByPropertyId": "s"}}, {"id": "v2", "name": "B", "type": "kanban", "position": "b", "config": {"groupByPropertyId": "s"}}]}}"#
 
