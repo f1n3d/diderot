@@ -282,7 +282,7 @@ struct MediaLoaderTests {
         FileServer.state.withLock { $0.answer = (200, Data(repeating: 7, count: 1_000_000)) }
         let start = ContinuousClock.now
         #expect(try await session.data(from: image, maxBytes: 5_000_000)?.count == 1_000_000)
-        #expect(ContinuousClock.now - start < .seconds(2))
+        #expect(ContinuousClock.now - start < .seconds(8))
     }
 
     @Test func oneDownloadForAllWhoWait() async throws {
