@@ -520,8 +520,7 @@ struct BaseFileEditor: View {
     }
 
     private func remove(_ file: FileEntry) {
-        let remaining = (stored?.arrayValue ?? []).filter { $0["id"]?.stringValue != file.id }
-        Task { await model.setCell(rowId: rowId, propertyId: property.id, to: remaining.isEmpty ? nil : .array(remaining)) }
+        Task { await model.removeFile(file.id, rowId: rowId, propertyId: property.id) }
     }
 
     /// The other server the file comes from, named before the tap (`RenderContext.otherServer`).
