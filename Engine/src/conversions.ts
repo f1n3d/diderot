@@ -75,6 +75,8 @@ export function convertEdit(schema: Schema, doc: PMNode, target: Target, kind: K
     const replacement = schema.nodes[list.list].create(list.list === "orderedList" ? { start: 1 } : null, switched);
     return { steps: [{ op: "replace", target: { path: path.slice(0, -2), type: current.type.name }, json: [replacement.toJSON()] }], cursor: end };
   }
+  // Made anew, a code block lost its language.
+  if (kindOf(found.node) === kind) return { steps: [], cursor: end };
   const level = levels[kind];
   if (items.has($pos.parent.type.name) && level && $pos.index() === 0 && $pos.parent.childCount === 1) {
     const heading = schema.nodes.heading.create({ ...pick(found.node.attrs, ["textAlign", "indent"]), level }, inlineContent(schema, found.node));

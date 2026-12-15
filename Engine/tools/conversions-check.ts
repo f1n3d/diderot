@@ -124,6 +124,8 @@ expect("code: line breaks become its lines, a mention drops out", "a\nb  @0:4",
   (() => { const edit = convertEdit(schema, mixed, { path: [0] }, "codeBlock"); return `${blockAfter(mixed, edit?.steps, [0])?.content?.[0]?.text} @${edit?.cursor.path}:${edit?.cursor.offset}`; })());
 const code = page({ type: "codeBlock", content: text("SELECT *\nFROM t") });
 expect("code to text: its lines become line breaks", "SELECT *⏎FROM t @0:15", convert(code, [0], "paragraph"));
+expect("code stays the code block it is, with its language", "let x = 1 @0:9 (unchanged)",
+  convert(page({ type: "codeBlock", attrs: { language: "swift" }, content: text("let x = 1") }), [0], "codeBlock"));
 expect("empty code to text", "∅ @0:0", convert(page({ type: "codeBlock" }), [0], "paragraph"));
 expect("a synced block around a line at the top", "transclusionSource(Eins) @0.0:4", convert(line, [0], "syncedBlock"));
 expect("no synced block in a quote", "refused", convert(places, [5, 0], "syncedBlock"));
