@@ -61,6 +61,22 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// "Mark All as Read" while the list still loads: the mark drops the list's answer, and nothing loaded it again, so
+        /// the popover's spinner stayed.
+        @Test func markAllReadWhileTheListLoadsShowsTheList() async throws {
+            let session = try await sessionOnA()
+            let notifications = NotificationsStore(session: session)
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [{"id": "n1", "type": "page.updated"}], "meta": {"hasNextPage": false}}}"# }
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/notifications" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in await notifications.markAllRead() } }
+            await notifications.loadList()
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil }
+            StubURLProtocol.body.withLock { $0 = nil }
+            #expect(notifications.listState.value?.map(\.id) == ["n1"])
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// The user switches from Direct to All while Direct loads, and the All list arrives first.
         @Test func lateNotificationsAnswerKeepsTheNewFilter() async throws {
             let session = try await sessionOnA()

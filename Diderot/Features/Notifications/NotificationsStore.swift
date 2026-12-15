@@ -110,8 +110,9 @@ final class NotificationsStore {
             AppLog.ui.error("Mark all read failed: \(error.userMessage, privacy: .public)")
             toast = String(localized: "Not marked as read: \(error.userMessage)")
             (listState, unreadCount) = before
-            await loadList()
         }
+        // Also after a success: the mark dropped the answer of a list still loading.
+        await loadList()
     }
 }
 
