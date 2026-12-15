@@ -38,6 +38,8 @@ final class SearchModel {
 
     var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     var key: Key { Key(query: trimmedQuery, titleOnly: titleOnly) }
+    /// The results shown are this query's: an error (a failed "Load More" or pull) shows below them, not in their place.
+    var showsResultsOfQuery: Bool { shownKey == key && !results.isEmpty }
     /// A query is entered: the UI shows results instead of its normal content.
     var isActive: Bool { !trimmedQuery.isEmpty }
 
@@ -55,7 +57,9 @@ final class SearchModel {
             isSearching = false
             return
         }
-        guard key != shownKey || errorMessage != nil else {
+        guard key != shownKey else {
+            // Another query's, or a "Load More" that failed before a result was opened: the button is still there.
+            errorMessage = nil
             // A search of a query typed and taken back within the debounce was cancelled before it could end this.
             isSearching = false
             return
