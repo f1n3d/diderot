@@ -21,8 +21,6 @@ import json
 import re
 import struct
 import sys
-import urllib.error
-import urllib.request
 import uuid
 import zlib
 from pathlib import Path
@@ -62,80 +60,14 @@ def settings(env_file):
     }
 
 
-class Api:
-    def __init__(self, url):
-        self.url = url
-
-    def call(self, path, body=None, token=None, raw=None, content_type="application/json", refusable=False):
-        """POST to the API; returns (data, authToken cookie or None). `refusable`: (None, None) when the server refuses
-        it as unlicensed, forbidden or not found."""
-        data = raw if raw is not None else json.dumps(body or {}).encode()
-        request = urllib.request.Request(f"{self.url}/api/{path}", data=data, method="POST")
-        request.add_header("Content-Type", content_type)
-        # Firewalls in front of a server (Cloudflare's browser check) refuse Python's default user agent.
-        request.add_header("User-Agent", "Diderot-seed-demo")
-        if token:
-            request.add_header("Authorization", "Bearer " + token)
-        try:
-            # Without following redirects, which would take the token along (Tools/dev_api.py).
-            with dev_api.OPENER.open(request) as response:
-                payload = json.loads(response.read() or b"{}")
-                cookie = next((m.group(1) for h in (response.headers.get_all("Set-Cookie") or [])
-                               for m in [re.match(r"authToken=([^;]+)", h)] if m), None)
-                return payload.get("data", payload), cookie
-        except urllib.error.HTTPError as error:
-            if error.code == 401 and path == "auth/login":
-                raise
-            if refusable and error.code in (402, 403, 404):
-                return None, None
-            if 300 <= error.code < 400:
-                sys.exit(f"{path} → HTTP {error.code}: {dev_api.redirect_detail(error)}")
-            sys.exit(f"{path} → HTTP {error.code}: {error.read().decode(errors='replace')[:300]}")
-
-    def login(self, email, password):
-        _, token = self.call("auth/login", {"email": email, "password": password})
-        if not token:
-            sys.exit(f"Sign-in for {email} returned no token")
-        return token
-
-    def upload(self, token, page_id, filename, data, mime):
-        boundary = f"----diderot{uuid.uuid4().hex}"
-        body = b"".join([
-            f"--{boundary}\r\nContent-Disposition: form-data; name=\"pageId\"\r\n\r\n{page_id}\r\n".encode(),
-            f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\n"
-            f"Content-Type: {mime}\r\n\r\n".encode(),
-            data,
-            f"\r\n--{boundary}--\r\n".encode(),
-        ])
-        return self.call("files/upload", token=token, raw=body, content_type=f"multipart/form-data; boundary={boundary}")[0]
-
-
-def ensure_person(api, admin, email, password, name):
-    """Signs the person in, after inviting them as a member if they don't exist yet. A dev person who still has the
-    fixed password of before gets theirs first (Tools/dev_api.py)."""
-    dev_api.replace_fixed_password(email, api.url)
+def refusable(call):
+    """The call's answer, or None when the server refuses it as unlicensed, forbidden or not found."""
     try:
-        return api.login(email, password)
-    except urllib.error.HTTPError as error:
-        if error.code != 401:
-            raise
-    # The fixed password back (the dev data restored from before), or no account yet.
-    if dev_api.replace_fixed_password(email, api.url, again=True):
-        return api.login(email, password)
-    api.call("workspace/invites/create", {"emails": [email], "role": "member", "groupIds": []}, admin)
-    invites, _ = api.call("workspace/invites", {"limit": 100}, admin)
-    invite = next((i for i in invites["items"] if i["email"].lower() == email.lower()), None)
-    if invite is None:
-        # Docmost doesn't invite members: the person exists, with another password.
-        sys.exit(f"{email} exists but doesn't take the password given for it: correct that, or remove the person from "
-                 "the workspace (Settings › Members) and run this again")
-    link, _ = api.call("workspace/invites/link", {"invitationId": invite["id"]}, admin)
-    invite_token = re.search(r"token=([^&]+)", link["inviteLink"]).group(1)
-    _, cookie = api.call("workspace/invites/accept", {
-        "invitationId": invite["id"], "token": invite_token, "name": name, "password": password,
-    })
-    print(f"{name} invited ({email})")
-    return cookie or api.login(email, password)
+        return call()
+    except dev_api.ApiError as error:
+        if error.status in (402, 403, 404):
+            return None
+        raise
 
 
 # MARK: - Content
@@ -302,9 +234,9 @@ def choice_options(*names_colors):
     return {"choices": choices, "choiceOrder": [c["id"] for c in choices]}
 
 
-def create_base(api, token, space_id, spec, people):
+def create_base(author, space_id, spec, people):
     """The task database, or None where the server's license has no databases."""
-    base = api.call("bases/create", {"spaceId": space_id, "name": spec["name"]}, token, refusable=True)[0]
+    base = refusable(lambda: author.call("bases/create", {"spaceId": space_id, "name": spec["name"]}))
     if base is None:
         return None
     page_id = base["id"]
@@ -312,23 +244,23 @@ def create_base(api, token, space_id, spec, people):
     priority_name, due_name, owner_name = spec["properties"]
     status_options = choice_options((open_, "gray", "todo"), (doing, "blue", "inProgress"), (done, "green", "complete"))
     priority_options = choice_options(*((name, color, None) for name, color in zip(spec["priority"], ("red", "yellow", "gray"))))
-    api.call("bases/properties/create", {"pageId": page_id, "name": "Status", "type": "status", "typeOptions": status_options}, token)
-    api.call("bases/properties/create", {"pageId": page_id, "name": priority_name, "type": "select", "typeOptions": priority_options}, token)
-    api.call("bases/properties/create", {"pageId": page_id, "name": due_name, "type": "date", "typeOptions": {"includeTime": False}}, token)
-    api.call("bases/properties/create", {"pageId": page_id, "name": owner_name, "type": "person", "typeOptions": {"allowMultiple": False}}, token)
-    info = api.call("bases/info", {"pageId": page_id}, token)[0]
+    author.call("bases/properties/create", {"pageId": page_id, "name": "Status", "type": "status", "typeOptions": status_options})
+    author.call("bases/properties/create", {"pageId": page_id, "name": priority_name, "type": "select", "typeOptions": priority_options})
+    author.call("bases/properties/create", {"pageId": page_id, "name": due_name, "type": "date", "typeOptions": {"includeTime": False}})
+    author.call("bases/properties/create", {"pageId": page_id, "name": owner_name, "type": "person", "typeOptions": {"allowMultiple": False}})
+    info = author.call("bases/info", {"pageId": page_id})
     props = {p["name"]: p for p in info["properties"]}
     title = next(p for p in info["properties"] if p.get("isPrimary"))
     ids = {c["name"]: c["id"] for options in (status_options, priority_options) for c in options["choices"]}
     for name, state, priority, due, owner in spec["rows"]:
-        api.call("bases/rows/create", {"pageId": page_id, "cells": {
+        author.call("bases/rows/create", {"pageId": page_id, "cells": {
             title["id"]: name, props["Status"]["id"]: ids[state], props[priority_name]["id"]: ids[priority],
             props[due_name]["id"]: f"{due}T00:00:00.000Z", props[owner_name]["id"]: people[owner]["id"],
-        }}, token)
-    api.call("bases/views/create", {"pageId": page_id, "name": "Board", "type": "kanban", "config": {
+        }})
+    author.call("bases/views/create", {"pageId": page_id, "name": "Board", "type": "kanban", "config": {
         "groupByPropertyId": props["Status"]["id"],
         "visiblePropertyIds": [props[priority_name]["id"], props[due_name]["id"], props[owner_name]["id"]],
-    }}, token)
+    }})
     return page_id
 
 
@@ -340,72 +272,71 @@ def main():
     args = parser.parse_args()
     config = settings(args.env)
     check(config)
-    api = Api(config["url"])
 
     def t(en, de):
         return de if args.language == "de" else en
 
-    admin = api.login(*config["admin"])
+    admin = dev_api.session(*config["admin"], url=config["url"], cache=False)
     names = {"member": "Alex Morgan", "colleague": "Sam Lee"}
     allowed = {config["admin"][0].lower(), config["member"][0].lower(), config["colleague"][0].lower()} | DEV_TEST_USERS
-    members, _ = api.call("workspace/members", {"limit": 100}, admin)
+    members = admin.call("workspace/members", {"limit": 100})
     strangers = [m for m in members["items"] if (m.get("email") or "").lower() not in allowed]
     if strangers:
         sys.exit(f"{config['url']} has {len(strangers)} other user(s): demo content only goes to a server without real "
                  "users (the dev instance or the demo instance).")
 
-    tokens = {key: ensure_person(api, admin, *config[key], names[key]) for key in ("member", "colleague")}
-    people = {key: api.call("users/me", token=tokens[key])[0]["user"] for key in tokens}
+    sessions = {key: dev_api.ensure_member(admin, *config[key], names[key], cache=False) for key in ("member", "colleague")}
+    people = {key: sessions[key].call("users/me")["user"] for key in sessions}
 
     slug = t("product", "produkt")
     # Sam administers the space; the admin only until it is set up (or in one from before that).
-    managers = [tokens["colleague"], admin]
-    space = next((s for s in (api.call("spaces/info", {"spaceId": slug}, m, refusable=True)[0] for m in managers) if s), None)
+    managers = [sessions["colleague"], admin]
+    space = next((s for s in (refusable(lambda: m.call("spaces/info", {"spaceId": slug})) for m in managers) if s), None)
     if space and args.reset:
-        if not any(api.call("spaces/delete", {"spaceId": space["id"]}, m, refusable=True)[0] is not None for m in managers):
+        if not any(refusable(lambda: m.call("spaces/delete", {"spaceId": space["id"]})) is not None for m in managers):
             sys.exit(f"Neither Sam nor the admin may delete the space “{space['name']}”")
         print(f"Space “{space['name']}” deleted.")
         space = None
     if space:
         print(f"Space “{space['name']}” exists; --reset recreates it.")
         return
-    space = api.call("spaces/create", {"name": t("Product Team", "Produktteam"), "slug": slug,
-                                       "description": t("Demo content for Diderot", "Demo-Inhalte für Diderot")}, admin)[0]
+    space = admin.call("spaces/create", {"name": t("Product Team", "Produktteam"), "slug": slug,
+                                       "description": t("Demo content for Diderot", "Demo-Inhalte für Diderot")})
     for key, role in (("colleague", "admin"), ("member", "writer")):
-        api.call("spaces/members/add", {"spaceId": space["id"], "role": role, "groupIds": [], "userIds": [people[key]["id"]]}, admin)
-    admin_id = api.call("users/me", token=admin)[0]["user"]["id"]
-    api.call("spaces/members/remove", {"spaceId": space["id"], "userId": admin_id}, tokens["colleague"])
+        admin.call("spaces/members/add", {"spaceId": space["id"], "role": role, "groupIds": [], "userIds": [people[key]["id"]]})
+    admin_id = admin.call("users/me")["user"]["id"]
+    sessions["colleague"].call("spaces/members/remove", {"spaceId": space["id"], "userId": admin_id})
     print(f"Space “{space['name']}” created.")
 
-    author = tokens["member"]
+    author = sessions["member"]
     created = {}
     for title, icon, content in pages(t, people["member"], people["colleague"]):
-        page = api.call("pages/create", {"spaceId": space["id"], "title": title, "icon": icon}, author)[0]
+        page = author.call("pages/create", {"spaceId": space["id"], "title": title, "icon": icon})
         if icon == "🎨":
-            banner = api.upload(author, page["id"], "banner.png", brand_png(), "image/png")
+            banner = author.upload(page["id"], "banner.png", brand_png(), "image/png")
             content["content"].append({"type": "image", "attrs": {
                 "src": f"/api/files/{banner['id']}/{banner['fileName']}", "attachmentId": banner["id"],
                 "size": banner["fileSize"], "alt": t("Brand banner", "Marken-Banner"), "align": "center"}})
-        api.call("pages/update", {"pageId": page["id"], "content": content, "operation": "replace", "format": "json"}, author)
+        author.call("pages/update", {"pageId": page["id"], "content": content, "operation": "replace", "format": "json"})
         created[icon] = (page, content)
         print(f"  {icon} {title}")
-    base_id = create_base(api, author, space["id"], base_spec(t), people)
+    base_id = create_base(author, space["id"], base_spec(t), people)
     if base_id:
         print(f"  ✅ {base_spec(t)['name']}")
         welcome, content = created["👋"]
         content["content"] += [heading(2, t("Tasks", "Aufgaben")), {"type": "base", "attrs": {"pageId": base_id}}]
-        api.call("pages/update", {"pageId": welcome["id"], "content": content, "operation": "replace", "format": "json"}, author)
+        author.call("pages/update", {"pageId": welcome["id"], "content": content, "operation": "replace", "format": "json"})
     else:
         print("  (no task database: the server's license has no databases)")
 
     sync = created["📝"][0]["id"]
-    thread, _ = api.call("comments/create", {"pageId": sync, "type": "page", "content": json.dumps(doc(
+    thread = sessions["colleague"].call("comments/create", {"pageId": sync, "type": "page", "content": json.dumps(doc(
         paragraph(t("Can we move the beta to Tuesday? Monday is a holiday in some countries.",
                     "Können wir die Beta auf Dienstag legen? Montag ist in manchen Ländern Feiertag.")))),
-    }, tokens["colleague"])
-    api.call("comments/create", {"pageId": sync, "parentCommentId": thread["id"], "content": json.dumps(doc(
+    })
+    sessions["member"].call("comments/create", {"pageId": sync, "parentCommentId": thread["id"], "content": json.dumps(doc(
         paragraph(t("Good point, Tuesday it is. I'll update the notes.", "Guter Punkt, dann Dienstag. Ich passe die Notizen an.")))),
-    }, tokens["member"])
+    })
     print(f"Done: {config['url']}, space “{space['name']}”, member {config['member'][0]}.")
 
 

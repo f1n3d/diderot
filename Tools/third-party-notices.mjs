@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
 import { installed, versions as islandVersions } from "./islands.mjs";
+import { engineOptions, highlightOptions } from "../Engine/build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const engine = path.join(root, "Engine");
@@ -52,20 +53,8 @@ function grouped(packages) {
   return [...groups.values()];
 }
 
-// The engine: the packages esbuild puts into engine.js, built as in Engine/build.mjs but not written.
-const result = await build({
-  entryPoints: [path.join(engine, "src/engine.ts")],
-  bundle: true,
-  format: "iife",
-  platform: "browser",
-  target: ["safari26"],
-  minify: true,
-  write: false,
-  metafile: true,
-  absWorkingDir: engine,
-  define: { "process.env.NODE_ENV": '"production"' },
-  logLevel: "warning",
-});
+// The engine: the packages esbuild puts into engine.js, built with Engine/build.mjs's options but not written.
+const result = await build({ ...engineOptions, write: false, metafile: true, absWorkingDir: engine, logLevel: "warning" });
 /** The packages esbuild put into a bundle, from its metafile. */
 function bundledPackages(metafile) {
   const packageDirs = new Set();
@@ -80,20 +69,8 @@ function bundledPackages(metafile) {
 }
 const enginePackages = bundledPackages(result.metafile);
 
-// The syntax colors of code blocks: the packages esbuild puts into highlight.js, built as in Engine/build.mjs too.
-const highlight = await build({
-  entryPoints: [path.join(engine, "src/highlight.ts")],
-  bundle: true,
-  format: "iife",
-  platform: "neutral",
-  mainFields: ["module", "main"],
-  target: ["safari26"],
-  minify: true,
-  write: false,
-  metafile: true,
-  absWorkingDir: engine,
-  logLevel: "warning",
-});
+// The syntax colors of code blocks: the packages esbuild puts into highlight.js.
+const highlight = await build({ ...highlightOptions, write: false, metafile: true, absWorkingDir: engine, logLevel: "warning" });
 const highlightPackages = bundledPackages(highlight.metafile);
 
 // Mermaid's bundle contains its dependencies as Mermaid's own build put them in, at the versions of Mermaid's lockfile

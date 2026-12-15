@@ -9,10 +9,8 @@ a mention, which notifies nobody (someone else's reply for EditorUITests test33,
 """
 import argparse
 import json
-import re
 import sys
 import time
-import urllib.parse
 import uuid
 
 import dev_api
@@ -24,36 +22,6 @@ TESTER_EMAIL = "kollegin@docmost.local"
 TESTER_NAME = "Test-Kollegin"
 
 
-def ensure_tester(admin):
-    """Her session, after creating her through an invitation if she can't sign in."""
-    password = dev_api.dev_password(TESTER_EMAIL)
-    dev_api.replace_fixed_password(TESTER_EMAIL)
-    try:
-        tester = dev_api.session(TESTER_EMAIL, password)
-        tester.call("users/me")  # a token of hers from before the dev data was reset fails here
-        return tester
-    except dev_api.ApiError as error:
-        if error.status != 401:
-            raise
-    # Her fixed password back (the dev data restored from before), or no account yet.
-    if dev_api.replace_fixed_password(TESTER_EMAIL, again=True):
-        return dev_api.session(TESTER_EMAIL, password)
-    admin.call("workspace/invites/create", {"emails": [TESTER_EMAIL], "role": "member", "groupIds": []})
-    invites = admin.call("workspace/invites", {"limit": 50})
-    invite = next((i for i in invites["items"] if i["email"] == TESTER_EMAIL), None)
-    if invite is None:
-        # Docmost doesn't invite members: she exists, with a password other than hers (the admin's in .env changed).
-        sys.exit(f"{TESTER_EMAIL} exists but doesn't take her password: remove her from the workspace "
-                 "(Settings › Members) and run this again.")
-    link = admin.call("workspace/invites/link", {"invitationId": invite["id"]})
-    token = re.search(r"token=([^&]+)", link["inviteLink"]).group(1)
-    dev_api.Api().call("workspace/invites/accept", {
-        "invitationId": invite["id"], "token": token, "name": TESTER_NAME, "password": password,
-    })
-    print(f"{TESTER_NAME} created")
-    return dev_api.session(TESTER_EMAIL, password)
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("page_id")
@@ -62,7 +30,7 @@ def main():
 
     admin = dev_api.session(*dev_api.admin())
     admin_user = admin.call("users/me")["user"]
-    tester = ensure_tester(admin)
+    tester = dev_api.ensure_member(admin, TESTER_EMAIL, dev_api.dev_password(TESTER_EMAIL), TESTER_NAME)
     tester_user = tester.call("users/me")["user"]
 
     page = admin.call("pages/info", {"pageId": args.page_id})
