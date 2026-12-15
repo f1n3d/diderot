@@ -4,9 +4,10 @@
 // Exits with 1 on any difference.
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { Node as PMNode } from "@tiptap/pm/model";
-import { prosemirrorJSONToYDoc } from "@tiptap/y-tiptap";
+import { initProseMirrorDoc, prosemirrorJSONToYDoc } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import { bindingChanges, checkAttributes, checkBlocks, unchanged } from "../src/guards";
+import { installChildOrder } from "../src/order";
 import { schemaExtensions } from "../src/schema";
 
 const schema = getSchema(schemaExtensions);
@@ -210,6 +211,12 @@ for (const [name, make] of layoutPages) {
   expect(name, keeps, binding(make(), true));
   expect(`${name}, before 0.98.1`, keeps, binding(make()));
 }
+
+// The order shows only through the engine's change to y-tiptap (patches/): an install that lost it passed every check.
+const moved = page(element("table", [row()], { docmostTableColumns: [2, 1] as unknown as string }));
+installChildOrder(moved);
+expect("moved columns show in their order (else run Tools/build-engine.sh: y-tiptap lacks its patch)", "BA",
+  initProseMirrorDoc(moved.getXmlFragment("default"), schema).doc.textContent);
 
 /**
  * A page edited for long: its content `rounds` times replaced, each time by another client, as the UI tests' page is
