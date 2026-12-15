@@ -210,9 +210,10 @@ private struct MediaViewerPage: View {
         guard let loader = context.mediaLoader, let url = context.mediaURL(media.src) else { return standIn = .failed(reason: nil) }
         if let waits = gate.standIn(before: url, in: context) { return standIn = waits }
         if gate.stillWaits(standIn) { return }
+        let isUnreadable = gate.retriesUnreadable(standIn)
         standIn = .loading
         do {
-            if gate.attempt > 0 { await loader.forget(url) }
+            if isUnreadable { await loader.forget(url) }
             let source = try await loader.file(for: url, maxBytes: gate.maxBytes)
             if media.isDiagram {
                 html = await IslandHTML.diagram(from: try await MediaLoader.read(source), zoomable: true)

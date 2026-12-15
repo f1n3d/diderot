@@ -267,9 +267,10 @@ struct PageCoverBand: View {
         guard let url = imageURL, let loader = context.mediaLoader, size.width > 0 else { return }
         if let waits = gate.standIn(before: url, in: context) { return standIn = waits }
         if gate.stillWaits(standIn) { return }
+        let isUnreadable = image == nil && gate.retriesUnreadable(standIn)
         if image == nil { standIn = .loading }
         do {
-            if image == nil, gate.attempt > 0 { await loader.forget(url) }
+            if isUnreadable { await loader.forget(url) }
             let loaded = try await loader.image(for: url, targetWidth: size.width, scale: displayScale, maxBytes: gate.maxBytes)
             // As for a page's image: a load cancelled meanwhile (a rotation) leaves the newer one's picture.
             guard !Task.isCancelled else { return }

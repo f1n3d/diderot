@@ -49,6 +49,12 @@ struct MediaGate: Hashable {
         standIn == .large && !loadsLargeFile
     }
 
+    /// Whether a tap tries again a file that came but couldn't be read (`MediaLoader.forget`). After any other failure,
+    /// a copy on the device is good: another view of the file may have loaded it meanwhile.
+    func retriesUnreadable(_ standIn: MediaStandIn) -> Bool {
+        attempt > 0 && standIn == .failed(reason: nil)
+    }
+
     /// What stands in after a load failed; nil for one that was cancelled (scrolled past, another width): no failure,
     /// and the next load's spinner stays.
     static func standIn(after error: any Error) -> MediaStandIn? {

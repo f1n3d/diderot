@@ -64,9 +64,10 @@ struct DiagramView: View {
         guard let loader = context.mediaLoader, let url = context.mediaURL(media.src) else { return standIn = .failed(reason: nil) }
         if let waits = gate.standIn(before: url, in: context) { return standIn = waits }
         if gate.stillWaits(standIn) { return }
+        let isUnreadable = gate.retriesUnreadable(standIn)
         standIn = .loading
         do {
-            if gate.attempt > 0 { await loader.forget(url) }
+            if isUnreadable { await loader.forget(url) }
             let data = try await loader.data(for: url, maxBytes: gate.maxBytes)
             guard let html = await IslandHTML.diagram(from: data) else { throw MediaUnreadable() }
             self.html = html
@@ -186,10 +187,11 @@ struct PDFBlockView: View {
         guard let loader = context.mediaLoader, let url = context.mediaURL(media.src) else { return standIn = .failed(reason: nil) }
         if let waits = gate.standIn(before: url, in: context) { return standIn = waits }
         if gate.stillWaits(standIn) { return }
+        let isUnreadable = gate.retriesUnreadable(standIn)
         standIn = .loading
         do {
             // From its file, opened off the main thread: a large PDF took the app's memory and held the page up.
-            if gate.attempt > 0 { await loader.forget(url) }
+            if isUnreadable { await loader.forget(url) }
             let file = try await loader.file(for: url, maxBytes: gate.maxBytes)
             guard let pdf = await MediaLoader.pdf(at: file) else { throw MediaUnreadable() }
             document = pdf

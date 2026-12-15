@@ -422,6 +422,9 @@ struct MediaBlockViewTests {
         // A large file waits until its tap, and no longer after it.
         #expect(MediaGate().stillWaits(.large) && !MediaGate().stillWaits(.failed(reason: nil)))
         #expect(!MediaGate(loadsLargeFile: true).stillWaits(.large))
+        // Only a file that couldn't be read is forgotten: after a network error, a copy on the device is good.
+        #expect(MediaGate(attempt: 1).retriesUnreadable(.failed(reason: nil)) && !MediaGate().retriesUnreadable(.failed(reason: nil)))
+        #expect(!MediaGate(attempt: 1).retriesUnreadable(.failed(reason: "Offline")))
         // The taps are the load's id: each one loads again, and a tap for a large file lifts the limit.
         var gate = MediaGate()
         #expect(gate.maxBytes == MediaLoader.maxAutomaticBytes)
