@@ -61,7 +61,10 @@ final class PageComments {
 
     /// Edits `comment`, whose text is `text`; a comment or reply being written waits for the edit's end.
     func startEdit(of comment: PageComment, text: String) {
-        if case .edit = composing {} else if !draft.isEmpty { setAside = (composing, draft) }
+        if case .edit = composing {} else if !draft.isEmpty {
+            // One set aside already: the edit it waited for lost its comment and became a new one (`dropGoneTarget`).
+            setAside = (composing, [setAside?.draft, draft].compactMap(\.self).joined(separator: "\n\n"))
+        }
         composing = .edit(comment)
         draft = text
         error = nil

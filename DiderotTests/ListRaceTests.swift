@@ -283,6 +283,18 @@ extension AppSessionRaceTests {
             #expect(comments.composing == .reply(second) && comments.draft == "Halb", "back after the edit went out")
             comments.cancel()
             #expect(comments.composing == .new && comments.draft.isEmpty)
+
+            // The edited comment is deleted elsewhere, and its text becomes a new one; another edit keeps both.
+            comments.draft = "Halb"
+            comments.startEdit(of: first, text: "Alt")
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [{"id": "c2"}], "meta": {"hasNextPage": false}}}"# }
+            await comments.load()
+            // The reload after the send may overtake this one.
+            for _ in 0..<200 where comments.comment(id: "c1") != nil { try await Task.sleep(for: .milliseconds(10)) }
+            comments.dropGoneTarget()
+            comments.startEdit(of: second, text: "Zwei")
+            comments.cancel()
+            #expect(comments.composing == .new && comments.draft == "Halb\n\nAlt")
             StubURLProtocol.body.withLock { $0 = nil }
             withExtendedLifetime(session) {}
             await removeCaches()
