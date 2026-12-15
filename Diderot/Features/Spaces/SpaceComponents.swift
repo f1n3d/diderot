@@ -165,8 +165,8 @@ extension URLSession {
     }()
 
     /// The file at `url`, nil once it is larger than `maxBytes`: refused as the answer names its size, or as soon as more
-    /// has arrived, so a huge one is never held in memory.
-    nonisolated func data(from url: URL, maxBytes: Int64) async throws -> Data? {
+    /// has arrived, so a huge one is never held in memory. Off the main actor: byte by byte on it, 1 MB took 12 s.
+    @concurrent func data(from url: URL, maxBytes: Int64) async throws -> Data? {
         let (bytes, response) = try await bytes(from: url)
         guard response.expectedContentLength <= maxBytes else { return nil }
         var data = Data()
