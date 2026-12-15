@@ -73,7 +73,7 @@ struct RemoteThumbnail<ClipShape: Shape, Placeholder: View>: View {
             .task(id: url) {
                 if loaded == url, image != nil { return }
                 image = nil
-                guard let (data, _) = try? await URLSession.thumbnails.data(from: url) else { return }
+                guard let data = try? await URLSession.thumbnails.data(from: url, maxBytes: MediaLoader.maxAutomaticBytes) else { return }
                 image = await MediaLoader.decode(data, targetPixelWidth: Int((size * displayScale).rounded(.up)))
                 loaded = url
             }
@@ -163,4 +163,17 @@ extension URLSession {
         configuration.urlCache = .shared
         return URLSession(configuration: configuration)
     }()
+
+    /// The file at `url`, nil once it is larger than `maxBytes`: refused as the answer names its size, or as soon as more
+    /// has arrived, so a huge one is never held in memory.
+    nonisolated func data(from url: URL, maxBytes: Int64) async throws -> Data? {
+        let (bytes, response) = try await bytes(from: url)
+        guard response.expectedContentLength <= maxBytes else { return nil }
+        var data = Data()
+        for try await byte in bytes {
+            data.append(byte)
+            if data.count > maxBytes { return nil }
+        }
+        return data
+    }
 }
