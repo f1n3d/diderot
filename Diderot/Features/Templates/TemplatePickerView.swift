@@ -98,16 +98,16 @@ struct TemplatePickerView: View {
                     dismiss()
                 }
             }
-            // As in the comments: a template that couldn't be used says why below the list.
-            .safeAreaInset(edge: .bottom) {
-                if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                        .padding()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.bar)
-                }
+        }
+        // As in the comments: a template that couldn't be used says why below the list, or below its preview.
+        .safeAreaInset(edge: .bottom) {
+            if let errorMessage {
+                Label(errorMessage, systemImage: "exclamationmark.triangle")
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.bar)
             }
         }
         // Nor a swipe-down, for the same reason as Cancel.
