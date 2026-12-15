@@ -2047,6 +2047,8 @@ final class DocumentModel {
     /// it is by then (`replaceReference`): a collaborator (or an edit before it) may have moved it meanwhile. Gone from
     /// the page already (a second tap's late answer), nothing happens.
     func unsyncReference(_ reference: PMNode, at ref: NodeRef, content nodes: [PMNode]) async {
+        // Input in a block without an id is saved by its place, which the embed's blocks move.
+        await flush()
         guard let engine, let sourcePageId = reference.string("sourcePageId"), let transclusionId = reference.string("transclusionId"),
               node(at: ref.path) == reference || document.path(where: { $0 == reference }) != nil
         else { return }
