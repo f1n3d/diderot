@@ -942,6 +942,32 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A card moved while a column's next page loads stays where the user put it: the page, read before the move, has it
+        /// in the column someone else had moved it to, and took it there.
+        @Test func aColumnsLatePageKeepsAMovedCard() async throws {
+            let (model, session) = try await editableBase()
+            StubURLProtocol.body.withLock {
+                $0 = #"{"data": {"id": "b", "permissions": {"canEdit": true}, "properties": [{"id": "s", "name": "S", "type": "select", "typeOptions": {"choices": [{"id": "open", "name": "Open"}, {"id": "done", "name": "Done"}]}}], "views": [{"id": "v2", "name": "Board", "type": "kanban", "config": {"groupByPropertyId": "s"}}]}}"#
+            }
+            await model.load()
+            StubURLProtocol.body.withLock { $0 = Self.rows("r1", next: "c") }
+            await model.loadRows()
+            func cards() -> [[String]] { model.columns.map { $0.list.rows.map(\.id) } }
+            #expect(cards() == [["r1"], [], []])
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"s": "done"}, "position": "a0"}}"# }
+                await model.moveCard("r1", to: "done")
+                #expect(cards() == [[], ["r1"], []])
+                StubURLProtocol.body.withLock { $0 = Self.rows("r1", next: nil) }
+            } }
+            await model.loadMore(columnId: BaseKanbanColumn.noValueId)
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = nil }
+            StubURLProtocol.body.withLock { $0 = nil }
+            #expect(cards() == [[], ["r1"], []])
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// The database of `boardsOnA`, as `bases/info` answers.
         private static let boardBase = #"{"data": {"id": "b", "permissions": {"canEdit": true}, "properties": [{"id": "s", "name": "S", "type": "select"}], "views": [{"id": "v1", "name": "A", "type": "kanban", "position": "a", "config": {"groupByPropertyId": "s"}}, {"id": "v2", "name": "B", "type": "kanban", "position": "b", "config": {"groupByPropertyId": "s"}}]}}"#
 
