@@ -227,7 +227,7 @@ struct CommentsView: View {
                         Spacer()
                         Button("Cancel") {
                             comments.cancel()
-                            composerFocused = comments.composing != .new
+                            composerFocused = !comments.draft.isEmpty
                         }
                         .font(.caption)
                         .disabled(comments.isSending)
