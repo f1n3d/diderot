@@ -148,7 +148,8 @@ enum BaseValue {
             return BaseDateCell(start: .day(day)).value(asObject: false)
         }
         let start: BaseDateCell.Part = kind == .datetime ? .instant(picked) : .day(day)
-        var end = current?.end
+        // A range kept with time where the property shows days now: its end as a day, as in `end`.
+        var end = kind == .date ? current?.end.map { .day($0.day(in: timeZone)) } : current?.end
         if case .instant(let old)? = current?.start, case .instant(let oldEnd)? = end, case .instant(let new) = start,
            CalendarDay(containing: old, in: timeZone) == day {
             end = .instant(oldEnd.addingTimeInterval(new.timeIntervalSince(old)))
@@ -164,7 +165,9 @@ enum BaseValue {
         let day = CalendarDay(containing: picked, in: timeZone)
         // A day an older server stored is a moment (midnight UTC): as a day, a day's end compares with it.
         let start = kind == .date ? .day(cell.start.day(in: timeZone)) : cell.start
-        if day < start.day(in: timeZone) {
+        // A moment's own day here: `day(in:)` takes midnight UTC for a day an older server stored.
+        let startDay = if case .instant(let date) = start { CalendarDay(containing: date, in: timeZone) } else { start.day(in: timeZone) }
+        if day < startDay {
             let end: BaseDateCell.Part? = kind == .date ? cell.end.map { .day($0.day(in: timeZone)) } : cell.end
             return BaseDateCell(start: moved(start, to: day, timeZone: timeZone), end: end ?? start).value(asObject: true)
         }
