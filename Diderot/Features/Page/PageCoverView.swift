@@ -269,6 +269,7 @@ struct PageCoverBand: View {
         if gate.stillWaits(standIn) { return }
         if image == nil { standIn = .loading }
         do {
+            if image == nil, gate.attempt > 0 { await loader.forget(url) }
             let loaded = try await loader.image(for: url, targetWidth: size.width, scale: displayScale, maxBytes: gate.maxBytes)
             // As for a page's image: a load cancelled meanwhile (a rotation) leaves the newer one's picture.
             guard !Task.isCancelled else { return }

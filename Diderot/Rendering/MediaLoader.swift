@@ -76,6 +76,15 @@ actor MediaLoader {
         }
     }
 
+    /// Forgets the file at `url`, which a view couldn't read (a login page or an error sent as the file, a download cut
+    /// short): the tap that tries again loads it anew, where it got the same file for the whole session.
+    func forget(_ url: URL) async {
+        loaded[url] = nil
+        await cache?.remove(key: Self.key(for: url))
+    }
+
+    private static func key(for url: URL) -> String { "image/\(url.absoluteString)" }
+
     /// The file's content, for what is read whole (a diagram's SVG).
     func data(for url: URL, maxBytes: Int64? = nil) async throws -> Data {
         try await Self.read(try await file(for: url, maxBytes: maxBytes))
@@ -123,7 +132,7 @@ actor MediaLoader {
 
     private func load(_ request: Request) async throws -> URL {
         let url = request.url
-        let key = "image/\(url.absoluteString)"
+        let key = Self.key(for: url)
         do {
             let (download, _) = try await client.downloadFile(at: url, maxBytes: request.maxBytes)
             let file = try await keep(download, key: key)
