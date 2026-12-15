@@ -225,7 +225,7 @@ private struct MediaViewerPage: View {
             guard html != nil || image != nil else { throw MediaUnreadable() }
             // Shared as the web downloads it: the file with its name. Copied off the main thread, which it held up.
             if let server = context.baseURL {
-                let folder = ["attachments", url.deletingLastPathComponent().lastPathComponent], name = url.lastPathComponent
+                let folder = TempFile.folder(for: url), name = url.lastPathComponent
                 if let file = await Task.detached(operation: { try? TempFile.copy(source, server: server, folder: folder, name: name) }).value {
                     loaded(file)
                 }
