@@ -89,7 +89,10 @@ struct TemplatePickerView: View {
             }
             .navigationDestination(for: PageTemplate.self) { template in
                 TemplatePreviewView(template: template, isUsing: using == template.id) { await apply($0) }
+                    .safeAreaInset(edge: .bottom) { errorLabel }
             }
+            // Here and on the preview, not on the stack: there it covered the list's search field.
+            .safeAreaInset(edge: .bottom) { errorLabel }
             .task(id: scope) { await load() }
             .linkSheet(item: $asking) { fields in
                 TemplateFieldsView(fields: fields, action: action) { values in
@@ -99,19 +102,20 @@ struct TemplatePickerView: View {
                 }
             }
         }
-        // As in the comments: a template that couldn't be used says why below the list, or below its preview.
-        .safeAreaInset(edge: .bottom) {
-            if let errorMessage {
-                Label(errorMessage, systemImage: "exclamationmark.triangle")
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.bar)
-            }
-        }
         // Nor a swipe-down, for the same reason as Cancel.
         .interactiveDismissDisabled(using != nil)
+    }
+
+    /// As in the comments: why a template couldn't be used.
+    @ViewBuilder private var errorLabel: some View {
+        if let errorMessage {
+            Label(errorMessage, systemImage: "exclamationmark.triangle")
+                .font(.footnote)
+                .foregroundStyle(.red)
+                .padding()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.bar)
+        }
     }
 
     /// The templates whose title contains the query, as the web filters them.
