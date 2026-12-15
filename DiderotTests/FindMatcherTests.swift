@@ -26,7 +26,7 @@ struct FindMatcherTests {
         ])
         let document = PMNode(type: "doc", content: [paragraph("Davor"), toggle])
         let paths = { (query: String) in
-            FindMatcher.matches(of: query, options: [.caseInsensitive], in: document, baseURL: nil, previewTitle: { _ in nil }).map(\.ref.path)
+            FindMatcher.matches(of: query, options: [.caseInsensitive], in: FindMatcher.blocks(in: document, baseURL: nil, previewTitle: { _ in nil })).map(\.ref.path)
         }
         // Index 0 of a toggle is its title, its content starts at index 1.
         #expect(paths("Titel") == [[1, 0]])
@@ -62,7 +62,7 @@ struct FindMatcherTests {
             PMNode(type: "transclusionSource", content: [paragraph("Synchronisierter Treffer")]),
             PMNode(type: "footnotes", content: [PMNode(type: "footnote", content: [paragraph("Fußnote mit Treffer")])]),
         ])
-        let matches = FindMatcher.matches(of: "treffer", options: [.caseInsensitive], in: document, baseURL: nil, previewTitle: { _ in nil })
+        let matches = FindMatcher.matches(of: "treffer", options: [.caseInsensitive], in: FindMatcher.blocks(in: document, baseURL: nil, previewTitle: { _ in nil }))
         // Reading order: left column, right column (two occurrences), synced block, footnote.
         #expect(matches.map(\.ref.path) == [[0, 0, 0], [0, 1, 0], [0, 1, 0], [1, 0], [2, 0, 0]])
         #expect(matches.map(\.occurrence) == [0, 0, 1, 0, 0])
@@ -188,7 +188,7 @@ struct FindMatcherTests {
         find.query = "crash"
         find.update(document: document, baseURL: nil, previewTitles: titles, restart: true)
         #expect(find.matches.map(\.occurrence) == [0, 1, 2], "the mention's title wasn't searched")
-        #expect(FindMatcher.matches(of: "acme", options: [.caseInsensitive], in: document, baseURL: nil, previewTitle: title).isEmpty,
+        #expect(FindMatcher.matches(of: "acme", options: [.caseInsensitive], in: FindMatcher.blocks(in: document, baseURL: nil, previewTitle: title)).isEmpty,
                 "the address's title was searched, which the page doesn't show")
 
         // The page's text as `TextNodeView` highlights it, with the last match current.
@@ -251,7 +251,7 @@ struct FindMatcherTests {
         /// Searches `document` as the page does and checks the matches against a search from scratch.
         func expectFresh(_ document: PMNode, titles: [String: String], restart: Bool = false, _ comment: Comment) {
             find.update(document: document, baseURL: nil, previewTitles: titles, restart: restart)
-            let fresh = FindMatcher.matches(of: find.query, options: find.options, in: document, baseURL: nil, previewTitle: { titles[$0] })
+            let fresh = FindMatcher.matches(of: find.query, options: find.options, in: FindMatcher.blocks(in: document, baseURL: nil, previewTitle: { titles[$0] }))
             #expect(find.matches == fresh, comment)
             #expect(!fresh.isEmpty, "nothing was checked: \(comment)")
         }

@@ -50,7 +50,6 @@ protocol DocumentEngine: AnyObject, Observable {
     /// Replaces one block with several (unsync a synced block, merge columns, …); `expected` as above.
     func replaceBlock(_ target: BlockTarget, withNodes nodes: [PMNode], expected: PMNode?) async -> EngineResult
     /// Without a target: at the end of the document, before the footnotes.
-    func insertBlock(_ node: PMNode, relativeTo target: BlockTarget?, position: BlockInsertPosition) async -> EngineResult
     func insertBlocks(_ nodes: [PMNode], relativeTo target: BlockTarget?, position: BlockInsertPosition) async -> EngineResult
     /// Inserts blocks before or after `target` (without one, at the end of the page), or puts them in its place
     /// (`expected` as above), and says where the first of them is (`placeBlocks` in Engine/src/engine.ts): the cursor goes
@@ -520,10 +519,6 @@ final class WebDocumentEngine: DocumentEngine {
                    ["target": target.jsObject, "json": nodes.map(Self.jsObject), "expected": expected.map { Self.jsObject($0) } ?? NSNull()])
     }
 
-    func insertBlock(_ node: PMNode, relativeTo target: BlockTarget?, position: BlockInsertPosition) async -> EngineResult {
-        await insertBlocks([node], relativeTo: target, position: position)
-    }
-
     func insertBlocks(_ nodes: [PMNode], relativeTo target: BlockTarget?, position: BlockInsertPosition) async -> EngineResult {
         await call("return window.DocmostEngine.insertBlocks(target, json, position);",
                    ["target": target?.jsObject ?? NSNull(), "json": nodes.map(Self.jsObject), "position": position.rawValue])
@@ -799,10 +794,7 @@ final class WebDocumentEngine: DocumentEngine {
             AppLog.ui.error("Engine closed the page: \(event.error ?? "?", privacy: .public)")
             status = .failed(event.error ?? "")
             participants = []
-            // Also once the page was live (`event.live`), should a collaborator's change bring what the editor can't follow
-            // (none does since the engine reads Docmost 0.98.1's order of columns and footnotes): the engine takes no more
-            // edits but is still connected, and the page closes it in turn (`EngineConnection.failed`), so what the server
-            // hasn't confirmed is kept first.
+            // Only before the engine binds its editor (`attachEditor`), which it closes then.
             onFailure?(.unsupportedContent)
         case "authenticationFailed":
             AppLog.ui.error("Live connection refused: \(event.error ?? "?", privacy: .public)")

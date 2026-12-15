@@ -44,6 +44,12 @@ public struct Attachment: Codable, Sendable, Hashable, Identifiable {
 
     /// Path as the web client writes it into image and attachment nodes.
     public var fileURLPath: String { "/api/files/\(id)/\(fileName)" }
+    /// Path as the web client writes it for a cover and a file cell: the name encoded as JavaScript's `encodeURIComponent`
+    /// does, which leaves ASCII letters and digits and `-_.!~*'()` as they are.
+    public var encodedFileURLPath: String {
+        let kept = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.!~*'()")
+        return "/api/files/\(id)/\(fileName.addingPercentEncoding(withAllowedCharacters: kept) ?? fileName)"
+    }
     public var isImage: Bool { mimeType?.hasPrefix("image/") == true }
     public var isVideo: Bool { mimeType?.hasPrefix("video/") == true }
     public var isAudio: Bool { mimeType?.hasPrefix("audio/") == true }

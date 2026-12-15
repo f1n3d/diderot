@@ -102,11 +102,7 @@ nonisolated enum CoverImage {
     /// The picked file's name without its extension, or a dated one for a photo, as the app names uploads from Photos.
     private static func baseName(_ name: String?) -> String {
         let base = name.map { ($0 as NSString).deletingPathExtension } ?? ""
-        if !base.isEmpty { return base }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return "Cover-" + formatter.string(from: .now)
+        return base.isEmpty ? "Cover-" + UploadFile.stamp() : base
     }
 
     /// The server takes the type from the extension (`withCoverExtension`): one it knows for the type stays.

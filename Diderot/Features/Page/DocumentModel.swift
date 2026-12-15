@@ -2585,7 +2585,7 @@ final class DocumentModel {
         // Uses the latest text, even if the last input hasn't reached the engine yet.
         guard let engine, let node = latestNode(at: ref.path) else { return }
         if active != nil { deactivate() }
-        report(await engine.insertBlock(node.strippingIds(), relativeTo: ref.target, position: .after))
+        report(await engine.insertBlocks([node.strippingIds()], relativeTo: ref.target, position: .after))
     }
 
     /// Moves an element of the arrange sheet (`elements`) to another row. A list's item moves on its own, and a block
@@ -2813,7 +2813,7 @@ final class DocumentModel {
     /// Test hooks (`DOCMOST_DEBUG_FOCUS`, `DOCMOST_DEBUG_TYPE`, `DOCMOST_DEBUG_EDIT`), run after the first sync.
     func applyDebugHooks() async {
         if let text = DebugLaunch.editText, let engine {
-            _ = await engine.insertBlock(PMNode(type: "paragraph", content: [PMNode(type: "text", text: text)]), relativeTo: nil, position: .after)
+            _ = await engine.insertBlocks([PMNode(type: "paragraph", content: [PMNode(type: "text", text: text)])], relativeTo: nil, position: .after)
         }
         if let target = DebugLaunch.focusTarget {
             var path = [target.block]
