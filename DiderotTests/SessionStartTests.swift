@@ -84,10 +84,15 @@ extension AppSessionRaceTests {
         /// to the app asks for the license and version only once `licenseAndVersionInterval` has passed since they were
         /// last asked for, and windows of an iPad coming back together ask once.
         @Test func licenseAndVersionAreAskedOncePerInterval() async throws {
+            // A sign-in that got neither would be asked again at once.
+            StubURLProtocol.body.withLock { $0 = Self.answer(version: "0.98.0", features: []) }
+            defer { StubURLProtocol.body.withLock { $0 = nil } }
             let session = try await sessionOnA()
             StubURLProtocol.requests.withLock { $0 = [] }
             await session.refreshCurrentUser()
-            #expect(StubURLProtocol.requests.withLock { $0 } == ["a.example.com/api/users/me"], "just signed in")
+            let again = StubURLProtocol.requests.withLock { $0 }
+            #expect(again.contains("a.example.com/api/users/me"))
+            #expect(!again.contains("a.example.com/api/version") && !again.contains("a.example.com/api/workspace/entitlements"), "just signed in")
 
             session.licenseAndVersionInterval = .seconds(1)
             try await Task.sleep(for: .milliseconds(1200))
@@ -113,6 +118,19 @@ extension AppSessionRaceTests {
             StubURLProtocol.offline.withLock { $0 = true }
             await session.refreshCurrentUser()
             StubURLProtocol.offline.withLock { $0 = false }
+            StubURLProtocol.requests.withLock { $0 = [] }
+            await session.refreshCurrentUser()
+            let requests = StubURLProtocol.requests.withLock { $0 }
+            #expect(requests.contains("a.example.com/api/version"))
+            #expect(requests.contains("a.example.com/api/workspace/entitlements"))
+            await removeCaches()
+        }
+
+        /// A sign-in that got neither the license nor the version didn't ask for them: the next return asks, not the one
+        /// after 15 minutes. Until then a kept title could take a page's verification back without a question.
+        @Test func aSignInWithoutLicenseAndVersionAsksOnReturn() async throws {
+            // The stub's own answer names neither.
+            let session = try await sessionOnA()
             StubURLProtocol.requests.withLock { $0 = [] }
             await session.refreshCurrentUser()
             let requests = StubURLProtocol.requests.withLock { $0 }
