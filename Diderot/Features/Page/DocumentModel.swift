@@ -162,9 +162,12 @@ final class DocumentModel {
     func removeMarks(ofComment commentId: String) async {
         if active != nil {
             let marked = activeText.runs[DocmostAttributes.CommentAttribute.self].filter { $0.0 == commentId }.map(\.1)
-            for range in marked {
-                activeText[range].docmost.comment = nil
-                activeText[range].docmost.commentResolved = nil
+            // Tracked, as any change of the text moves the cursor to its end otherwise (`EditorFormatting.transformRuns`).
+            activeText.transform(updating: &activeSelection) { text in
+                for range in marked {
+                    text[range].docmost.comment = nil
+                    text[range].docmost.commentResolved = nil
+                }
             }
             if !marked.isEmpty {
                 activeTextChanged()
@@ -181,8 +184,8 @@ final class DocumentModel {
     func markComment(_ commentId: String, resolved: Bool) async {
         if active != nil {
             let marked = activeText.runs[DocmostAttributes.CommentAttribute.self].filter { $0.0 == commentId }.map(\.1)
-            for range in marked {
-                activeText[range].docmost.commentResolved = resolved ? true : nil
+            activeText.transform(updating: &activeSelection) { text in
+                for range in marked { text[range].docmost.commentResolved = resolved ? true : nil }
             }
             if !marked.isEmpty {
                 activeTextChanged()
@@ -806,7 +809,7 @@ final class DocumentModel {
         guard case .moved(let cursor) = result else {
             if result == .refused { report(.refused) }
             guard self.active?.ref.identity == active.ref.identity else { return }
-            activeText.insert(mark, at: activeText.startIndex)
+            activeText.transform(updating: &activeSelection) { $0.insert(mark, at: $0.startIndex) }
             typedText = String(activeText.characters)
             session.scheduleCommit()
             return
@@ -1620,7 +1623,9 @@ final class DocumentModel {
         guard case .ranges(let ranges) = activeSelection.indices(in: activeText) else { return false }
         let selected = ranges.ranges.filter { !$0.isEmpty }
         guard !selected.isEmpty else { return false }
-        for range in selected { activeText[range].link = url }
+        activeText.transform(updating: &activeSelection) { text in
+            for range in selected { text[range].link = url }
+        }
         session.scheduleCommit(debounce: .zero)
         return true
     }
