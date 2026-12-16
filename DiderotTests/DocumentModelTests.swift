@@ -2897,6 +2897,23 @@ struct DocumentModelTests {
         }
     }
 
+    /// Input still waiting for its save goes in before an embed is unsynced: saved after it, a block without an id (code,
+    /// a toggle's title) was looked for where the embed's blocks had pushed something else, and the input was lost.
+    @Test func unsyncSavesTheInputFirst() async throws {
+        let reference = PMNode(type: "transclusionReference", attrs: ["sourcePageId": "s", "transclusionId": "t"])
+        let code = PMNode(type: "codeBlock", content: [PMNode(type: "text", text: "let a = 1")])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [reference, code]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [1], node: code), node: code)
+        model.activeCode = "let a = 10"
+        model.activeCodeChanged()
+        var savedBefore: [String]?
+        engine.whileInserting = { if !engine.replacedReferences.isEmpty { savedBefore = engine.saved.map(\.plainText) } }
+
+        await model.unsyncReference(reference, at: NodeRef(path: [0], node: reference), content: [PMNode(type: "paragraph"), PMNode(type: "paragraph")])
+        #expect(savedBefore == ["let a = 10"])
+    }
+
     /// Unsync of a synced block embedded from another page: once the server answers, the engine finds the embed where it
     /// is by then (Engine/tools/conversions-check.ts), from where the page showed it and its source. A second tap's late
     /// answer, with the embed gone from the page, sends nothing.
