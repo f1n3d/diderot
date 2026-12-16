@@ -70,6 +70,14 @@ struct MainTabView: View {
                 await session.sendPendingLogouts()
             }
         }
+        // An offline start loaded fully: what it showed from the device, or not at all (the stars), comes from the server.
+        .onChange(of: session.ready?.restoredOffline) { before, isOffline in
+            guard before == true, isOffline == false else { return }
+            Task {
+                await favorites.loadIds()
+                await spaces.load()
+            }
+        }
         .onChange(of: appNavigation.pendingSelection, initial: true) { _, pending in
             guard let pending else { return }
             tab = .spaces
