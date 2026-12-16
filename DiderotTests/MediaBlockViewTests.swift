@@ -353,6 +353,20 @@ struct MediaBlockViewTests {
         #expect(await poll { spinner(in: window) })
     }
 
+    /// A file that loaded but can't be read (a login page sent as the file) loads anew on a tap: the loader kept it, and
+    /// gave it back on every try until the app ended.
+    @Test(arguments: ["pdf", "drawio", "image"])
+    func aTapLoadsAnUnreadableFileAgain(type: String) async throws {
+        let server = URL(string: "https://unreadable-\(type).docmost.invalid")!
+        let host = try #require(server.host())
+        UnreadableURLProtocol.requests.withLock { $0[host] = nil }
+        let window = try show(type, src: "/api/files/a/file", server: server, protocolClass: UnreadableURLProtocol.self)
+        defer { window.isHidden = true }
+        let again = String(localized: "Tap to try again.", bundle: .main)
+        #expect(await poll { labels(in: window).contains { $0.contains(again) } }, "says what a tap does")
+        #expect(await tap(again, in: window) { UnreadableURLProtocol.requests.withLock { $0[host] ?? 0 } > 1 }, "loads again")
+    }
+
     /// A file over 25 MB doesn't load by itself when the page shows it: the server names its size, nothing of it
     /// loads, and the card waits for a tap (decided on November 10, 2026).
     @Test(arguments: ["pdf", "drawio", "image"])
@@ -408,6 +422,9 @@ struct MediaBlockViewTests {
         // A large file waits until its tap, and no longer after it.
         #expect(MediaGate().stillWaits(.large) && !MediaGate().stillWaits(.failed(reason: nil)))
         #expect(!MediaGate(loadsLargeFile: true).stillWaits(.large))
+        // Only a file that couldn't be read is forgotten: after a network error, a copy on the device is good.
+        #expect(MediaGate(attempt: 1).retriesUnreadable(.failed(reason: nil)) && !MediaGate().retriesUnreadable(.failed(reason: nil)))
+        #expect(!MediaGate(attempt: 1).retriesUnreadable(.failed(reason: "Offline")))
         // The taps are the load's id: each one loads again, and a tap for a large file lifts the limit.
         var gate = MediaGate()
         #expect(gate.maxBytes == MediaLoader.maxAutomaticBytes)
@@ -723,6 +740,24 @@ private nonisolated final class OfflineURLProtocol: URLProtocol, @unchecked Send
             return state[host]?.isOffline ?? true
         }
         if isOffline { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+    }
+
+    override func stopLoading() {}
+}
+
+/// Answers every file with a web page, as a login in front of the server does. Counts the requests per server.
+private nonisolated final class UnreadableURLProtocol: URLProtocol, @unchecked Sendable {
+    static let requests = Mutex<[String: Int]>([:])
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url, let host = url.host() else { return }
+        Self.requests.withLock { $0[host, default: 0] += 1 }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("<html>Sign in</html>".utf8))
+        client?.urlProtocolDidFinishLoading(self)
     }
 
     override func stopLoading() {}

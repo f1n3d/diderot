@@ -115,9 +115,12 @@ struct ContentImageView: View {
         if let waits = gate.standIn(before: url, in: context) { return standIn = waits }
         if gate.stillWaits(standIn) { return }
         guard let width = targetWidth else { return }
+        // Not for another width of an image that is there.
+        let isUnreadable = loaded == nil && gate.retriesUnreadable(standIn)
         // Another width (a rotation) keeps the image it has until the new one is there.
         if loaded == nil { standIn = .loading }
         do {
+            if isUnreadable { await loader.forget(url) }
             let image = try await loader.image(for: url, targetWidth: width, scale: displayScale, maxBytes: gate.maxBytes)
             // Cancelled meanwhile (another width, a tap): the decode of a file already on the device runs to its end
             // all the same, and the newer load may have shown its picture already, from memory.
