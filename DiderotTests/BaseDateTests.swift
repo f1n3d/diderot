@@ -249,6 +249,22 @@ struct BaseDateTests {
         #expect(try picked("2026-10-07T08:30:00.000Z") == ["start": "2026-10-07T07:00:00.000Z", "end": "2026-10-09T08:30:00.000Z"])
     }
 
+    /// A range kept with time where the property shows days now keeps its end when the start changes, as a day.
+    @Test func newStartKeepsTheEndOfATimedRange() throws {
+        let timed = try #require(BaseDateCell(["start": "2026-10-09T07:00:00.000Z", "end": "2026-10-11T08:00:00.000Z"]))
+        let date = try #require(gregorian(in: berlin).date(from: DateComponents(year: 2026, month: 10, day: 8)))
+        #expect(BaseValue.date(date, kind: .date, replacing: timed, onDocmost098: true, timeZone: berlin)
+            == ["start": "2026-10-08", "end": "2026-10-11"])
+    }
+
+    /// A start at midnight UTC is a moment where the property has times: 19:00 on the 14th in New York, so an end at 21:00
+    /// that day comes after it. Read as the 15th, it took the end for a day before the start's.
+    @Test func pickedEndAfterAStartAtMidnightUTC() throws {
+        let cell = try #require(BaseDateCell(["start": "2026-12-15T00:00:00.000Z", "end": "2026-12-15T01:00:00.000Z"]))
+        #expect(BaseValue.end(try instant("2026-12-15T02:00:00.000Z"), kind: .datetime, of: cell, timeZone: newYork)
+            == ["start": "2026-12-15T00:00:00.000Z", "end": "2026-12-15T02:00:00.000Z"])
+    }
+
     /// "End Date" on gives a moment an end an hour later, as the web's picker does; a day waits for its end. Off ends the
     /// range.
     @Test func endDateSwitch() throws {
