@@ -250,11 +250,7 @@ final class BaseModel {
         // Switched tabs, moved to another month, the view changed in a reload or loaded again meanwhile: the newer load
         // shows the rows and ends the spinner. An older answer arriving after it would bring back rows deleted since.
         defer {
-            runningLoads -= 1
-            if runningLoads == 0 {
-                savedDuringLoad = [:]
-                createdDuringLoad = []
-            }
+            loadEnded()
             if load == startedLoads { isLoadingRows = false }
         }
         do {
@@ -296,7 +292,9 @@ final class BaseModel {
                     merge(page.references)
                 }
                 guard selectedView == view, load == startedLoads else { return }
-                for index in loaded.indices { loaded[index].list.rows.removeAll { deletedRowIds.contains($0.id) } }
+                // Each card once: one moved between two columns' answers came with both.
+                var known = deletedRowIds
+                for index in loaded.indices { loaded[index].list.rows.removeAll { !known.insert($0.id).inserted } }
                 // An option added while the columns loaded keeps its column, with a card set to it meanwhile.
                 if let current = groupByProperty {
                     loaded = Self.kanbanColumns(view: view, groupBy: current, keeping: loaded)
@@ -328,6 +326,13 @@ final class BaseModel {
         } catch {
             if selectedView == view, load == startedLoads { showRowsError(error) }
         }
+    }
+
+    private func loadEnded() {
+        runningLoads -= 1
+        guard runningLoads == 0 else { return }
+        savedDuringLoad = [:]
+        createdDuringLoad = []
     }
 
     /// Saved rows stay visible (with a toast if `notice`); with none, the view shows the error with "Try Again". A
@@ -367,8 +372,14 @@ final class BaseModel {
             columns.first { $0.id == columnId }?.list.cursor == cursor
         } add: { page in
             guard let index = columns.firstIndex(where: { $0.id == columnId }) else { return }
-            let known = Set(columns[index].list.rows.map(\.id)).union(deletedRowIds)
-            columns[index].list.rows = Self.byPosition(columns[index].list.rows + page.items.filter { !known.contains($0.id) })
+            // A card the user changed since the page was asked for stays where that put it.
+            let changed = pending.pendingRowIds.union(savedDuringLoad.keys).filter { row(id: $0) != nil }
+            let known = Set(columns[index].list.rows.map(\.id)).union(deletedRowIds).union(changed)
+            let added = page.items.filter { !known.contains($0.id) }
+            // One moved here by someone else since the other columns loaded leaves the column it showed in.
+            let addedIds = Set(added.map(\.id))
+            for other in columns.indices { columns[other].list.rows.removeAll { addedIds.contains($0.id) } }
+            columns[index].list.rows = Self.byPosition(columns[index].list.rows + added)
             columns[index].list.cursor = page.meta.nextCursor
             columns[index].list.hasMore = page.meta.hasNextPage
         }
@@ -389,6 +400,8 @@ final class BaseModel {
         let request = "\(list) \(cursor)"
         guard loadingMore.insert(request).inserted else { return }
         failedMore.remove(list)
+        runningLoads += 1
+        defer { loadEnded() }
         var isStale = false
         do {
             let page = try await fetch(filter: filter, sorts: sorts, cursor: cursor)
