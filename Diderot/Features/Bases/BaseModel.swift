@@ -85,6 +85,8 @@ final class BaseModel {
     /// Rows deleted, or whose delete waits in the write queue: an earlier change's response, a load (also one the
     /// server answered before the delete) or a view's offline copy doesn't bring them back.
     @ObservationIgnored private var deletedRowIds: Set<String> = []
+    /// The rows whose delete is on its way, as they come back should it fail: a write answered meanwhile changes them.
+    @ObservationIgnored private var rowsBeingDeleted: [String: BaseRow] = [:]
     /// Rows a write saved while a load ran: an answer the server gave before the write doesn't revert them.
     @ObservationIgnored private var savedDuringLoad: [String: BaseRow] = [:]
     /// Rows created while a load ran, by the view they were made in: an answer the server gave before them keeps them.
@@ -626,7 +628,9 @@ final class BaseModel {
 
     /// Deletes a row (permanently, web parity).
     func deleteRow(_ rowId: String) async {
-        guard canEdit, let old = row(id: rowId) else { return }
+        guard canEdit, let shown = row(id: rowId) else { return }
+        rowsBeingDeleted[rowId] = shown
+        defer { rowsBeingDeleted[rowId] = nil }
         let view = selectedView
         let tableIndex = table.rows.firstIndex { $0.id == rowId }
         let calendarIndex = calendar.rows.firstIndex { $0.id == rowId }
@@ -644,6 +648,7 @@ final class BaseModel {
         } catch {
             deletedRowIds.remove(rowId)
             toast = error.userMessage
+            let old = rowsBeingDeleted[rowId] ?? shown
             // Switched tabs meanwhile: the new view loaded without the row, so it loads again to show it if it fits.
             guard selectedView == view else {
                 await loadRows()
@@ -776,10 +781,12 @@ final class BaseModel {
                 return try await self.send(Endpoints.Bases.updateRow(pageId: pageId, rowId: rowId, cells: sent, position: position))
             }
             pending.confirm(change, saved: saved)
+            if rowsBeingDeleted[rowId] != nil { rowsBeingDeleted[rowId] = pending.overlay(rowId: rowId) }
             if runningLoads > 0 { savedDuringLoad[rowId] = saved }
             if let input, input.replacesKept { await forgetUnsent(rowId: rowId, propertyId: input.propertyId) }
         } catch {
             pending.drop(change)
+            if rowsBeingDeleted[rowId] != nil { rowsBeingDeleted[rowId] = pending.overlay(rowId: rowId) }
             toast = failureMessage(error, cells: cells)
             if let input {
                 unsavedDrafts["\(rowId)/\(input.propertyId)"] = input.text

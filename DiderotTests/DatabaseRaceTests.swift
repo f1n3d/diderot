@@ -906,6 +906,21 @@ extension AppSessionRaceTests {
             return sent?["cells"]?["p1"]?.arrayValue?.compactMap { $0["id"]?.stringValue }
         }
 
+        /// The edit and the delete after it both fail: the entry comes back as the server has it, not with the edit.
+        @Test func failedDeleteLeavesOutAFailedEdit() async throws {
+            let (session, model) = try await boardsOnA()
+            StubURLProtocol.offline.withLock { $0 = true }
+            let editing = Task { await model.setCell(rowId: "r1", propertyId: "t", to: .string("x")) }
+            await Task { await model.deleteRow("r1") }.value
+            await editing.value
+            StubURLProtocol.offline.withLock { $0 = false }
+            let row = model.row(id: "r1")
+            #expect(row != nil && row?.cells["t"] == nil, "the failed delete brings it back")
+            StubURLProtocol.body.withLock { $0 = nil }
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// The database of `boardsOnA`, as `bases/info` answers.
         private static let boardBase = #"{"data": {"id": "b", "permissions": {"canEdit": true}, "properties": [{"id": "s", "name": "S", "type": "select"}], "views": [{"id": "v1", "name": "A", "type": "kanban", "position": "a", "config": {"groupByPropertyId": "s"}}, {"id": "v2", "name": "B", "type": "kanban", "position": "b", "config": {"groupByPropertyId": "s"}}]}}"#
 
