@@ -870,6 +870,42 @@ extension AppSessionRaceTests {
 
         // MARK: Helpers
 
+        /// A file goes into the cell as the server has it: a collaborator's file added since the rows loaded stays. Also
+        /// into a row the view no longer holds (another view meanwhile), where the upload went nowhere without a word.
+        @Test(arguments: [true, false]) func aFileJoinsTheServersFiles(isShown: Bool) async throws {
+            let (model, session) = try await editableBase()
+            if !isShown {
+                StubURLProtocol.body.withLock { $0 = Self.rows("r2") }
+                await model.loadRows()
+            }
+            let update = "a.example.com/api/bases/rows/update"
+            StubURLProtocol.bodies.withLock { $0[update] = nil }
+            StubURLProtocol.body.withLock { $0 = #"{"id": "f2", "fileName": "neu.pdf"}"# }
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/bases/rows/info" }
+            defer { StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil } }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = {
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": [{"id": "f1", "fileName": "ihre.pdf"}]}}}"# }
+            } }
+            let file = try UploadFile.camera(Data("x".utf8), server: a)
+            await model.attachFile(rowId: "r1", propertyId: "p1", file: file)
+            #expect(Self.sentFiles(update) == ["f1", "f2"])
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = nil }
+
+            // Taken out again, only that file goes; the list it was tapped in may be older.
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": [{"id": "f1"}, {"id": "f2"}, {"id": "f3"}]}}}"# }
+            await model.removeFile("f2", rowId: "r1", propertyId: "p1")
+            #expect(Self.sentFiles(update) == ["f1", "f3"])
+            StubURLProtocol.body.withLock { $0 = nil }
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// The ids of the files in "p1" that the last row update sent; nil if none went out.
+        private static func sentFiles(_ path: String) -> [String]? {
+            let sent = StubURLProtocol.bodies.withLock { $0[path] }.flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: $0) }
+            return sent?["cells"]?["p1"]?.arrayValue?.compactMap { $0["id"]?.stringValue }
+        }
+
         /// The database of `boardsOnA`, as `bases/info` answers.
         private static let boardBase = #"{"data": {"id": "b", "permissions": {"canEdit": true}, "properties": [{"id": "s", "name": "S", "type": "select"}], "views": [{"id": "v1", "name": "A", "type": "kanban", "position": "a", "config": {"groupByPropertyId": "s"}}, {"id": "v2", "name": "B", "type": "kanban", "position": "b", "config": {"groupByPropertyId": "s"}}]}}"#
 
