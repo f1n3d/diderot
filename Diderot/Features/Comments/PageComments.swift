@@ -43,12 +43,45 @@ final class PageComments {
     /// a swipe, a link, Show on Page) doesn't lose a comment being written. Cleared once it is sent.
     var composing = Composing.new
     var draft = ""
+    /// The comment or reply being written when an edit began: the composer takes it up again after the edit.
+    private var setAside: (composing: Composing, draft: String)?
     /// Why the last send, delete or resolve failed: kept here like the draft, so a sheet closed while sending shows it
     /// when it opens again.
     var error: String?
     /// The draft is going out. Kept here like the draft: in the sheet, one closed while sending opened again with Send
     /// enabled and the same draft, and a tap posted the comment twice.
     private(set) var isSending = false
+
+    /// Writes a reply to `comment`: a comment or reply being written becomes it rather than vanishing.
+    func startReply(to comment: PageComment) {
+        if case .edit = composing { startOver() }
+        composing = .reply(comment)
+        error = nil
+    }
+
+    /// Edits `comment`, whose text is `text`; a comment or reply being written waits for the edit's end.
+    func startEdit(of comment: PageComment, text: String) {
+        if case .edit = composing {} else if !draft.isEmpty {
+            // One set aside already: the edit it waited for lost its comment and became a new one (`dropGoneTarget`).
+            setAside = (composing, [setAside?.draft, draft].compactMap(\.self).joined(separator: "\n\n"))
+        }
+        composing = .edit(comment)
+        draft = text
+        error = nil
+    }
+
+    /// Drops the reply or edit being written.
+    func cancel() {
+        startOver()
+        error = nil
+    }
+
+    /// The composer after a send or Cancel: empty, or with what an edit set aside.
+    private func startOver() {
+        (composing, draft) = setAside ?? (.new, "")
+        setAside = nil
+        dropGoneTarget()
+    }
 
     /// What a send wrote, for the sheet to show: a new thread, a reply in a thread, or an edit.
     enum Sent: Equatable {
@@ -79,8 +112,7 @@ final class PageComments {
                 sent = .edit
             }
             if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text {
-                composing = .new
-                draft = ""
+                startOver()
             }
             return sent
         } catch {
