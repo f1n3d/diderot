@@ -820,8 +820,9 @@ final class AppSession {
         // Not what an offline start reads: a license or version kept from an earlier answer can be older than every photo.
         // While the app runs, the media loader caps the cache again.
         Task.detached(priority: .utility) { await cache.prune(keeping: CacheKey.offlineStart) }
-        // Just asked for: returning to the app asks again only after `licenseAndVersionInterval`.
-        licenseAndVersionAsked = .now
+        // Just asked for: returning to the app asks again only after `licenseAndVersionInterval`, or at once where neither
+        // came, as `askLicenseAndVersionIfDue` does.
+        licenseAndVersionAsked = answeredEntitlements != nil || namedVersion != nil ? .now : nil
         state = .ready(ReadySession(
             server: server, client: client, mediaLoader: MediaLoader(client: client, cache: cache), cache: cache,
             unsentChanges: environment.makeUnsentStore(server.url, currentUser.user.id),

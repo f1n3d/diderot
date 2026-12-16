@@ -26,6 +26,9 @@ extension AppSessionRaceTests {
         @Test func lateUserAnswerKeepsTheSwitch() async throws {
             let session = try await sessionOnA()
             let other = StoredSession(serverURL: b, token: "b")
+            // The sign-in got no license or version, so the refresh asks for them too.
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/users/me" }
+            defer { StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil } }
             StubURLProtocol.beforeNextAnswer.withLock { $0 = { await session.switchTo(other) } }
             await session.refreshCurrentUser()
             #expect(session.ready?.server.url == b)
@@ -39,6 +42,9 @@ extension AppSessionRaceTests {
             let session = try await sessionOnA()
             let before = try #require(session.ready?.client)
             let other = StoredSession(serverURL: b, token: "b"), original = StoredSession(serverURL: a, token: "a")
+            // The sign-in got no license or version, so the refresh asks for them too.
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/users/me" }
+            defer { StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil } }
             StubURLProtocol.beforeNextAnswer.withLock {
                 $0 = {
                     await session.switchTo(other)
