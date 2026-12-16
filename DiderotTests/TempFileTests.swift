@@ -53,6 +53,14 @@ struct TempFileTests {
         #expect(!FileManager.default.fileExists(atPath: TempFile.directory(server: server).appending(path: "attachments/gone/x.pdf").path(percentEncoded: false)))
     }
 
+    /// Two files whose paths end alike, on two servers or with another query: shared, each is its own copy.
+    @Test func sharedCopiesHaveTheirOwnFolder() throws {
+        let addresses = ["https://one.example.net/img/a.png", "https://two.example.net/img/a.png", "https://one.example.net/img/a.png?v=2"]
+        let folders = try addresses.map { TempFile.folder(for: try #require(URL(string: $0))) }
+        #expect(Set(folders).count == 3)
+        #expect(folders.allSatisfy { $0.first == "attachments" }, "where the start and a sign-out remove it")
+    }
+
     /// Downloads can hold a removed account's private attachments and exports. Each server's go on their own: removing
     /// one server took every server's, also a running upload's staged file. "Clear Saved Content" leaves staged uploads.
     @Test func removeAllDeletesOnlyThatServersFiles() throws {

@@ -31,6 +31,10 @@ nonisolated enum TempFile {
         }
     }
 
+    /// The folder for a shared copy of the file at `url`, by its whole address: files on other servers can share the end
+    /// of their paths, and one opened in a second window replaced the first one's copy.
+    static func folder(for url: URL) -> [String] { ["attachments", UnsentStore.name(for: url.absoluteString)] }
+
     /// A copy of `source` (a file of the offline cache) under its own name, for sharing; a copy on the same volume
     /// takes no room of its own.
     static func copy(_ source: URL, server: URL, folder: [String], name: String) throws -> URL {
