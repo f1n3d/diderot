@@ -284,6 +284,24 @@ struct PageTreeStoreTests {
         #expect(store.visibleRows.map(\.id) == ["A", "A1"])
     }
 
+    /// A refresh that fails right after a move keeps the tree as shown: the saved copy from before the move put the page
+    /// back where it was.
+    @Test func failedReloadKeepsAMove() async {
+        let cache = DiskCache(scope: "s", baseDirectory: FileManager.default.temporaryDirectory.appending(path: "tree-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: cache.directory.deletingLastPathComponent().deletingLastPathComponent()) }
+        let calls = Calls()
+        let root = [SidebarPage(id: "A", title: "A", position: "a0"), SidebarPage(id: "B", title: "B", position: "a1")]
+        let store = PageTreeStore(spaceId: "s", cache: cache) { parent, cursor in
+            await calls.record(parent ?? "root", cursor)
+            if await calls.list.count > 1 { throw URLError(.notConnectedToInternet) }
+            return Paginated(items: root, meta: PaginationMeta(hasNextPage: false, nextCursor: nil))
+        }
+        await store.loadRootIfNeeded()
+        store.moved("A", to: nil, position: "a2")
+        await store.reload()
+        #expect(store.rootPages.map(\.id) == ["B", "A"])
+    }
+
     /// Nothing cached: a page whose subpages fail to load collapses instead of looking childless; the next tap retries.
     @Test func failedExpandCollapsesAndRetries() async {
         let levels = ["root": [page("A", children: true)], "A": [page("A1", parent: "A")]]

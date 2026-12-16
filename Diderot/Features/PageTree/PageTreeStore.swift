@@ -272,7 +272,8 @@ final class PageTreeStore {
             throw CancellationError()
         } catch {
             if let cached = await cache?.read([SidebarPage].self, key: cacheKey) {
-                return cached
+                // The level shown, if there is one, has the moves made since it was saved.
+                return children[parent ?? Self.rootKey] ?? cached
             }
             throw error
         }
