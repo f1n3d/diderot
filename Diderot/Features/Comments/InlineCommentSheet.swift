@@ -81,8 +81,10 @@ struct InlineCommentSheet: View {
                 // The server truncates the selection to 250 characters.
                 let comment = try await comments.createInline(text: text, selection: String(quote.prefix(250)))
                 if let range = Self.passage(quote, near: offset, in: model.activeText) {
-                    model.activeText[range].docmost.comment = comment.id
-                    model.activeText[range].docmost.commentResolved = nil
+                    model.activeText.transform(updating: &model.activeSelection) { text in
+                        text[range].docmost.comment = comment.id
+                        text[range].docmost.commentResolved = nil
+                    }
                     model.activeTextChanged()
                 }
                 dismiss()

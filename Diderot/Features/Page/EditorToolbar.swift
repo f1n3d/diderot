@@ -594,7 +594,7 @@ struct LinkSheet: View {
                 }
                 if existingLink != nil {
                     Button("Remove Link", role: .destructive) {
-                        if let range = current?.range { model.activeText[range].link = nil }
+                        if let range = current?.range { setLink(nil, in: range) }
                         dismiss()
                     }
                 }
@@ -640,6 +640,11 @@ struct LinkSheet: View {
         dismiss()
     }
 
+    /// Keeps the selection: an attribute set on the text alone moves the cursor to its end.
+    private func setLink(_ url: URL?, in range: Range<AttributedString.Index>) {
+        model.activeText.transform(updating: &model.activeSelection) { $0[range].link = url }
+    }
+
     private func apply() {
         guard let url = link else { return }
         // The text the sheet opened on is gone: nothing changes (the sheet is closing anyway).
@@ -648,7 +653,7 @@ struct LinkSheet: View {
             return
         }
         if let range = current.range {
-            model.activeText[range].link = url
+            setLink(url, in: range)
         } else {
             var run = AttributedString(url.absoluteString)
             run.link = url

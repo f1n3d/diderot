@@ -585,6 +585,7 @@ struct DocumentModelTests {
         #expect(model.pasteLink(url.absoluteString))
         #expect(String(model.activeText.characters) == "Hallo Welthttps://example.com/a")
         #expect(model.activeText[start..<end].runs.allSatisfy { $0.link == url })
+        #expect(Self.selected(model) == [6, 10], "the word stays selected")
 
         #expect(!model.pasteLink("two words"))
         #expect(!model.pasteLink("mailto:someone@example.com"))
@@ -1871,8 +1872,10 @@ struct DocumentModelTests {
         let model = try Self.model(engine)
         model.activate(NodeRef(path: [0], node: marked), node: marked)
         #expect(model.activeText.runs[DocmostAttributes.CommentAttribute.self].contains { $0.0 == "c1" })
+        model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 2))
 
         await model.removeMarks(ofComment: "c1")
+        #expect(Self.selected(model) == [2], "the cursor stays")
         #expect(!model.activeText.runs[DocmostAttributes.CommentAttribute.self].contains { $0.0 != nil })
         #expect(engine.saved.last?.plainText == "Vor markiert")
         #expect(engine.saved.last?.children.allSatisfy { $0.marks?.contains { $0.type == "comment" } != true } == true)
@@ -1896,8 +1899,10 @@ struct DocumentModelTests {
         let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [marked]))
         let model = try Self.model(engine)
         model.activate(NodeRef(path: [0], node: marked), node: marked)
+        model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 2))
 
         await model.markComment("c1", resolved: true)
+        #expect(Self.selected(model) == [2], "the cursor stays")
         #expect(model.activeText.runs[DocmostAttributes.CommentResolvedAttribute.self].contains { $0.0 == true })
         let mark = engine.saved.last?.children.last?.marks?.first { $0.type == "comment" }
         #expect(mark?.attrs?["resolved"] == true)
@@ -2880,6 +2885,16 @@ struct DocumentModelTests {
         let model = DocumentModel(page: page, initialDocument: nil, engine: engine, readOnlyReason: nil)
         engine.sendDocument()
         return model
+    }
+
+    /// Where the active text's cursor is, or where its selection starts and ends, in characters.
+    private static func selected(_ model: DocumentModel) -> [Int] {
+        let text = model.activeText
+        func offset(_ index: AttributedString.Index) -> Int { text.characters.distance(from: text.startIndex, to: index) }
+        switch model.activeSelection.indices(in: text) {
+        case .insertionPoint(let cursor): return [offset(cursor)]
+        case .ranges(let ranges): return ranges.ranges.flatMap { [offset($0.lowerBound), offset($0.upperBound)] }
+        }
     }
 
     /// Unsync of a synced block embedded from another page: once the server answers, the engine finds the embed where it
