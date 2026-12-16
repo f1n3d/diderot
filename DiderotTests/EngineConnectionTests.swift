@@ -11,6 +11,8 @@ struct EngineConnectionTests {
         var sent = 0, writes = 0, endings = 0, keeps = 0
         var messages: [String?] = []
         var held: [EngineHold] = []
+        /// Awaited while the page's input goes in, like a close that takes long.
+        var whileWriting: (() async -> Void)?
     }
 
     /// A stand-in for the page (`DocumentModel`).
@@ -23,7 +25,10 @@ struct EngineConnectionTests {
         }
 
         func connectionSent(_ document: PMNode) { asked.sent += 1 }
-        func connectionWritesInput() async { asked.writes += 1 }
+        func connectionWritesInput() async {
+            asked.writes += 1
+            await asked.whileWriting?()
+        }
         func connectionEndsEditing() { asked.endings += 1 }
         func connectionKeepsInput() { asked.keeps += 1 }
         func connectionSays(_ message: String?) { asked.messages.append(message) }
@@ -53,6 +58,35 @@ struct EngineConnectionTests {
         #expect(engine.lifecycle == ["close"] && connection.lifecycle == .closed)
         #expect(LiveDocuments.document(for: "p", owner: liveOwner, newerThan: nil, serverClockOffset: 0) == document)
         #expect(gone == nil)
+    }
+
+    /// A page opened again (a new model, connection and engine) while its last engine still closes waits for it: opened
+    /// beside it, the new engine missed the changes the close was about to keep, and its own close then dropped them.
+    @Test(.timeLimit(.minutes(1))) func aPageOpenedAgainWaitsForItsLastClose() async throws {
+        let document = PMNode(type: "doc", content: [PMNode(type: "paragraph")])
+        let closing = FakeDocumentEngine(document: document), opening = FakeDocumentEngine(document: document)
+        opening.status = .idle
+        let first = try Self.connection(closing), second = try Self.connection(opening)
+        let asked = Asked()
+        let owner = Owner(asked), next = Owner(Asked())
+        let liveOwner = LiveDocuments.Owner(server: URL(string: "https://wiki.example.com")!, userId: UUID().uuidString)
+        owner.dependencies.liveOwner = liveOwner
+        next.dependencies.liveOwner = liveOwner
+        first.owner = owner
+        second.owner = next
+        var release: CheckedContinuation<Void, Never>?
+        asked.whileWriting = { await withCheckedContinuation { release = $0 } }
+
+        let close = first.suspend()
+        second.resume()
+        while release == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(opening.opened.isEmpty, "opened beside the close")
+        release?.resume()
+        await close.value
+        while opening.opened.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(closing.lifecycle == ["close"] && opening.opened == ["p"])
+        withExtendedLifetime((owner, next)) {}
     }
 
     /// The engine's events for a page that is gone do nothing: the page's own handlers held it weakly. A web process that
