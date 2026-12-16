@@ -31,10 +31,10 @@ struct UploadFileTests {
         #expect(try UploadFile.withoutLocation(image: plain) == plain)
     }
 
-    /// A library video loses its location too, without being encoded anew. On GitHub's runners this test once waited in
-    /// one of AVFoundation's calls until the job's 40 minutes ran out (November 22, 2026), and the log didn't say which
-    /// call. So a line goes to the log before each one. The time limit puts the test's name in the log and cancels it;
-    /// that ends the wait only if the call it waits in stops when cancelled.
+    /// A library video loses its location too, without being encoded anew. On GitHub's runners this test twice didn't end
+    /// (November 22 and December 16, 2026), the second time in a call that `movie(location:)` no longer makes. A line
+    /// goes to the log before each of AVFoundation's calls that still wait. The time limit puts the test's name in the
+    /// log and cancels it; that ends the wait only if the call it waits in stops when cancelled.
     @Test(.timeLimit(.minutes(2))) func videosLeaveTheirLocationBehind() async throws {
         let video = try await Self.movie(location: "+48.1374+011.5755/")
         Self.reached("reading the test video's location")
@@ -87,7 +87,8 @@ struct UploadFileTests {
         return try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
     }
 
-    /// A second of video with a location, as the camera records it.
+    /// A short video with a location, as the camera records it. Two frames, as the writer takes those at once: the
+    /// receiver's `append`, which waits for room, sometimes never wakes although the writer is ready again.
     private static func movie(location: String) async throws -> Data {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).mov")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -104,10 +105,10 @@ struct UploadFileTests {
             pixelFormatType: CVPixelFormatType(rawValue: kCVPixelFormatType_32BGRA), size: CVImageSize(width: 64, height: 64)))
         try writer.start()
         writer.startSession(atSourceTime: .zero)
-        reached("writing the test video's frames")
-        for frame in 0..<10 {
+        for frame in 0..<2 {
             let buffer = try #require(frames.pixelBufferPool).makeMutablePixelBuffer()
-            try await frames.append(CVReadOnlyPixelBuffer(buffer), with: CMTime(value: CMTimeValue(frame), timescale: 10))
+            let time = CMTime(value: CMTimeValue(frame), timescale: 10)
+            try #require(try frames.appendImmediately(CVReadOnlyPixelBuffer(buffer), with: time), "The writer has no room for frame \(frame)")
         }
         frames.finish()
         reached("finishing the test video")
