@@ -13,7 +13,7 @@ import { bindingChanges } from "./guards";
 import { columnCountEdit, conversions, convertEdit, referenceEdit, toggleDetailsEdit, unsyncEdit, type Kind } from "./conversions";
 import { backspaceEdit, backspacePlan, enterEdit, enterLinesEdit, type BackspacePlan, type Cursor, type KeyEdit } from "./keys";
 import { ListJoiner } from "./extensions";
-import { installChildOrder } from "./order";
+import { holdsChildOrder, installChildOrder } from "./order";
 import { DocumentSchedule, documentDelay } from "./schedule";
 import { editorOptions, pageExtensions, schemaExtensions } from "./schema";
 import { applyPlacement, applySteps, itemLevelSteps, locate, pathOf, setCommentResolved, unsetComment, type Placement, type Step, type Target } from "./steps";
@@ -553,14 +553,15 @@ class DocmostEngine {
   /** Binds the editor after the first sync; a page that binding would change (`bindingChanges`) closes instead. */
   private attachEditor(): boolean {
     const ydoc = this.provider!.document;
-    if (bindingChanges(ydoc, getSchema(schemaExtensions), this.docmost0981)) {
+    const childOrder = this.docmost0981 || holdsChildOrder(ydoc.getXmlFragment("default"));
+    if (bindingChanges(ydoc, getSchema(schemaExtensions), childOrder)) {
       this.close();
       emit("unsupported", { error: "unsupported content" });
       return false;
     }
     // Docmost 0.98.1 may keep the order of a table's columns and of the footnotes apart from their content: the binding
     // shows and edits them in that order, as Docmost's own client does.
-    if (this.docmost0981) installChildOrder(ydoc);
+    if (childOrder) installChildOrder(ydoc);
     // UniqueID adds missing block ids on the provider's "synced"; sync is done, so this stand-in fires it at once.
     const synced = { on: (_event: string, run: () => void) => run(), off() {} };
     try {

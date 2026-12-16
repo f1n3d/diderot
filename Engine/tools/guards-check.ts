@@ -7,7 +7,7 @@ import { Node as PMNode } from "@tiptap/pm/model";
 import { initProseMirrorDoc, prosemirrorJSONToYDoc } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import { bindingChanges, checkAttributes, checkBlocks, unchanged } from "../src/guards";
-import { installChildOrder } from "../src/order";
+import { holdsChildOrder, installChildOrder } from "../src/order";
 import { schemaExtensions } from "../src/schema";
 
 const schema = getSchema(schemaExtensions);
@@ -217,6 +217,12 @@ const moved = page(element("table", [row()], { docmostTableColumns: [2, 1] as un
 installChildOrder(moved);
 expect("moved columns show in their order (else run Tools/build-engine.sh: y-tiptap lacks its patch)", "BA",
   initProseMirrorDoc(moved.getXmlFragment("default"), schema).doc.textContent);
+// Only a server from 0.98.1 writes an order, so a page that holds one is read by it where the app doesn't know the version.
+const held = (make: () => Y.Doc) => holdsChildOrder(make().getXmlFragment("default"));
+expect("a page with moved columns holds an order", true, held(layoutPages[0][1]));
+expect("…in a callout too", true, held(layoutPages[3][1]));
+expect("footnotes in their own order hold one", true, held(layoutPages[4][1]));
+expect("a plain table holds none", false, held(() => page(element("table", [row()]))));
 
 /**
  * A page edited for long: its content `rounds` times replaced, each time by another client, as the UI tests' page is

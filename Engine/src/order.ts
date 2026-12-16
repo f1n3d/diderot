@@ -39,6 +39,15 @@ export function installChildOrder(doc: Y.Doc, keyOf: Naming = cellKey) {
   holder[hookKey] = new ChildOrder(doc, keyOf);
 }
 
+/**
+ * Whether `fragment` keeps an order of table columns or footnotes. Only a server from 0.98.1 writes one, so the page is
+ * read by it also where the app doesn't know the server's version (Docmost Cloud, a server updated meanwhile).
+ */
+export function holdsChildOrder(fragment: Y.XmlFragment): boolean {
+  return fragment.toArray().some((child) => isElement(child)
+    && (attribute(child, tableColumns) !== undefined || attribute(child, footnoteOrder) !== undefined || holdsChildOrder(child)));
+}
+
 // MARK: Reading the attributes
 
 const attribute = (element: Child, name: string): unknown =>

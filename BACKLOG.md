@@ -147,6 +147,7 @@ Supported since December 3, 2026: the engine knows its format (link previews, se
 - Since December 3, 2026 the reader lists the pages of "Recently updated" (`pages/recently-updated`) and "Pages by label" (`labels/query-pages`) as the web does, shows link cards with the title, description, icon and image the server read (icon and image only where content from other servers loads by itself), opens an image's link and shows a subpages list's own heading or none. Inserting these blocks, link previews and section anchors, and changing their settings, stays on the web; the lists have no refresh button of their own; pulling the page to refresh loads them again.
 - A section anchor shows nothing, and links to it (`#id`) don't scroll there yet.
 - An embed's `widthPercent` changes nothing: the app shows embeds as cards that open in the browser.
+- Where the app doesn't know the server's version, a page is read by its child order only if it holds one when it opens (`holdsChildOrder`): a first column moved on the web while the page is open shows once it opens again. Such a page also keeps the editor extensions of an older server (`pageExtensions`: an empty last paragraph, no ids for diagrams). Both need an unknown version, which is rare (code review, December 15, 2026).
 
 ## Presentation mode
 
