@@ -274,6 +274,17 @@ struct MediaLoaderTests {
         #expect(try await session.data(from: image, maxBytes: 5_000)?.count == 2_000)
     }
 
+    /// A picture of 1 MB is there at once: read byte by byte on the main actor (the app's default), it took 12 s.
+    @Test func aLargeThumbnailLoadsFast() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [FileServer.self]
+        let session = URLSession(configuration: configuration)
+        FileServer.state.withLock { $0.answer = (200, Data(repeating: 7, count: 1_000_000)) }
+        let start = ContinuousClock.now
+        #expect(try await session.data(from: image, maxBytes: 5_000_000)?.count == 1_000_000)
+        #expect(ContinuousClock.now - start < .seconds(8))
+    }
+
     @Test func oneDownloadForAllWhoWait() async throws {
         FileServer.state.withLock { $0.holds = true }
         let loader = loader(), image = image
