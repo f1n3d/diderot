@@ -300,6 +300,46 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A "Load More" that fails keeps the results, and so does coming back from one; an error of another query doesn't.
+        @Test func aFailedLoadMoreKeepsTheResults() async throws {
+            let session = try await sessionOnA()
+            let search = SearchModel(query: "a")
+            search.session = session
+            StubURLProtocol.body.withLock { $0 = Self.results("a1") }
+            await search.run()
+            StubURLProtocol.offline.withLock { $0 = true }
+            await search.loadMore()
+            #expect(search.errorMessage != nil && search.showsResultsOfQuery && search.results.map(\.id) == ["a1"])
+            await search.run()
+            #expect(search.errorMessage == nil && search.results.map(\.id) == ["a1"], "back from a result")
+            search.query = "b"
+            await search.run()
+            #expect(search.errorMessage != nil && !search.showsResultsOfQuery)
+            StubURLProtocol.offline.withLock { $0 = false }
+            StubURLProtocol.body.withLock { $0 = nil }
+            await removeCaches()
+        }
+
+        /// Typing on after a "Load More" that failed: its error is gone at once, not only once the new search goes out.
+        @Test func typingOnClearsTheError() async throws {
+            let session = try await sessionOnA()
+            let clock = TestClock()
+            let search = SearchModel(query: "a", clock: clock)
+            search.session = session
+            StubURLProtocol.offline.withLock { $0 = true }
+            await search.loadMore()
+            #expect(search.errorMessage != nil)
+            search.query = "ab"
+            // The clock stands still, so the wait for more typing doesn't end by itself.
+            let typing = Task { await search.run() }
+            while !search.isSearching { await Task.yield() }
+            #expect(search.errorMessage == nil)
+            typing.cancel()
+            await typing.value
+            StubURLProtocol.offline.withLock { $0 = false }
+            await removeCaches()
+        }
+
         /// The user changes the query while "Load More" waits, and the new query's results arrive first.
         @Test func lateSearchPageKeepsTheNewQuery() async throws {
             let session = try await sessionOnA()

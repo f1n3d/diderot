@@ -30,7 +30,7 @@ struct SearchResultsCard: View {
 
     @ViewBuilder
     private var results: some View {
-        if let errorMessage = search.errorMessage {
+        if let errorMessage = search.errorMessage, !search.showsResultsOfQuery {
             ContentUnavailableView("Search failed", systemImage: "exclamationmark.triangle", description: Text(errorMessage))
                 .padding(.vertical, 20)
         } else if search.results.isEmpty {
@@ -70,6 +70,14 @@ struct SearchResultsCard: View {
                         .contentShape(Rectangle())
                     }
                     .disabled(search.isSearching)
+                }
+                if let errorMessage = search.errorMessage {
+                    Text(errorMessage)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
                 }
             }
             .padding(.bottom, 6)
