@@ -62,9 +62,9 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notes,knowledge base,documentation,self-hosted,editor,team,pages,markdown
 
-**What's New in This Version** (4000 at most; version 1.2.10, with 1.2.9's below it for those who skip it; older lists are left out for the limit)
+**What's New in This Version** (4000 at most; version 1.2.11, with 1.2.9's below it for those who skip it; older lists are left out for the limit)
 
-> New in 1.2.10: bug fixes and improvements to speed and reliability.
+> New in 1.2.11: bug fixes and improvements to speed and reliability.
 >
 > New in 1.2.9: tables and footnotes that Docmost reordered can be edited.
 > • On Docmost 0.98.1, tables whose columns were reordered through Docmost's API, and footnotes in an order of their own, now open for editing instead of read-only: they show in the same order and with the same numbers as on the web, and cells, rows, columns and footnotes can be edited, added, moved and deleted
@@ -115,9 +115,9 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notizen,wissensdatenbank,dokumentation,selbst gehostet,editor,team,seiten,markdown
 
-**Neu in dieser Version** (höchstens 4000; Version 1.2.10, darunter die von 1.2.9 für alle, die sie überspringen; ältere sind wegen der Grenze weggelassen)
+**Neu in dieser Version** (höchstens 4000; Version 1.2.11, darunter die von 1.2.9 für alle, die sie überspringen; ältere sind wegen der Grenze weggelassen)
 
-> Neu in 1.2.10: Fehlerbehebungen und Optimierungen für Tempo und Zuverlässigkeit.
+> Neu in 1.2.11: Fehlerbehebungen und Optimierungen für Tempo und Zuverlässigkeit.
 >
 > Neu in 1.2.9: Von Docmost umsortierte Tabellen und Fußnoten lassen sich bearbeiten.
 > • Auf Docmost 0.98.1 öffnen Tabellen, deren Spalten über Docmosts API umsortiert wurden, und Fußnoten in eigener Reihenfolge jetzt zum Bearbeiten statt nur zum Lesen: Sie zeigen dieselbe Reihenfolge und dieselben Nummern wie im Web, und Zellen, Zeilen, Spalten und Fußnoten lassen sich bearbeiten, hinzufügen, verschieben und löschen
@@ -129,7 +129,7 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 Notes for Apple's reviewers (English, 4000 characters at most). They answer the six points App Review asks new developer accounts (Guideline 2.1, Information Needed, October 2026), and the same text goes into the reply in App Store Connect. The demo account's email and password go into the "Sign-in required" fields, never into this file. App Store Connect takes one attachment here: `Diderot-AppReview.mp4`, the screen recording of the release build on an iPhone (launch to sign-out), then the databases on a licensed server.
 
 > 1. Screen recording
-> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 1.2.10 works the same in these steps. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The few seconds in which the password manager fills in the sign-in are cut out, as it shows private entries. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
+> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 1.2.11 works the same in these steps. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The few seconds in which the password manager fills in the sign-in are cut out, as it shows private entries. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
 > • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members. The app only signs in to existing accounts, so it has no registration or deletion flow.
 > • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. There is no public content and no way to reach people outside the workspace. The workspace's administrators decide who is a member and can deactivate or remove members; space administrators can delete any page or comment.
 > • Paid content: none. The app is free, with no in-app purchases, subscriptions, ads or links to buy anything.
