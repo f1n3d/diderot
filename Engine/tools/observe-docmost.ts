@@ -7,7 +7,7 @@ import { describeDocumentPlugins, describeSchema } from "./describe-schema";
 import { describeBlockIds, describeTabIds, describeTabsOnCreate, runScenarios } from "./behaviors";
 import { docmostExtensions } from "./docmost-reference";
 
-const docmost = execFileSync("git", ["-C", "../../docmost", "describe", "--tags", "--dirty"], { encoding: "utf8" }).trim();
+const docmost = execFileSync("git", ["-C", process.env.DOCMOST_CHECKOUT ?? "../../docmost", "describe", "--tags", "--dirty"], { encoding: "utf8" }).trim();
 const write = (name: string, data: object) => {
   fs.writeFileSync(`spec/${name}.json`, `${JSON.stringify({ docmost, ...data }, null, 1)}\n`);
   console.log(`spec/${name}.json (Docmost ${docmost})`);

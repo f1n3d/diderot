@@ -29,7 +29,7 @@ struct ReadySession: Sendable {
     /// Restored from the cache without reaching the server.
     var restoredOffline = false
 
-    /// The server's version if it is newer than the bundled editor's (Docmost 0.98.1, `Engine/`), which could damage
+    /// The server's version if it is newer than the bundled editor's (Docmost 0.98.2, `Engine/`), which could damage
     /// content it doesn't know: pages there open read-only. An unknown version counts as supported. Patch releases
     /// count too: 0.98.1 brought new blocks and a new Yjs layout for tables and footnotes.
     var newerServerVersion: String? { Self.isNewerThanEditor(serverVersion) ? serverVersion : nil }
@@ -60,7 +60,7 @@ struct ReadySession: Sendable {
 
     static func isNewerThanEditor(_ version: String?) -> Bool {
         guard let release = majorMinor(version) else { return false }
-        return (release.0, release.1, patch(version) ?? 0) > (0, 98, 1)
+        return (release.0, release.1, patch(version) ?? 0) > (0, 98, 2)
     }
 
     private static func majorMinor(_ version: String?) -> (Int, Int)? {
