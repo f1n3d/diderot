@@ -6,7 +6,7 @@ enum AppTab: String, Hashable {
 }
 
 /// Main view after sign-in: tab bar (sidebar on iPad), one navigation stack per tab. Pages push in the active tab, deep
-/// links in Spaces. Notifications open from Home's bell; the Search tab is Home with the search field in the tab bar.
+/// links in Spaces. Notifications open from Home's bell; the Search tab is Home with a search field at the top.
 struct MainTabView: View {
     @Environment(AppSession.self) private var session
     @Environment(AppNavigation.self) private var appNavigation
@@ -37,17 +37,17 @@ struct MainTabView: View {
             Tab("Spaces", systemImage: "square.grid.2x2", value: AppTab.spaces) {
                 tabStack(spacesNavigation) { HomeView() }
             }
-            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
+            // No search role: with it the tab would stand apart at the bar's right on iPhone, not among the others.
+            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search) {
                 tabStack(searchNavigation) { HomeSearchView() }
             }
+            .hidden(hidesSearchTab)
             Tab("Favorites", systemImage: "star", value: AppTab.favorites) {
                 tabStack(favoritesNavigation) { FavoritesView() }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
-        // The Search tab opens its search field with the keyboard right away.
-        .tabViewSearchActivation(.searchTabSelection)
         .environment(favorites)
         .environment(notifications)
         .environment(spaces)
@@ -123,6 +123,17 @@ struct MainTabView: View {
         .toast($notices.message)
         // A favorite's failed change, from any page, list or menu.
         .toast($favorites.toast)
+    }
+
+    /// On iPhone a space hides the Search tab: the space has a search field of its own at the top. Not while the Search
+    /// tab itself is in use, where a space opens from its home screen too.
+    private var hidesSearchTab: Bool {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return false }
+        switch tab {
+        case .spaces: return spacesNavigation.shownSpaces > 0
+        case .favorites: return favoritesNavigation.shownSpaces > 0
+        case .search: return false
+        }
     }
 
     private func sendUnsentChanges() async {
