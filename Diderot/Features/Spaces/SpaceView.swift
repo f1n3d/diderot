@@ -81,6 +81,16 @@ struct SpaceView: View {
                 WorkspaceMenu()
             }
         }
+        .background {
+            // ⌘N on a hardware keyboard, also while search results hide the "+".
+            if canEdit {
+                Button("New Page") { Task { await createPage(parentPageId: nil) } }
+                    .keyboardShortcut("n", modifiers: .command)
+                    .opacity(0)
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
+            }
+        }
         // The search field at the top stands in for the Search tab, which MainTabView hides meanwhile on iPhone.
         .onAppear { navigation.shownSpaces += 1 }
         .onDisappear { navigation.shownSpaces -= 1 }
@@ -377,7 +387,6 @@ struct SpaceView: View {
         .disabled(isCreatingPage)
         .accessibilityLabel("New Page")
         .accessibilityIdentifier("space-new-page")
-        .keyboardShortcut("n", modifiers: .command)
     }
 
     private var newPageLabel: some View {

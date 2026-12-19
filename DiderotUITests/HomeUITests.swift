@@ -95,6 +95,41 @@ import XCTest
         XCTAssertTrue(searchTab.waitForExistence(timeout: 10), "The Search tab doesn't come back on Home")
     }
 
+    /// ⌘N makes a page in a space also while its search results hide the "+". The untitled page then goes to the
+    /// trash: left in the space, it would sit above the test page in Recent, where test50 looks for it.
+    func test115_CommandNWhileSearchingASpace() {
+        let app = launchHome()
+        app.buttons["space-\(slug)"].tap()
+        let search = app.textFields["space-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "The space doesn't open")
+        search.tap()
+        search.typeText(pageTitle)
+        let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-result-' AND label CONTAINS %@", pageTitle)).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 20), "Result “\(pageTitle)” missing in the space")
+        XCTAssertFalse(app.buttons["space-new-page"].exists, "The “+” shows beside the results")
+        // Out of iOS's hardware keyboard mode a first ⌘ key may only switch the mode on: again while the space shows.
+        for _ in 0..<3 where search.exists {
+            app.typeKey("n", modifierFlags: .command)
+            _ = search.waitForNonExistence(timeout: 10)
+        }
+        XCTAssertTrue(element(app, "page-title").waitForExistence(timeout: 20), "⌘N makes no page while the results show")
+
+        let more = app.buttons["page-more"], trashLabels = ["Move to Trash", "In den Papierkorb", "In den Papierkorb verschieben"]
+        let trash = button(app, labels: trashLabels)
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "Page menu missing")
+        let moreFrame = more.frame
+        more.tap()
+        if !trash.waitForExistence(timeout: 4) { more.tap() }
+        XCTAssertTrue(trash.waitForExistence(timeout: 5), "“Move to Trash” missing from the page menu")
+        trash.tap()
+        assertPopover(app, at: moreFrame)
+        let confirm = button(app, labels: trashLabels)
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Trash confirmation missing")
+        confirm.tap()
+        let banner = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["This page is in the trash.", "Diese Seite liegt im Papierkorb."])).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 15), "The new page didn't go to the trash")
+    }
+
     /// Bell: swiping left marks a notification as read. With "Unread Only" (the default) it disappears and stays gone
     /// after a relaunch because the server stores it as read.
     func test31_ActivitySwipeMarksRead() {
