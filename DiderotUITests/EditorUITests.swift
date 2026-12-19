@@ -91,7 +91,7 @@ import XCTest
         func freeArea() -> ClosedRange<CGFloat> {
             let top = app.navigationBars.firstMatch.frame.maxY + 8
             var bottom = app.windows.firstMatch.frame.maxY - 8
-            for blocker in [app.keyboards.firstMatch, app.buttons["page-add-block"], app.buttons["space-new-page"]] where blocker.exists {
+            for blocker in [app.keyboards.firstMatch, app.buttons["page-add-block"]] where blocker.exists {
                 bottom = min(bottom, blocker.frame.minY - 8)
             }
             return top...max(top, bottom)
@@ -104,7 +104,7 @@ import XCTest
             let area = freeArea(), frame = element.frame, y = frame.minY + frame.height * anchor.dy
             if area.contains(y) {
                 // Caught between two layouts, `isHittable` fails the test (“Activation point invalid”): asked once the
-                // element stays put. It also tells whether something lies over the element (a tree row under the "+").
+                // element stays put. It also tells whether something lies over the element (a row under the tab bar).
                 Thread.sleep(forTimeInterval: 0.1)
                 guard element.frame == frame else { continue }
                 if element.isHittable { return true }
@@ -269,17 +269,17 @@ import XCTest
         XCTAssertTrue(shown.waitForExistence(timeout: 3), "The line's text vanished after editing ended")
     }
 
-    /// New page via the space's FAB: opens in the editor, title focused; then types into its first block, sets the
-    /// icon via the emoji keyboard and moves the page to the trash.
+    /// New page via the space's "+" beside "Hierarchy | Recent": opens in the editor, title focused; then types into
+    /// its first block, sets the icon via the emoji keyboard and moves the page to the trash.
     func test6_CreatePageFromSpace() {
         let app = launch(openPage: false)
         let slug = environment["DOCMOST_UITEST_SPACE_SLUG"] ?? "demo"
         let space = app.buttons["space-\(slug)"]
         XCTAssertTrue(space.waitForExistence(timeout: 30), "Space card missing")
         space.tap()
-        let fab = app.buttons["space-new-page"]
-        XCTAssertTrue(fab.waitForExistence(timeout: 20), "FAB missing")
-        fab.tap()
+        let plus = app.buttons["space-new-page"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 20), "“+” missing")
+        plus.tap()
         let title = element(app, "page-title")
         XCTAssertTrue(title.waitForExistence(timeout: 20), "New page doesn't open in the editor")
         snapshot(app, "6-new-page")
@@ -360,9 +360,9 @@ import XCTest
         let space = app.buttons["space-\(environment["DOCMOST_UITEST_SPACE_SLUG"] ?? "demo")"]
         XCTAssertTrue(space.waitForExistence(timeout: 30), "Space card missing")
         space.tap()
-        let fab = app.buttons["space-new-page"]
-        XCTAssertTrue(fab.waitForExistence(timeout: 20), "“+” missing")
-        fab.press(forDuration: 1.2)
+        let plus = app.buttons["space-new-page"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 20), "“+” missing")
+        plus.press(forDuration: 1.2)
         let fromTemplate = button(app, labels: ["New Page from Template", "Neue Seite aus Vorlage"])
         XCTAssertTrue(fromTemplate.waitForExistence(timeout: 5), "Holding “+” offers no template")
         fromTemplate.tap()
@@ -382,8 +382,8 @@ import XCTest
         snapshot(app, "78-from-template")
 
         backButton(app).tap()
-        XCTAssertTrue(fab.waitForExistence(timeout: 10), "Back in the space, “+” is missing")
-        fab.tap()
+        XCTAssertTrue(plus.waitForExistence(timeout: 10), "Back in the space, “+” is missing")
+        plus.tap()
         XCTAssertTrue(element(app, "page-title").waitForExistence(timeout: 20), "The new page doesn't open")
         waitForSync(app)
         let chip = app.buttons["get-started-template"]
@@ -417,9 +417,9 @@ import XCTest
         let space = app.buttons["space-\(environment["DOCMOST_UITEST_SPACE_SLUG"] ?? "demo")"]
         XCTAssertTrue(space.waitForExistence(timeout: 30), "Space card missing")
         space.tap()
-        let fab = app.buttons["space-new-page"]
-        XCTAssertTrue(fab.waitForExistence(timeout: 20), "“+” missing")
-        fab.press(forDuration: 1.2)
+        let plus = app.buttons["space-new-page"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 20), "“+” missing")
+        plus.press(forDuration: 1.2)
         let fromTemplate = button(app, labels: ["New Page from Template", "Neue Seite aus Vorlage"])
         XCTAssertTrue(fromTemplate.waitForExistence(timeout: 5), "Holding “+” offers no template")
         fromTemplate.tap()

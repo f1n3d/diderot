@@ -43,8 +43,8 @@ import XCTest
         snapshot(app, "18-page")
     }
 
-    /// The magnifier opens the search field in the tab bar; the home screen shows above it until results replace it.
-    /// A result opens its page, "Back" returns to the results.
+    /// The Search tab opens the home screen with the search field at the top, ready to type; results replace the home
+    /// screen. A result opens its page, "Back" returns to the results.
     func test19_SearchTabShowsHomeThenResults() {
         let app = launchHome()
         let searchTab = button(app, labels: ["Search", "Suche"])
@@ -52,6 +52,7 @@ import XCTest
         searchTab.tap()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "Search field doesn't appear")
+        XCTAssertLessThan(field.frame.midY, app.windows.firstMatch.frame.midY, "The search field isn't at the top")
         XCTAssertTrue(app.buttons["space-\(slug)"].waitForExistence(timeout: 15), "Home screen missing from the Search tab")
         snapshot(app, "19-search-idle")
         field.typeText(pageTitle)
@@ -64,6 +65,69 @@ import XCTest
         waitForPage(app, "Page from the result doesn't open")
         backButton(app).tap()
         XCTAssertTrue(result.waitForExistence(timeout: 10), "Results missing after “Back”")
+    }
+
+    /// Search is a tab among the others, between Spaces and Favorites. A space keeps its bottom corner free: "+" sits
+    /// beside "Hierarchy | Recent", and on iPhone the Search tab hides, as the space's own search field is at the top
+    /// (the iPad's tab bar keeps it). Home shows it again.
+    func test114_TabsTogetherAndSpaceActionsAtTheTop() {
+        let app = launchHome()
+        let searchTab = button(app, labels: ["Search", "Suche"])
+        XCTAssertTrue(searchTab.waitForExistence(timeout: 10), "Search button missing on Home")
+        let spacesTab = button(app, labels: ["Spaces"]), favoritesTab = button(app, labels: ["Favorites", "Favoriten"])
+        XCTAssertEqual(searchTab.frame.midY, spacesTab.frame.midY, accuracy: 4, "Search isn't in the tab bar with the others")
+        XCTAssertTrue(spacesTab.frame.midX < searchTab.frame.midX && searchTab.frame.midX < favoritesTab.frame.midX,
+                      "Search isn't between Spaces and Favorites")
+        snapshot(app, "114-home")
+        app.buttons["space-\(slug)"].tap()
+        XCTAssertTrue(app.textFields["space-search"].waitForExistence(timeout: 20), "The space doesn't open")
+        let plus = app.buttons["space-new-page"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 10), "“+” missing")
+        let switcher = app.segmentedControls.firstMatch
+        XCTAssertEqual(plus.frame.midY, switcher.frame.midY, accuracy: 4, "“+” isn't beside “Hierarchy | Recent”")
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertTrue(searchTab.waitForNonExistence(timeout: 5), "The Search tab still shows in the space")
+        } else {
+            XCTAssertTrue(searchTab.exists, "The Search tab left the iPad's tab bar in the space")
+        }
+        snapshot(app, "114-space")
+        backButton(app).tap()
+        XCTAssertTrue(searchTab.waitForExistence(timeout: 10), "The Search tab doesn't come back on Home")
+    }
+
+    /// ⌘N makes a page in a space also while its search results hide the "+". The untitled page then goes to the
+    /// trash: left in the space, it would sit above the test page in Recent, where test50 looks for it.
+    func test115_CommandNWhileSearchingASpace() {
+        let app = launchHome()
+        app.buttons["space-\(slug)"].tap()
+        let search = app.textFields["space-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 20), "The space doesn't open")
+        search.tap()
+        search.typeText(pageTitle)
+        let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-result-' AND label CONTAINS %@", pageTitle)).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 20), "Result “\(pageTitle)” missing in the space")
+        XCTAssertFalse(app.buttons["space-new-page"].exists, "The “+” shows beside the results")
+        // Out of iOS's hardware keyboard mode a first ⌘ key may only switch the mode on: again while the space shows.
+        for _ in 0..<3 where search.exists {
+            app.typeKey("n", modifierFlags: .command)
+            _ = search.waitForNonExistence(timeout: 10)
+        }
+        XCTAssertTrue(element(app, "page-title").waitForExistence(timeout: 20), "⌘N makes no page while the results show")
+
+        let more = app.buttons["page-more"], trashLabels = ["Move to Trash", "In den Papierkorb", "In den Papierkorb verschieben"]
+        let trash = button(app, labels: trashLabels)
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "Page menu missing")
+        let moreFrame = more.frame
+        more.tap()
+        if !trash.waitForExistence(timeout: 4) { more.tap() }
+        XCTAssertTrue(trash.waitForExistence(timeout: 5), "“Move to Trash” missing from the page menu")
+        trash.tap()
+        assertPopover(app, at: moreFrame)
+        let confirm = button(app, labels: trashLabels)
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Trash confirmation missing")
+        confirm.tap()
+        let banner = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["This page is in the trash.", "Diese Seite liegt im Papierkorb."])).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 15), "The new page didn't go to the trash")
     }
 
     /// Bell: swiping left marks a notification as read. With "Unread Only" (the default) it disappears and stays gone

@@ -1,7 +1,7 @@
 import SwiftUI
 import DocmostKit
 
-/// Space view: header card with search, "Hierarchy | Recent" switcher, page tree as a card, FAB for new pages.
+/// Space view: header card with search, "Hierarchy | Recent" switcher with "+" for new pages, page tree as a card.
 struct SpaceView: View {
     @Environment(AppSession.self) private var session
     @Environment(ContentChanges.self) private var changes
@@ -47,11 +47,15 @@ struct SpaceView: View {
                 if search.isActive {
                     SearchResultsCard(search: search)
                 } else {
-                    Picker("View", selection: $mode) {
-                        Text("Hierarchy").tag(Mode.hierarchy)
-                        Text("Recent").tag(Mode.recent)
+                    HStack(spacing: 12) {
+                        Picker("View", selection: $mode) {
+                            Text("Hierarchy").tag(Mode.hierarchy)
+                            Text("Recent").tag(Mode.recent)
+                        }
+                        .pickerStyle(.segmented)
+                        // As the web's "Pages +" above the tree: a page at the top level; each row's "+" adds below it.
+                        if canEdit { newPageButton }
                     }
-                    .pickerStyle(.segmented)
                     switch mode {
                     case .hierarchy: treeCard
                     case .recent: recentCard
@@ -59,7 +63,6 @@ struct SpaceView: View {
                 }
             }
             .padding()
-            .padding(.bottom, 72)
             .frame(maxWidth: 900)
             .frame(maxWidth: .infinity)
         }
@@ -78,36 +81,19 @@ struct SpaceView: View {
                 WorkspaceMenu()
             }
         }
-        .overlay(alignment: .bottomTrailing) {
+        .background {
+            // ⌘N on a hardware keyboard, also while search results hide the "+".
             if canEdit {
-                Group {
-                    if offersTemplates {
-                        // A tap creates a page at once; held, it offers a template, as Safari's "+" offers more.
-                        Menu {
-                            Button("New Page from Template", systemImage: "doc.on.doc") { showsTemplates = true }
-                        } label: {
-                            newPageLabel
-                        } primaryAction: {
-                            Task { await createPage(parentPageId: nil) }
-                        }
-                        .menuStyle(.button)
-                    } else {
-                        Button {
-                            Task { await createPage(parentPageId: nil) }
-                        } label: {
-                            newPageLabel
-                        }
-                    }
-                }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .disabled(isCreatingPage)
-                .padding(20)
-                .accessibilityLabel("New Page")
-                .accessibilityIdentifier("space-new-page")
-                .keyboardShortcut("n", modifiers: .command)
+                Button("New Page") { Task { await createPage(parentPageId: nil) } }
+                    .keyboardShortcut("n", modifiers: .command)
+                    .opacity(0)
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
             }
         }
+        // The search field at the top stands in for the Search tab, which MainTabView hides meanwhile on iPhone.
+        .onAppear { navigation.shownSpaces += 1 }
+        .onDisappear { navigation.shownSpaces -= 1 }
         .linkSheet(isPresented: $showsTemplates) {
             TemplatePickerView(spaceId: space.id, action: "Create Page") { template, values in
                 try await createPage(from: template, values: values)
@@ -358,7 +344,8 @@ struct SpaceView: View {
 
     /// Creates an empty page and opens it for editing right away (title focused).
     private func createPage(parentPageId: String?) async {
-        // The FAB, Cmd-N and every row's "+" land here: a second tap during the request must not create a second page.
+        // The "+" beside the switcher, Cmd-N and every row's "+" land here: a second tap during the request must not
+        // create a second page.
         guard !isCreatingPage, session.client != nil else { return }
         isCreatingPage = true
         defer { isCreatingPage = false }
@@ -375,10 +362,37 @@ struct SpaceView: View {
         }
     }
 
+    private var newPageButton: some View {
+        Group {
+            if offersTemplates {
+                // A tap creates a page at once; held, it offers a template, as Safari's "+" offers more.
+                Menu {
+                    Button("New Page from Template", systemImage: "doc.on.doc") { showsTemplates = true }
+                } label: {
+                    newPageLabel
+                } primaryAction: {
+                    Task { await createPage(parentPageId: nil) }
+                }
+                .menuStyle(.button)
+            } else {
+                Button {
+                    Task { await createPage(parentPageId: nil) }
+                } label: {
+                    newPageLabel
+                }
+            }
+        }
+        .buttonStyle(.glassProminent)
+        .buttonBorderShape(.circle)
+        .disabled(isCreatingPage)
+        .accessibilityLabel("New Page")
+        .accessibilityIdentifier("space-new-page")
+    }
+
     private var newPageLabel: some View {
         Image(systemName: "plus")
-            .font(.title2.weight(.semibold))
-            .frame(width: 56, height: 56)
+            .font(.body.weight(.semibold))
+            .frame(width: 20, height: 20)
     }
 
     /// A new page from a template at the top of the space, as the web's space menu creates it, with the values of its
