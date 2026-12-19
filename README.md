@@ -2,7 +2,7 @@
 
 <img src="Docs/icon.png" width="96" height="96" align="right" alt="Diderot app icon">
 
-A native SwiftUI app (iPhone and iPad, iOS 27+) for self-hosted [Docmost](https://github.com/docmost/docmost) instances, tested with Docmost v0.96.0, v0.97.0, v0.98.0 and v0.98.1. Diderot is an independent project, not affiliated with Docmost. It collects no data: see the [privacy policy](Docs/Privacy.md).
+A native SwiftUI app (iPhone and iPad, iOS 27+) for self-hosted [Docmost](https://github.com/docmost/docmost) instances, tested with Docmost v0.96.0, v0.97.0, v0.98.0, v0.98.1 and v0.98.2. Diderot is an independent project, not affiliated with Docmost. It collects no data: see the [privacy policy](Docs/Privacy.md).
 
 ## Goals
 

@@ -3,8 +3,8 @@
 The engine edits a page through a ProseMirror document bound to the page's Yjs document. Whatever the engine's schema
 can't hold is lost when it writes back, so the schema must match the one the Docmost server and its web editor use,
 and the engine must make the same automatic changes to documents that the web editor makes. This file describes both
-for **Docmost v0.98.1**, the newest version the app supports (newer servers open pages read-only, see
-`ReadySession.isNewerThanEditor`; patch releases count, as 0.98.1 changed the format). Docmost 0.98.0 has the same format
+for **Docmost v0.98.2**, the newest version the app supports (newer servers open pages read-only, see
+`ReadySession.isNewerThanEditor`; patch releases count, as 0.98.1 changed the format; 0.98.2 didn't, it only updated packages). Docmost 0.98.0 has the same format
 without link previews, section anchors, the lists "Recently updated" and "Pages by label", linked images, an embed's
 `widthPercent`, a diagram's `draftId` and id, a subpages list's heading, and the order of table columns and footnotes
 kept apart from their content ("Child order"). Docmost 0.97 has 0.98.0's format without dates, template hints, Microsoft 365 files
@@ -368,7 +368,7 @@ reference (type a character, delete it); the engine doesn't, as it never makes s
 
 ## A newer Docmost
 
-1. Check out the new version next to this repository: `git -C ../docmost checkout v0.98.1` (or elsewhere, named by
+1. Check out the new version next to this repository: `git -C ../docmost checkout v0.98.2` (or elsewhere, named by
    `DOCMOST_CHECKOUT`). (0.97.0 came without a Git
    tag at first: the tag was set locally on its release commit, `git -C ../docmost tag v0.97.0 e113d652`.)
 2. If the server's extension list changed (`apps/server/src/collaboration/collaboration.util.ts`), update
