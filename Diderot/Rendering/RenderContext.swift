@@ -146,6 +146,9 @@ extension EnvironmentValues {
 @Observable
 final class ReaderNavigation {
     var path = NavigationPath()
+    /// Space views on screen in this stack (`SpaceView`); on iPhone the Search tab hides while one shows. A count, as a
+    /// push may show the next view before the last one has gone.
+    var shownSpaces = 0
     /// Opens pages elsewhere instead of pushing them: the page history, a sheet, hands them to its page.
     @ObservationIgnored var redirect: ((PageSelection) -> Void)?
 
