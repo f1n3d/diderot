@@ -72,6 +72,25 @@ struct WebEditorViewTests {
         #expect(try await storedValue(at: wiki, defaults: defaults) == nil)
     }
 
+    /// Signing out removes a store's cookies also when this launch only read them, as each launch does to remove
+    /// leftover auth cookies. Removing such a store took its files and left its cookies in memory until the app ended,
+    /// where the next sign-in with that store got them.
+    @Test func signingOutRemovesCookiesTheLaunchOnlyRead() async {
+        let defaults = Self.defaults("cookies")
+        // The first server gets the shared store, which the test above uses too.
+        _ = WebEditorStores.identifier(for: URL(string: "https://first.example.com")!, defaults: defaults)
+        let server = URL(string: "https://wiki.example.com")!
+        let store = WebEditorStores.identifier(for: server, defaults: defaults)
+        _ = WKWebsiteDataStore.default()
+        let cookie = HTTPCookie(properties: [.name: "k", .value: "v", .domain: "wiki.example.com", .path: "/", .expires: Date.now.addingTimeInterval(86_400)])!
+        await WKWebsiteDataStore(forIdentifier: store).httpCookieStore.setCookie(cookie)
+        #expect(await cookieCount(in: store) == 1)
+
+        await WebEditorStores.remove(for: server, defaults: defaults)
+        #expect(await cookieCount(in: store) == 0)
+        try? await WKWebsiteDataStore.remove(forIdentifier: store)
+    }
+
     /// Each server keeps its store across launches; the address is compared as the sign-ins compare it.
     /// iPad windows share a server's store: its auth cookie goes with the last editor closed there, not with the first,
     /// while another window still saves a drawing with it.
@@ -96,6 +115,11 @@ struct WebEditorViewTests {
         let suite = "WebEditorViewTests.\(name)"
         UserDefaults().removePersistentDomain(forName: suite)
         return UserDefaults(suiteName: suite)!
+    }
+
+    /// Without holding the store: one held is in use, and WebKit doesn't remove it.
+    private func cookieCount(in store: UUID) async -> Int {
+        await WKWebsiteDataStore(forIdentifier: store).httpCookieStore.allCookies().count
     }
 
     /// Loads `url` with the server's store and returns its `localStorage` value, set first to `value` if given.
