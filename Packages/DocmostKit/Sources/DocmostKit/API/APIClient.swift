@@ -63,7 +63,7 @@ public actor APIClient {
     public static let downloadsDirectory = FileManager.default.temporaryDirectory.appending(path: "docmost-downloads", directoryHint: .isDirectory)
 
     /// This client's folder in `downloadsDirectory`; it goes with the client.
-    private let downloads = APIClient.downloadsDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    nonisolated let downloads = APIClient.downloadsDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
 
     /// Removes the downloads of clients that ended without removing theirs: the app was ended while one ran. For the
     /// app's start, before a client downloads.
@@ -253,8 +253,13 @@ public actor APIClient {
     private func transfer(_ request: URLRequest, to file: URL, maxBytes: Int64?, refusesRedirects: Bool) async throws -> URLResponse {
         try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
         // Readable only while the device is unlocked, like the places downloads move to, but still writable while it
-        // is open: the device may lock while a long download runs.
+        // is open: the device may lock while a long download runs. A Mac, where only the package's tests run, refuses
+        // such files while its screen is locked.
+        #if os(macOS)
+        let attributes: [FileAttributeKey: Any] = [:]
+        #else
         let attributes: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.completeUnlessOpen]
+        #endif
         guard FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil, attributes: attributes) else {
             throw CocoaError(.fileWriteUnknown)
         }

@@ -14,11 +14,10 @@ struct DownloadTests {
         Data((0..<count).map { _ in UInt8.random(in: 0...255) })
     }
 
-    /// The files in the client's downloads folder: what a download that failed must not leave. Only this suite
-    /// downloads, and it runs one test at a time.
-    private func downloads() -> Set<String> {
-        let files = FileManager.default.enumerator(at: APIClient.downloadsDirectory, includingPropertiesForKeys: [.isRegularFileKey])
-        return Set((files?.allObjects as? [URL] ?? []).filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }.map(\.path))
+    /// The files in `client`'s own downloads folder: what a download that failed must not leave. Checked while the client
+    /// lives, as its folder goes with it.
+    private func files(of client: APIClient) -> [URL] {
+        (try? FileManager.default.contentsOfDirectory(at: client.downloads, includingPropertiesForKeys: nil)) ?? []
     }
 
     @Test func aFileGoesToAFileByTheRulesOfARequest() async throws {
@@ -35,6 +34,12 @@ struct DownloadTests {
         // File names are user content: only the folder is logged.
         #expect(paths.withLock { $0 } == ["/api/files/abc"])
 
+        // The same origin spelled otherwise is the server: a missing port is the scheme's default, scheme and host ignore case.
+        MockURLProtocol.respond(with: .init(body: content))
+        let wiki = TestSupport.mockClient(token: "abc", baseURL: URL(string: "https://wiki.example.com")!)
+        _ = try await TestSupport.downloaded(at: URL(string: "HTTPS://Wiki.Example.com:443/api/files/abc/cat.png")!, with: wiki)
+        #expect(MockURLProtocol.recordedRequests.first?.value(forHTTPHeaderField: "Authorization") == "Bearer abc")
+
         // Another host, which page content may link, gets no token.
         MockURLProtocol.respond(with: .init(body: content))
         let (other, _) = try await client.downloadFile(at: URL(string: "https://elsewhere.example/hr/dismissals/a.pdf")!)
@@ -46,51 +51,49 @@ struct DownloadTests {
     }
 
     /// URLSession downloads an error's body like any other: the client reads the server's message from it and removes it.
+    /// Another host's answer isn't Docmost's, whatever its body says: a 401 in Docmost's shape, as any NestJS API sends
+    /// it, signed the reader out (review V20). From the server, the same answer still does. Too many requests stays
+    /// that, from anywhere.
     @Test func aRefusedDownloadLeavesNoFile() async throws {
-        let before = downloads()
-        let notFound = try TestSupport.fixture("error-404")
-        MockURLProtocol.respond(with: .init(status: 404, body: notFound))
-        await #expect(throws: APIError.notFound(message: "Space not found")) {
-            _ = try await TestSupport.mockClient().downloadFile(at: report)
-        }
-        #expect(downloads() == before)
+        let client = TestSupport.mockClient(token: "abc")
+        let elsewhere = URL(string: "https://elsewhere.example/a.pdf")!
+        MockURLProtocol.respond(with: .init(status: 404, body: try TestSupport.fixture("error-404")))
+        await #expect(throws: APIError.notFound(message: "Space not found")) { _ = try await client.downloadFile(at: report) }
 
-        // Another host's answer isn't Docmost's, whatever its body says (review V20), and its file goes too.
-        let unauthorized = Data(#"{"statusCode":401,"message":"Unauthorized"}"#.utf8)
-        MockURLProtocol.respond(with: .init(status: 401, body: unauthorized))
-        await #expect(throws: APIError.server(status: 401, message: nil)) {
-            _ = try await TestSupport.mockClient().downloadFile(at: URL(string: "https://elsewhere.example/a.pdf")!)
-        }
-        #expect(downloads() == before)
+        MockURLProtocol.respond(with: .init(status: 401, body: Data(#"{"statusCode":401,"message":"Unauthorized"}"#.utf8)))
+        await #expect(throws: APIError.server(status: 401, message: nil)) { _ = try await client.downloadFile(at: elsewhere) }
+        await #expect(throws: APIError.unauthorized(message: "Unauthorized")) { _ = try await client.downloadFile(at: report) }
+        MockURLProtocol.respond(with: .init(status: 429))
+        await #expect(throws: APIError.throttled) { _ = try await client.downloadFile(at: elsewhere) }
+        #expect(files(of: client).isEmpty)
     }
 
     @Test func aDownloadFromTheServerDoesntFollowRedirects() async throws {
-        let before = downloads()
+        let client = TestSupport.mockClient()
         let elsewhere = URL(string: "http://elsewhere.example/report.pdf")!
         let content = content()
         MockURLProtocol.respond(with: .init(status: 307, body: content, redirect: elsewhere))
         await #expect(throws: APIError.server(status: 307, message: "The server redirects to \(elsewhere.absoluteString).")) {
-            _ = try await TestSupport.mockClient().downloadFile(at: report)
+            _ = try await client.downloadFile(at: report)
         }
         #expect(MockURLProtocol.recordedRequests.map(\.url) == [report])
-        #expect(downloads() == before)
+        #expect(files(of: client).isEmpty)
     }
 
     /// A file larger than asked for is refused, whether the answer names its size or not, and nothing of it stays.
     @Test(arguments: [true, false])
     func aFileOverTheLimitIsRefused(namesItsSize: Bool) async throws {
-        let before = downloads()
+        let client = TestSupport.mockClient()
         let content = content(2000)
         let headers = namesItsSize ? ["Content-Length": "2000"] : [:]
         MockURLProtocol.respond(with: .init(headers: headers, body: content))
         await #expect(throws: APIError.tooLarge(limit: 1000)) {
-            _ = try await TestSupport.mockClient().downloadFile(at: report, maxBytes: 1000)
+            _ = try await client.downloadFile(at: report, maxBytes: 1000)
         }
-        #expect(downloads() == before)
+        #expect(files(of: client).isEmpty)
 
         // The limit itself is still within it. (The client stays: its downloads go with it.)
         MockURLProtocol.respond(with: .init(headers: headers, body: content))
-        let client = TestSupport.mockClient()
         let (file, _) = try await client.downloadFile(at: report, maxBytes: 2000)
         #expect(try Data(contentsOf: file) == content)
         withExtendedLifetime(client) { try? FileManager.default.removeItem(at: file) }
@@ -99,7 +102,6 @@ struct DownloadTests {
     /// Scrolling past an image cancels its download. A task cancelled before its request ran used to be the hard case:
     /// its end can come before anyone waits for it.
     @Test func aCancelledDownloadLeavesNoFile() async throws {
-        let before = downloads()
         MockURLProtocol.respond(with: .init(body: content()))
         let client = TestSupport.mockClient()
         let report = report
@@ -108,20 +110,20 @@ struct DownloadTests {
             return try await client.downloadFile(at: report)
         }
         await #expect(throws: CancellationError.self) { _ = try await download.value }
-        #expect(downloads() == before)
+        #expect(files(of: client).isEmpty)
     }
 
     /// An error's long answer (a proxy's page) is kept up to its first 64 KB, in order, whatever pieces it comes in;
     /// the server's message is at its start.
     @Test func aLongErrorAnswerStillGivesTheMessage() async throws {
-        let before = downloads()
+        let client = TestSupport.mockClient()
         let page = Data(#"{"statusCode":404,"message":"Attachment not found","padding":""#.utf8) + Data(repeating: 0x78, count: 200_000) + Data(#""}"#.utf8)
         MockURLProtocol.respond(with: .init(status: 404, body: page))
         // Cut off, the body is no JSON any more: the status alone speaks.
         await #expect(throws: APIError.server(status: 404, message: nil)) {
-            _ = try await TestSupport.mockClient().downloadFile(at: report)
+            _ = try await client.downloadFile(at: report)
         }
-        #expect(downloads() == before)
+        #expect(files(of: client).isEmpty)
     }
 
     /// A download nobody took goes with its client, and the app's start clears what an ended app left.
@@ -136,9 +138,11 @@ struct DownloadTests {
         MockURLProtocol.respond(with: .init(body: content()))
         let other = TestSupport.mockClient()
         let (left, _) = try await other.downloadFile(at: report)
-        APIClient.removeAbandonedDownloads()
-        #expect(!FileManager.default.fileExists(atPath: left.path(percentEncoded: false)))
-        #expect(downloads().isEmpty)
+        // The client stays: its folder would go with it whatever the start removed.
+        withExtendedLifetime(other) {
+            APIClient.removeAbandonedDownloads()
+            #expect(!FileManager.default.fileExists(atPath: left.path(percentEncoded: false)))
+        }
     }
 
     /// A page export is an endpoint whose answer is the file, named in `Content-Disposition`.

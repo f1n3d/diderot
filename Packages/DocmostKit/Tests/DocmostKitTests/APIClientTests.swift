@@ -45,10 +45,12 @@ struct APIClientTests {
         #expect(me.user.id == "01a11a90-f71c-707b-ba76-800020050b3d")
     }
 
-    @Test func voidResponseDecodesAsNoContent() async throws {
+    /// An answer without data is no content where none is asked for, and an error where a payload is.
+    @Test func voidResponseDecodesOnlyAsNoContent() async throws {
         MockURLProtocol.respond(with: .init(body: try TestSupport.fixture("void-response")))
-        let result = try await TestSupport.mockClient().send(Endpoints.Auth.logout)
-        #expect(result == NoContent())
+        let client = TestSupport.mockClient()
+        #expect(try await client.send(Endpoints.Auth.logout) == NoContent())
+        await #expect(throws: APIError.unexpectedPayload) { try await client.send(Endpoints.Users.me) }
     }
 
     /// From API responses only: a file can come from another host, or from the session's cache with the `Date` of its
@@ -67,29 +69,25 @@ struct APIClientTests {
         #expect(abs(client.serverClockOffset - 3600) < 2, "A file's Date header set the offset")
     }
 
-    @Test func versionRequestWaitsBriefly() async throws {
-        MockURLProtocol.respond(with: .init(body: Data(#"{"data":{"currentVersion":"0.96.0","latestVersion":"0.96.0"},"success":true,"status":200}"#.utf8)))
-        let version = try await TestSupport.mockClient().send(Endpoints.Version.info)
-        #expect(version.currentVersion == "0.96.0")
-        #expect(MockURLProtocol.recordedRequests.first?.timeoutInterval == 3)
-    }
-
-    /// The server answers a duplicate once it has copied every attachment of the tree, and starts an export with
+    /// A version request waits 3 s at most: the server asks GitHub for the latest release first, which can hang behind a
+    /// firewall. The server answers a duplicate once it has copied every attachment of the tree, and starts an export with
     /// attachments once it has read them all: with a large tree that took longer than the client's 30 s, and the server
     /// finished the work anyway, so a second Duplicate made a second copy.
-    @Test func duplicateAndExportWaitLong() async throws {
+    @Test func requestsWaitAsLongAsTheServersWork() async throws {
         MockURLProtocol.respond(byPath: [
+            "/api/version": .init(body: Data(#"{"data":{"currentVersion":"0.96.0","latestVersion":"0.96.0"},"success":true,"status":200}"#.utf8)),
             "/api/pages/duplicate": .init(body: Data(#"{"data":{"id":"p2","title":"Plan","spaceId":"s1"},"success":true,"status":200}"#.utf8)),
             "/api/pages/export": .init(body: Data("file".utf8)),
         ])
         let client = TestSupport.mockClient()
+        #expect(try await client.send(Endpoints.Version.info).currentVersion == "0.96.0")
         _ = try await client.send(Endpoints.Pages.duplicate(pageId: "p1"))
         _ = try await client.send(Endpoints.Pages.duplicate(pageId: "p1", spaceId: "s2"))
         let (file, _) = try await client.download(
             Endpoints.Pages.export(pageId: "p1", format: .markdown, includeChildren: true, includeAttachments: true)
         )
         withExtendedLifetime(client) { try? FileManager.default.removeItem(at: file) }
-        #expect(MockURLProtocol.recordedRequests.map(\.timeoutInterval) == [300, 300, 300])
+        #expect(MockURLProtocol.recordedRequests.map(\.timeoutInterval) == [3, 300, 300, 300])
     }
 
     /// A request that went out and got no answer in time says so, and one that timed out before it got out doesn't:
@@ -134,68 +132,31 @@ struct APIClientTests {
         #expect(!APIError.network(URLError(.networkConnectionLost).afterSending()).serverMayStillBeWorking)
     }
 
-    @Test func missingPayloadIsAnError() async throws {
-        MockURLProtocol.respond(with: .init(body: try TestSupport.fixture("void-response")))
-        await #expect(throws: APIError.unexpectedPayload) {
-            try await TestSupport.mockClient().send(Endpoints.Users.me)
-        }
-    }
+    /// The server's error answers (`APIError.from`; `wrongPasswordIsUnauthorized` takes the way from a request). Only
+    /// Docmost's own body, which names the status or one of Docmost's codes, signs out, refuses, or counts a page as gone
+    /// (its saved copy goes): the same status from a reverse proxy, a sign-in gateway in front of Docmost or a captive
+    /// portal is a plain server error. A 401 from one used to sign out while the server session stayed valid, a 400 to
+    /// drop a kept title.
+    @Test func mapsTheServersErrorAnswers() throws {
+        func recorded(_ status: Int, _ fixture: String) throws -> APIError { APIError.from(status: status, data: try TestSupport.fixture(fixture)) }
+        func answer(_ status: Int, _ body: String) -> APIError { APIError.from(status: status, data: Data(body.utf8)) }
+        #expect(try recorded(401, "error-401-login") == .unauthorized(message: "Email or password does not match"))
+        #expect(try recorded(400, "error-400-validation") == .validation(messages: ["email must be an email", "password should not be empty"]))
+        #expect(answer(403, #"{"statusCode":403,"message":"Forbidden"}"#) == .forbidden(message: "Forbidden"))
+        #expect(try recorded(404, "error-404") == .notFound(message: "Space not found"))
+        #expect(answer(429, #"{"statusCode":429,"message":"Too many requests"}"#) == .throttled)
+        #expect(answer(401, "<html>Authentication required</html>") == .server(status: 401, message: nil))
+        #expect(answer(400, #"{"error":"bad_request"}"#) == .server(status: 400, message: nil))
+        #expect(answer(404, "<html>Sign in to the Wi-Fi</html>") == .server(status: 404, message: nil))
 
-    @Test func mapsUnauthorized() async throws {
-        MockURLProtocol.respond(with: .init(status: 401, body: try TestSupport.fixture("error-401-login")))
-        await #expect(throws: APIError.unauthorized(message: "Email or password does not match")) {
-            try await TestSupport.mockClient().send(Endpoints.Users.me)
-        }
-    }
-
-    @Test func mapsValidationMessages() async throws {
-        MockURLProtocol.respond(with: .init(status: 400, body: try TestSupport.fixture("error-400-validation")))
-        await #expect(throws: APIError.validation(messages: ["email must be an email", "password should not be empty"])) {
-            try await TestSupport.mockClient().send(Endpoints.Users.me)
-        }
-    }
-
-    /// Docmost 0.98's answer to a rows request whose cursor's row changed (from the dev instance) names a code but not
-    /// the status: it is Docmost's own, and the stale cursor shows; it was a plain server error.
-    @Test func mapsDocmostsErrorCode() async throws {
-        MockURLProtocol.respond(with: .init(status: 400, body: try TestSupport.fixture("error-400-cursor-stale")))
-        let error = await #expect(throws: APIError.self) {
-            try await TestSupport.mockClient().send(Endpoints.Bases.rows(pageId: "p1", cursor: "c"))
-        }
-        #expect(error == .validation(messages: ["The row cursor is stale. Reload rows and try again."], code: "BASE_CURSOR_STALE"))
-        #expect(error?.isStaleBaseCursor == true)
-        #expect(APIError.validation(messages: ["Invalid cursor"], code: "INVALID_CURSOR").isStaleBaseCursor == false)
-        // A number in `code`, as some gateways send, is no code of Docmost's: the body still gives its message.
-        MockURLProtocol.respond(with: .init(status: 400, body: Data(#"{"code": 400, "message": "Bad gateway request"}"#.utf8)))
-        await #expect(throws: APIError.server(status: 400, message: "Bad gateway request")) {
-            try await TestSupport.mockClient().send(Endpoints.Users.me)
-        }
-    }
-
-    /// A 403 or 404 counts as gone (the saved copy goes) only with Docmost's error body; a proxy's or captive portal's
-    /// page is a plain server error.
-    @Test func goneNeedsDocmostsErrorBody() async throws {
-        MockURLProtocol.respond(with: .init(status: 404, body: Data("<html>Sign in to the Wi-Fi</html>".utf8)))
-        await #expect(throws: APIError.server(status: 404, message: nil)) {
-            try await TestSupport.mockClient().send(Endpoints.Users.me)
-        }
-        MockURLProtocol.respond(with: .init(status: 403, body: Data(#"{"statusCode":403,"message":"Forbidden"}"#.utf8)))
-        await #expect(throws: APIError.forbidden(message: "Forbidden")) {
-            try await TestSupport.mockClient().send(Endpoints.Users.me)
-        }
-    }
-
-    /// A 400 or 401 from a reverse proxy or sign-in gateway in front of Docmost is a plain server error: a 401 used to sign
-    /// out (the server session stayed valid), a 400 to drop a kept title.
-    @Test func signOutAndRefusalNeedDocmostsErrorBody() async throws {
-        MockURLProtocol.respond(with: .init(status: 401, body: Data("<html>Authentication required</html>".utf8)))
-        await #expect(throws: APIError.server(status: 401, message: nil)) {
-            try await TestSupport.mockClient().send(Endpoints.Users.me)
-        }
-        MockURLProtocol.respond(with: .init(status: 400, body: Data(#"{"error":"bad_request"}"#.utf8)))
-        await #expect(throws: APIError.server(status: 400, message: nil)) {
-            try await TestSupport.mockClient().send(Endpoints.Users.me)
-        }
+        // Docmost 0.98's answer to a rows request whose cursor's row changed (from the dev instance) names a code but not
+        // the status: it is Docmost's own, and the stale cursor shows; it was a plain server error. A number in `code`,
+        // as some gateways send, is no code of Docmost's: the body still gives its message.
+        let stale = try recorded(400, "error-400-cursor-stale")
+        #expect(stale == .validation(messages: ["The row cursor is stale. Reload rows and try again."], code: "BASE_CURSOR_STALE"))
+        #expect(stale.isStaleBaseCursor)
+        #expect(!APIError.validation(messages: ["Invalid cursor"], code: "INVALID_CURSOR").isStaleBaseCursor)
+        #expect(answer(400, #"{"code": 400, "message": "Bad gateway request"}"#) == .server(status: 400, message: "Bad gateway request"))
     }
 
     /// A request to the server doesn't follow a redirect: URLSession would send its body (a password, page content) on
@@ -217,18 +178,6 @@ struct APIClientTests {
         #expect(data == Data("png".utf8))
         #expect(response.url == moved)
         #expect(MockURLProtocol.recordedRequests.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == nil })
-    }
-
-    @Test func mapsNotFoundAndThrottled() async throws {
-        MockURLProtocol.respond(with: .init(status: 404, body: try TestSupport.fixture("error-404")))
-        await #expect(throws: APIError.notFound(message: "Space not found")) {
-            try await TestSupport.mockClient().send(Endpoints.Users.me)
-        }
-
-        MockURLProtocol.respond(with: .init(status: 429, body: Data(#"{"statusCode":429,"message":"Too many requests"}"#.utf8)))
-        await #expect(throws: APIError.throttled) {
-            try await TestSupport.mockClient().send(Endpoints.Users.me)
-        }
     }
 
     /// Typing on in search or leaving a screen cancels the request's task: no network error, and nothing is logged.
@@ -260,49 +209,6 @@ struct APIClientTests {
         let client = APIClient(baseURL: URL(string: "https://wiki.example.com/")!)
         #expect(client.apiURL("files/abc/cat.png").absoluteString == "https://wiki.example.com/api/files/abc/cat.png")
         #expect(client.apiURL("/users/me").absoluteString == "https://wiki.example.com/api/users/me")
-    }
-
-    @Test func aFileOnAnotherHostGetsNoToken() async throws {
-        MockURLProtocol.respond(with: .init())
-        _ = try await TestSupport.downloaded(at: URL(string: "https://attacker.example/x.png")!, with: TestSupport.mockClient(token: "abc"))
-        let request = try #require(MockURLProtocol.recordedRequests.first)
-        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
-    }
-
-    /// A file from another host answers as that host does, whatever its body says: a 401 in Docmost's shape, as any
-    /// NestJS API sends it, signed the reader out (review V20). From the own server, the same answer still does.
-    @Test func foreignFileErrorIsNoSignOut() async throws {
-        let body = Data(#"{"statusCode":401,"message":"Unauthorized"}"#.utf8)
-        MockURLProtocol.respond(with: .init(status: 401, body: body))
-        await #expect(throws: APIError.server(status: 401, message: nil)) {
-            _ = try await TestSupport.downloaded(at: URL(string: "https://elsewhere.example/a.pdf")!, with: TestSupport.mockClient(token: "abc"))
-        }
-        MockURLProtocol.respond(with: .init(status: 401, body: body))
-        await #expect(throws: APIError.unauthorized(message: "Unauthorized")) {
-            _ = try await TestSupport.downloaded(at: URL(string: "http://localhost:3000/api/files/abc/a.pdf")!, with: TestSupport.mockClient(token: "abc"))
-        }
-        // Too many requests stays that, from anywhere.
-        MockURLProtocol.respond(with: .init(status: 429))
-        await #expect(throws: APIError.throttled) {
-            _ = try await TestSupport.downloaded(at: URL(string: "https://elsewhere.example/a.pdf")!, with: TestSupport.mockClient(token: "abc"))
-        }
-    }
-
-    @Test func aFileOnTheServerGetsTheToken() async throws {
-        MockURLProtocol.respond(with: .init())
-        _ = try await TestSupport.downloaded(at: URL(string: "http://localhost:3000/api/files/abc/cat.png")!, with: TestSupport.mockClient(token: "abc"))
-        // Same origin: a missing port is the scheme's default, scheme and host ignore case.
-        let wiki = TestSupport.mockClient(token: "abc", baseURL: URL(string: "https://wiki.example.com")!)
-        _ = try await TestSupport.downloaded(at: URL(string: "HTTPS://Wiki.Example.com:443/api/files/abc/cat.png")!, with: wiki)
-        #expect(MockURLProtocol.recordedRequests.map { $0.value(forHTTPHeaderField: "Authorization") } == ["Bearer abc", "Bearer abc"])
-    }
-
-    @Test func aFilesLogHasTheFolderWithoutItsName() async throws {
-        MockURLProtocol.respond(with: .init())
-        let paths = Mutex<[String]>([])
-        let client = TestSupport.mockClient(logger: { entry in paths.withLock { $0.append(entry.path) } })
-        _ = try await TestSupport.downloaded(at: URL(string: "http://localhost:3000/api/files/abc/secret-name.pdf")!, with: client)
-        #expect(paths.withLock { $0 } == ["/api/files/abc"])
     }
 }
 
@@ -338,6 +244,7 @@ struct LoginFlowTests {
         #expect(challenge.mfaToken == "transfer-123")
     }
 
+    /// A refused sign-in says why, in the server's words, as every error answer to a request does (`mapsTheServersErrorAnswers`).
     @Test func wrongPasswordIsUnauthorized() async throws {
         MockURLProtocol.respond(with: .init(status: 401, body: try TestSupport.fixture("error-401-login")))
         await #expect(throws: APIError.unauthorized(message: "Email or password does not match")) {

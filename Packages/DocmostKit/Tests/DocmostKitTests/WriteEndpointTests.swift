@@ -99,13 +99,17 @@ struct WriteEndpointTests {
     }
 
     /// Search queries keep within the server's 200 code points, in whole characters: a long query in Hindi or with
-    /// skin-tone emoji fit 200 characters and failed with 400.
-    @Test func searchQueriesKeepToTheServersLimit() {
+    /// skin-tone emoji fit 200 characters and failed with 400. Search and suggestions (link sheet, database pickers) send
+    /// the first 200: Docmost after 0.96 refuses longer queries.
+    @Test func searchQueriesKeepToTheServersLimit() throws {
         let hindi = String(repeating: "कि", count: 150)  // 2 code points per character
         let clipped = Endpoints.Search.clipped(hindi)
         #expect(clipped.unicodeScalars.count == 200)
         #expect(clipped.count == 100)
         #expect(Endpoints.Search.clipped("kurz") == "kurz")
+        let long = String(repeating: "a", count: 250)
+        #expect(try body(of: Endpoints.Search.search(query: long))["query"] == .string(String(repeating: "a", count: 200)))
+        #expect(try body(of: Endpoints.Search.suggest(query: long))["query"] == .string(String(repeating: "a", count: 200)))
     }
 
     /// Only comments of plain text and line breaks are edited as text in the app: a link, mention or formatting from the web
@@ -196,14 +200,6 @@ struct WriteEndpointTests {
         let info = try body(of: Endpoints.Bases.rowInfo(pageId: "b1", rowId: "r1"))
         #expect(Endpoints.Bases.rowInfo(pageId: "b1", rowId: "r1").path == "bases/rows/info")
         #expect(info == ["rowId": "r1", "pageId": "b1"])
-    }
-
-    /// Docmost after 0.96 refuses queries over 200 characters: search and suggestions (link sheet, database pickers)
-    /// send the first 200.
-    @Test func longQueriesAreCut() throws {
-        let long = String(repeating: "a", count: 250)
-        #expect(try body(of: Endpoints.Search.search(query: long))["query"] == .string(String(repeating: "a", count: 200)))
-        #expect(try body(of: Endpoints.Search.suggest(query: long))["query"] == .string(String(repeating: "a", count: 200)))
     }
 
     @Test func basePropertyUpdate() throws {

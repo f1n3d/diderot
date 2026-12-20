@@ -24,18 +24,6 @@ struct DiskCacheTests {
         await cache.removeAll()
     }
 
-    @Test func storesRawData() async throws {
-        let cache = makeCache()
-        let key = "https://wiki.example.com/api/files/a/b.png@512"
-        let data = Data([1, 2, 3, 4])
-        try await cache.storeFile(at: download(data), key: key)
-        let file = try #require(await cache.dataFile(key: key))
-        #expect(try Data(contentsOf: file) == data)
-        await cache.remove(key: key)
-        #expect(await cache.dataFile(key: key) == nil)
-        await cache.removeAll()
-    }
-
     @Test func keysAreFileSafeAndStable() {
         let name = DiskCache.safeName("page/01a1-… weird/key?x=1")
         #expect(!name.contains("/"))
@@ -69,17 +57,6 @@ struct DiskCacheTests {
         #expect(await cache.dataFile(key: "image/a") == nil)
     }
 
-    @Test func pruneRemovesOldAndOversizedEntries() async throws {
-        let cache = makeCache()
-        try await cache.storeFile(at: download(Data(repeating: 1, count: 1000)), key: "big")
-        try await cache.storeFile(at: download(Data(repeating: 2, count: 10)), key: "small")
-        #expect(await cache.totalSize() == 1010)
-        await cache.prune(maxAge: 3600, maxBytes: 500)
-        #expect(await cache.totalSize() <= 500)
-        await cache.removeAll()
-        #expect(await cache.totalSize() == 0)
-    }
-
     /// What a start without network reads (the app's user, license and version) shares the cache with photos and PDFs,
     /// which push the oldest out: the entries it names stay whatever their age and the size, the others go.
     @Test func pruneKeepsTheEntriesItIsGiven() async throws {
@@ -100,5 +77,6 @@ struct DiskCacheTests {
         #expect(await cache.dataFile(key: "image/old") == nil, "too old")
         #expect(await cache.dataFile(key: "image/new") == nil, "over the size")
         await cache.removeAll()
+        #expect(await cache.totalSize() == 0)
     }
 }
