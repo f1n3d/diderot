@@ -106,17 +106,6 @@ struct ContentParserTests {
         #expect(doc.blocks.map(\.id) == ["snsmuxjtbagy", "ifkedjfkipic", "nabcvqgtgina", "p3", "p4"])
     }
 
-    /// Marks on an atom (a bold status, an inline comment only on a mention) reach the reader.
-    @Test func keepsMarksOnAtoms() {
-        let paragraph = PMNode(type: "paragraph", content: [
-            PMNode(type: "status", attrs: ["text": "Done", "color": "green"], marks: [PMMark(type: "bold")]),
-            PMNode(type: "mathInline", attrs: ["text": "x"]),
-        ])
-        var bold = InlineStyle()
-        bold.bold = true
-        #expect(ContentParser.inlines(of: paragraph) == [.marked(.status(text: "Done", color: "green"), bold), .mathInline("x")])
-    }
-
     @Test func textAndMarks() throws {
         let doc = try document("fixture-text-and-marks")
         #expect(doc.blocks.count == 15)

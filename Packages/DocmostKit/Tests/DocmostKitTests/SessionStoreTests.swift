@@ -23,6 +23,10 @@ struct SessionStoreTests {
         #expect(accounts.current?.token == "new")
         // The URL the server was added with stays: what the app keeps for it is named by that one.
         #expect(accounts.sessions.map(\.serverURL) == [wiki, docs] && accounts.current?.serverURL == wiki)
+        // Any spelling finds and removes it.
+        #expect(accounts.session(for: URL(string: "https://wiki.example.com:443/")!)?.token == "new")
+        accounts.remove(serverURL: URL(string: "HTTPS://Wiki.example.com")!)
+        #expect(accounts.sessions.map(\.serverURL) == [docs] && accounts.current == nil)
     }
 
     @Test func removeClearsSelectionOnlyForCurrent() {

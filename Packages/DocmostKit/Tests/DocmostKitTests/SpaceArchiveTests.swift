@@ -10,11 +10,13 @@ struct SpaceArchiveTests {
         let space = try JSONDecoding.makeDecoder().decode(Space.self, from: Data(json.utf8))
         #expect(space.homePage?.title == "Willkommen" && space.homePage?.slugId == "Ab12")
         #expect(space.isArchived && space.archivedBy?.name == "Alex" && space.role == .admin)
+        #expect(space.archivedAt == Date(docmostISO: "2026-11-20T09:00:00.000Z"))
     }
 
-    /// The list and older servers leave both out; a home page out of the person's reach comes as null.
+    /// The list and older servers leave both out, and the list names a space that isn't archived with a null date; a
+    /// home page out of the person's reach comes as null.
     @Test func listAndOlderServersHaveNeither() throws {
-        let json = #"{"id": "s1", "name": "Demo", "slug": "demo", "homePageId": "p1", "homePage": null}"#
+        let json = #"{"id": "s1", "name": "Demo", "slug": "demo", "homePageId": "p1", "homePage": null, "archivedAt": null, "archivedById": null}"#
         let space = try JSONDecoding.makeDecoder().decode(Space.self, from: Data(json.utf8))
         #expect(space.homePage == nil && space.archivedBy == nil && !space.isArchived)
     }

@@ -110,7 +110,12 @@ public actor DiskCache {
 
     private func store(_ data: Data, at url: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        #if os(macOS)
+        // Only the package's tests run on a Mac, which refuses files with complete protection while its screen is locked.
+        try data.write(to: url, options: .atomic)
+        #else
         try data.write(to: url, options: [.atomic, .completeFileProtection])
+        #endif
     }
 
     private func fileURL(for key: String, kind: String) -> URL {

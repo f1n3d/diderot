@@ -100,8 +100,7 @@ jobs:
           PATH="$tools/xcodegen/bin:$tools/shellcheck-$SHELLCHECK_VERSION:$PATH" Tools/check-project.sh
 
       - name: DocmostKit tests
-        # The live tests need a Docmost server.
-        run: swift test --package-path Packages/DocmostKit --skip Live
+        run: swift test --package-path Packages/DocmostKit
 
       - name: App unit tests
         # No certificate on the runner: ad-hoc signing ("Sign to Run Locally") is enough for the simulator. Build and tests

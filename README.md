@@ -135,7 +135,7 @@ You need:
 
 ```sh
 # Test the core package (fast, without a simulator)
-swift test --package-path Packages/DocmostKit --skip Live
+swift test --package-path Packages/DocmostKit
 
 # Build and test the app
 xcodebuild -project Diderot.xcodeproj -scheme Diderot \
@@ -210,8 +210,6 @@ node Tools/build-islands.mjs
 # Rewrite THIRD_PARTY_NOTICES.md and the app's licenses page after changing bundled libraries
 node Tools/third-party-notices.mjs
 ```
-
-The kit's live tests against the dev instance run only with `DOCMOST_LIVE_URL`, `DOCMOST_LIVE_EMAIL` and `DOCMOST_LIVE_PASSWORD` set. They cache the token, because the server allows 10 sign-ins per minute.
 
 The paste test of integration links (Docmost 0.97) needs an installed GitHub integration. A stand-in without credentials is enough: add the row `insert into integrations (workspace_id, type, settings) values ('<workspace id>', 'github', '{}');` to the dev database. The server then lists it and, for a GitHub link, asks to connect an account, without contacting GitHub.
 
