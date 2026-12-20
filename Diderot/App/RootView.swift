@@ -6,6 +6,7 @@ struct RootView: View {
     @Environment(AppNavigation.self) private var appNavigation
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppearanceSetting.key) private var appearance = AppearanceSetting.system
+    @AppStorage(AppTheme.key) private var theme = AppTheme.sage
     /// Link that arrived while the app couldn't open it (`AppSession.opensLinks`), e.g. the launch link before the
     /// server is known.
     @State private var queuedURL: URL?
@@ -29,6 +30,12 @@ struct RootView: View {
         }
         .preferredColorScheme(appearance.colorScheme)
         .themeAccent()
+        .onChange(of: theme, initial: true) { _, theme in
+            // Alerts, dialogs and system menus are UIKit's: they take the window's tint, not SwiftUI's accent.
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                scene.windows.forEach { $0.tintColor = UIColor(theme.accent) }
+            }
+        }
         .task {
             await session.restoreAtLaunch()
             await session.sendPendingLogouts()
