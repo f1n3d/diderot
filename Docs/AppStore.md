@@ -62,8 +62,15 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notes,knowledge base,documentation,self-hosted,editor,team,pages,markdown
 
-**What's New in This Version** (4000 at most; version 1.2.12, with 1.2.11's and 1.2.9's below it for those who skip them; older lists are left out for the limit)
+**What's New in This Version** (4000 at most; version 1.3.0, with 1.2.12's, 1.2.11's and 1.2.9's below it for those who skip them; older lists are left out for the limit)
 
+> New in 1.3.0: a tidier bar at the bottom.
+> • Spaces, Search and Favorites share the middle of the tab bar; the magnifier no longer stands alone at the right
+> • Search has its field at the top, and the keyboard comes up as soon as you open it
+> • On iPhone, Search leaves the bar while a space is open, as the space has a search field of its own at the top
+> • The "+" for a new page sits beside "Hierarchy | Recent" instead of floating at the bottom right: a tap makes a page, holding it offers a template
+> • ⌘N makes a new page in a space, also while search results show
+>
 > New in 1.2.12: support for Docmost 0.98.2. Pages on servers with 0.98.2 open for editing instead of read-only.
 >
 > New in 1.2.11: bug fixes and improvements to speed and reliability.
@@ -117,8 +124,15 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notizen,wissensdatenbank,dokumentation,selbst gehostet,editor,team,seiten,markdown
 
-**Neu in dieser Version** (höchstens 4000; Version 1.2.12, darunter die von 1.2.11 und 1.2.9 für alle, die sie überspringen; ältere sind wegen der Grenze weggelassen)
+**Neu in dieser Version** (höchstens 4000; Version 1.3.0, darunter die von 1.2.12, 1.2.11 und 1.2.9 für alle, die sie überspringen; ältere sind wegen der Grenze weggelassen)
 
+> Neu in 1.3.0: Die Leiste unten ist aufgeräumt.
+> • Spaces, Suche und Favoriten stehen gemeinsam in der Mitte der Leiste; die Lupe steht nicht mehr allein rechts
+> • Die Suche hat ihr Suchfeld oben, und beim Öffnen ist die Tastatur gleich da
+> • Auf dem iPhone verschwindet die Suche unten, solange ein Bereich offen ist: Er hat oben ein eigenes Suchfeld
+> • Das „+“ für eine neue Seite steht neben „Hierarchie | Zuletzt“ statt schwebend unten rechts: Tippen legt eine Seite an, Halten bietet eine Vorlage
+> • ⌘N legt in einem Bereich eine neue Seite an, auch während Suchergebnisse zu sehen sind
+>
 > Neu in 1.2.12: Unterstützung für Docmost 0.98.2. Seiten auf Servern mit 0.98.2 öffnen zum Bearbeiten statt nur zum Lesen.
 >
 > Neu in 1.2.11: Fehlerbehebungen und Optimierungen für Tempo und Zuverlässigkeit.
@@ -133,7 +147,7 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 Notes for Apple's reviewers (English, 4000 characters at most). They answer the six points App Review asks new developer accounts (Guideline 2.1, Information Needed, October 2026), and the same text goes into the reply in App Store Connect. The demo account's email and password go into the "Sign-in required" fields, never into this file. App Store Connect takes one attachment here: `Diderot-AppReview.mp4`, the screen recording of the release build on an iPhone (launch to sign-out), then the databases on a licensed server.
 
 > 1. Screen recording
-> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 1.2.12 works the same in these steps. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The few seconds in which the password manager fills in the sign-in are cut out, as it shows private entries. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
+> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 1.3.0 works the same in these steps. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The few seconds in which the password manager fills in the sign-in are cut out, as it shows private entries. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
 > • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members. The app only signs in to existing accounts, so it has no registration or deletion flow.
 > • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. There is no public content and no way to reach people outside the workspace. The workspace's administrators decide who is a member and can deactivate or remove members; space administrators can delete any page or comment.
 > • Paid content: none. The app is free, with no in-app purchases, subscriptions, ads or links to buy anything.
