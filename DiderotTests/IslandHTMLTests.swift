@@ -35,23 +35,6 @@ struct IslandHTMLTests {
         #expect(!html.contains("<!--"))
     }
 
-    /// Chemistry renders, as on Docmost 0.98's web, which loads KaTeX's mhchem: `\ce{…}` showed KaTeX's error before.
-    @Test func chemistryRenders() async throws {
-        let page = WebPage()
-        for try await _ in page.load(html: IslandHTML.math(#"\ce{2H2 + O2 -> 2H2O}"#, displayMode: true), baseURL: IslandHTML.baseURL) {}
-        let rendered = try await page.callJavaScript("return document.querySelector('.katex') !== null && document.querySelector('.katex-error') === null;")
-        #expect(rendered as? Bool == true)
-    }
-
-    /// A formula's sizes are capped (KaTeX's `maxSize`): `\rule{1em}{100000em}` asked for a web view about 1.7 million
-    /// points tall (code review R34).
-    @Test func formulaSizesAreCapped() async throws {
-        let page = WebPage()
-        for try await _ in page.load(html: IslandHTML.math(#"\rule{1em}{100000em}"#, displayMode: true), baseURL: IslandHTML.baseURL) {}
-        let height = try await page.callJavaScript("await document.fonts.ready; return document.body.getBoundingClientRect().height;")
-        #expect(try #require((height as? NSNumber)?.doubleValue) < 2_000)
-    }
-
     /// An island is at most `maxHeight` tall, whatever its page measures: a diagram or picture from the page can be any
     /// height, and a web view millions of points tall is no use to anyone (code review R34).
     @Test func islandHeightIsCapped() {
@@ -61,27 +44,45 @@ struct IslandHTMLTests {
         #expect(WebIslandView.height(measured: 500, minHeight: 44) == 500)
     }
 
-    /// The bundled Mermaid (Tools/build-islands.mjs) draws every kind of diagram, also one asking for the ELK layout,
-    /// which it leaves out: dagre lays that one out instead of an error.
-    @Test(arguments: [
-        "flowchart TD\n  A --> B",
-        "sequenceDiagram\n  Alice->>Bob: Hi",
-        "mindmap\n  root\n    Child",
-        "%%{init: {\"layout\": \"elk\"}}%%\nflowchart TD\n  A --> B",
-        "flowchart-elk TD\n  A --> B",
-    ])
-    func diagramsRender(code: String) async throws {
+    /// The bundled KaTeX and Mermaid (Tools/build-islands.mjs) draw, one island after another in one page: on GitHub's
+    /// runners a page's web process took up to 70 s to launch, and each check here had its own.
+    /// - Chemistry, as on Docmost 0.98's web, which loads KaTeX's mhchem: `\ce{…}` showed KaTeX's error before.
+    /// - A formula's sizes are capped (KaTeX's `maxSize`): `\rule{1em}{100000em}` asked for a web view about 1.7 million
+    ///   points tall (code review R34).
+    /// - Every kind of diagram, also one asking for the ELK layout, which the bundle leaves out: dagre lays that one out
+    ///   instead of an error.
+    @Test func islandsRender() async throws {
         let page = WebPage()
-        for try await _ in page.load(html: IslandHTML.mermaid(code), baseURL: IslandHTML.baseURL) {}
-        var state = ""
-        // Beside the other tests (or on GitHub's runners) a web process draws far slower than alone.
-        await until(every: .milliseconds(100)) {
-            state = (try? await page.callJavaScript("""
-                const d = document.getElementById("d");
-                return d.querySelector("svg") ? "drawn" : (d.className === "error" ? "error: " + d.textContent : "");
-                """)) as? String ?? ""
-            return !state.isEmpty
+        func load(_ html: String) async throws {
+            for try await _ in page.load(html: html, baseURL: IslandHTML.baseURL) {}
         }
-        #expect(state == "drawn", "\(code)")
+
+        try await load(IslandHTML.math(#"\ce{2H2 + O2 -> 2H2O}"#, displayMode: true))
+        let chemistry = try await page.callJavaScript("return document.querySelector('.katex') !== null && document.querySelector('.katex-error') === null;")
+        #expect(chemistry as? Bool == true, "chemistry renders")
+
+        try await load(IslandHTML.math(#"\rule{1em}{100000em}"#, displayMode: true))
+        let height = try await page.callJavaScript("await document.fonts.ready; return document.body.getBoundingClientRect().height;")
+        #expect(((height as? NSNumber)?.doubleValue ?? .infinity) < 2_000, "a formula's size is capped: \(String(describing: height))")
+
+        for code in [
+            "flowchart TD\n  A --> B",
+            "sequenceDiagram\n  Alice->>Bob: Hi",
+            "mindmap\n  root\n    Child",
+            "%%{init: {\"layout\": \"elk\"}}%%\nflowchart TD\n  A --> B",
+            "flowchart-elk TD\n  A --> B",
+        ] {
+            try await load(IslandHTML.mermaid(code))
+            var state = ""
+            // Beside the other tests (or on GitHub's runners) a web process draws far slower than alone.
+            await until(every: .milliseconds(100)) {
+                state = (try? await page.callJavaScript("""
+                    const d = document.getElementById("d");
+                    return d.querySelector("svg") ? "drawn" : (d.className === "error" ? "error: " + d.textContent : "");
+                    """)) as? String ?? ""
+                return !state.isEmpty
+            }
+            #expect(state == "drawn", "\(code)")
+        }
     }
 }

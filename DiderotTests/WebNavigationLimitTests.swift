@@ -77,14 +77,17 @@ struct WebNavigationLimitTests {
     }
 
     /// Under their content security policy, the islands still render (bundled script, styles and fonts), but
-    /// neither a request nor an image reaches anywhere else; without it, the same script would.
+    /// neither a request nor an image reaches anywhere else; without it, the same script would. One page for all: on
+    /// GitHub's runners a page's web process took up to 70 s to launch. The page without the policy goes last, so what
+    /// it loads can't come from WebKit's cache for the islands after it.
     @Test func islandsReachNothingBeyondTheBundle() async throws {
         let reachOut = "fetch('diderot-test://fetch/').catch(() => {}); new Image().src = 'diderot-test://image/'; return true"
+        let log = RequestLog()
+        var configuration = WebPage.Configuration()
+        configuration.urlSchemeHandlers[URLScheme("diderot-test")!] = log
+        let page = WebPage(configuration: configuration)
         func requests(_ html: String, until rendered: String, expected: Int = 0) async throws -> [String] {
-            let log = RequestLog()
-            var configuration = WebPage.Configuration()
-            configuration.urlSchemeHandlers[URLScheme("diderot-test")!] = log
-            let page = WebPage(configuration: configuration)
+            log.urls.withLock { $0 = [] }
             for try await _ in page.load(html: html, baseURL: IslandHTML.baseURL) {}
             let done = await until(every: .milliseconds(100)) {
                 (try? await page.callJavaScript("return \(rendered)")) as? Bool == true
@@ -96,21 +99,24 @@ struct WebNavigationLimitTests {
             try await Task.sleep(for: .seconds(1))
             return log.urls.withLock { $0.map(\.absoluteString).sorted() }
         }
-        #expect(try await requests("<p></p>", until: "true", expected: 2) == ["diderot-test://fetch/", "diderot-test://image/"])
         #expect(try await requests(IslandHTML.math("x^2", displayMode: true), until: "document.querySelector('.katex') !== null").isEmpty)
         #expect(try await requests(IslandHTML.mermaid("graph TD; A-->B"), until: "document.querySelector('#d svg') !== null").isEmpty)
+        #expect(try await requests("<p></p>", until: "true", expected: 2) == ["diderot-test://fetch/", "diderot-test://image/"])
     }
 
     /// The web layout loads images from the server only, as the page does, unless Settings › "Load Content from Other
-    /// Servers" is on: one from elsewhere loaded by itself and told that host who read the page (code review R14).
+    /// Servers" is on: one from elsewhere loaded by itself and told that host who read the page (code review R14). Both
+    /// in one page, each with images of its own, so none comes from WebKit's cache.
     @Test func webLayoutTakesImagesFromElsewhereOnlyWhenAllowed() async throws {
         let home = URL(string: "diderot-test://home/")!
-        let body = "<img src='diderot-test://home/own.png'><img src='diderot-test://elsewhere/pixel.png'>"
+        let log = RequestLog()
+        var configuration = WebPage.Configuration()
+        configuration.urlSchemeHandlers[URLScheme("diderot-test")!] = log
+        let page = WebPage(configuration: configuration)
         func requests(loadsOtherServers: Bool) async throws -> [String] {
-            let log = RequestLog()
-            var configuration = WebPage.Configuration()
-            configuration.urlSchemeHandlers[URLScheme("diderot-test")!] = log
-            let page = WebPage(configuration: configuration)
+            log.urls.withLock { $0 = [] }
+            let name = loadsOtherServers ? "allowed" : "blocked"
+            let body = "<img src='diderot-test://home/\(name).png'><img src='diderot-test://elsewhere/\(name).png'>"
             let html = WebLayoutView.wrap(body, title: "Page", loadsOtherServers: loadsOtherServers,
                                           accent: AppTheme.sage.accentHex)
             for try await _ in page.load(html: html, baseURL: home) {}
@@ -120,8 +126,8 @@ struct WebNavigationLimitTests {
             try await Task.sleep(for: .seconds(1))
             return log.urls.withLock { $0.map(\.absoluteString).sorted() }
         }
-        #expect(try await requests(loadsOtherServers: false) == ["diderot-test://home/own.png"])
-        #expect(try await requests(loadsOtherServers: true) == ["diderot-test://elsewhere/pixel.png", "diderot-test://home/own.png"])
+        #expect(try await requests(loadsOtherServers: false) == ["diderot-test://home/blocked.png"])
+        #expect(try await requests(loadsOtherServers: true) == ["diderot-test://elsewhere/allowed.png", "diderot-test://home/allowed.png"])
     }
 }
 

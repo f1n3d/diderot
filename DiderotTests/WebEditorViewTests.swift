@@ -11,8 +11,9 @@ struct WebEditorViewTests {
     private static let home = URL(string: "diderot-test://wiki/")!
     private static let pageURL = URL(string: "diderot-test://wiki/p/abc")!
 
-    /// Offline, WebKit draws nothing: the load throws the reason for the sheet, and the page isn't asked for.
-    @Test(.timeLimit(.minutes(1))) func aLoadThatFailsSaysWhy() async throws {
+    /// Offline, WebKit draws nothing: the load throws the reason for the sheet, and the page isn't asked for. "Try
+    /// Again" in the same sheet: once the server answers, the editor opens on the page, its shell trimmed.
+    @Test(.timeLimit(.minutes(1))) func aFailedLoadSaysWhyAndTryAgainOpens() async throws {
         let server = EditorServer()
         server.isOffline.withLock { $0 = true }
         let page = Self.editorPage(server)
@@ -23,14 +24,6 @@ struct WebEditorViewTests {
         #expect((error as NSError?)?.code == NSURLErrorNotConnectedToInternet)
         #expect(error?.userMessage == URLError(.notConnectedToInternet).localizedDescription)
         #expect(server.urls.withLock { $0 } == [Self.home])
-    }
-
-    /// "Try Again" in the same sheet: once the server answers, the editor opens on the page, its shell trimmed.
-    @Test(.timeLimit(.minutes(1))) func theEditorOpensAfterAFailedLoad() async throws {
-        let server = EditorServer()
-        server.isOffline.withLock { $0 = true }
-        let page = Self.editorPage(server)
-        await #expect(throws: (any Error).self) { try await WebEditorView.open(Self.pageURL, home: Self.home, in: page) }
 
         server.isOffline.withLock { $0 = false }
         try await WebEditorView.open(Self.pageURL, home: Self.home, in: page)

@@ -13,38 +13,11 @@ extension AppSessionRaceTests {
     @Suite struct EngineBridge: SessionStubbing {
         let store = SessionStore(keychain: MemorySecretStore())
 
+        /// Every operation once, on one engine page: on GitHub's runners a page's web process took up to 70 s to launch.
+        /// First, with `holdsChanges` (a server whose edits take a page's verification back), nothing of the page's own
+        /// reaches the server before the app releases the connect: the engine says it holds, a change waits, and the
+        /// release sends it. Engine/tools/connection-check.ts checks the connection's part on its own.
         @MainActor @Test(.timeLimit(.minutes(3))) func everyOperationReachesTheEngine() async throws {
-            try await withEngine { engine, seen in try await exercise(engine, seen: seen) }
-        }
-
-        /// A redo right after an undo is applied, also when the step undone began in a longer page than the undo leaves.
-        /// Here that step is a table's new row, on its own after a pause: Yjs joins changes less than half a second apart
-        /// into one history step. The table command leaves the editor's selection in the new row; the binding kept it
-        /// from the undo for the page's next change and threw resolving it in the page without that row ("Position 43
-        /// out of range"), so the redo counted as refused. `everyOperationReachesTheEngine` failed that way on GitHub's
-        /// runners whenever the engine took more than half a second there and no longer anywhere after it (November 10
-        /// and 11, 2026); with a pause before each of its operations in turn, that one alone failed, every time.
-        @MainActor @Test(.timeLimit(.minutes(3))) func redoFollowsTheUndoOfAStepThatGrewThePage() async throws {
-            try await withEngine { engine, _ in
-                try #require(await until { engine.status == .synced }, "The engine didn't sync: \(engine.status)")
-                #expect(await engine.insertBlocks([paragraph("a", "Eins")], relativeTo: nil, position: .after) == .applied)
-                let table = PMNode(type: "table", content: [PMNode(type: "tableRow", content: [cell("1"), cell("2")])])
-                let tablePath = try #require(await engine.placeBlocks([table], at: nil, position: .after, expected: nil).path)
-                try await Task.sleep(for: .milliseconds(650))
-                let row = await engine.tableCommand(.path(tablePath, type: "table"), cell: [0, 0], command: ["name": "addRowAfter"])
-                #expect(row.result == .applied)
-                #expect(await block(at: tablePath, in: engine)?.children.count == 2, "the table got no second row")
-                #expect(await engine.undo() == .applied)
-                #expect(await block(at: tablePath, in: engine)?.children.count == 1, "the undo left the new row")
-                #expect(await engine.redo() == .applied)
-                #expect(await block(at: tablePath, in: engine)?.children.count == 2, "the redo didn't bring the row back")
-            }
-        }
-
-        /// With `holdsChanges` (a server whose edits take a page's verification back), nothing of the page's own reaches
-        /// the server before the app releases the connect: the engine says it holds, a change waits, and the release
-        /// sends it. Engine/tools/connection-check.ts checks the connection's part on its own.
-        @MainActor @Test(.timeLimit(.minutes(3))) func heldChangesWaitForTheRelease() async throws {
             try await withEngine(holds: true) { engine, seen in
                 try #require(await until { engine.status == .synced }, "The engine didn't sync: \(engine.status)")
                 let hold = try #require(seen.held.first, "The engine didn't say it holds")
@@ -54,6 +27,8 @@ extension AppSessionRaceTests {
                 #expect(await changesReceived(by: engine) == 0, "a change went out before the release")
                 await engine.release(hold)
                 #expect(await until { await changesReceived(by: engine) > 0 }, "the release sent nothing")
+                reached("held changes released")
+                try await exercise(engine, seen: seen)
             }
         }
 
@@ -203,8 +178,20 @@ extension AppSessionRaceTests {
             let tablePath = try #require(await engine.placeBlocks([table], at: nil, position: .after, expected: nil).path)
             let tableTarget = BlockTarget.path(tablePath, type: "table")
             #expect(await engine.tableCommandsThatApply(tableTarget, cell: [0, 0], commands: [["name": "addRowAfter"], ["name": "mergeDown"]]) == [true, false])
+            // A redo right after an undo is applied, also when the step undone began in a longer page than the undo
+            // leaves. Here that step is the table's new row, on its own after a pause: Yjs joins changes less than half a
+            // second apart into one history step. The table command leaves the editor's selection in the new row; the
+            // binding kept it from the undo for the page's next change and threw resolving it in the page without that
+            // row ("Position 43 out of range"), so the redo counted as refused. This test failed that way on GitHub's
+            // runners whenever the engine took more than half a second there (November 10 and 11, 2026).
+            try await Task.sleep(for: .milliseconds(650))
             let command = await engine.tableCommand(tableTarget, cell: [0, 0], command: ["name": "addRowAfter"])
             #expect(command.result == .applied && command.focus != nil)
+            #expect(await block(at: tablePath, in: engine)?.children.count == 2, "the table got no second row")
+            #expect(await engine.undo() == .applied)
+            #expect(await block(at: tablePath, in: engine)?.children.count == 1, "the undo left the new row")
+            #expect(await engine.redo() == .applied)
+            #expect(await block(at: tablePath, in: engine)?.children.count == 2, "the redo didn't bring the row back")
             let columns = PMNode(type: "columns", attrs: ["layout": "two_equal"], content: [column("x1"), column("x2")])
             let columnsPath = try #require(await engine.placeBlocks([columns], at: nil, position: .after, expected: nil).path)
             #expect(await engine.setColumnCount(.path(columnsPath, type: "columns"), count: 3) == .applied)
