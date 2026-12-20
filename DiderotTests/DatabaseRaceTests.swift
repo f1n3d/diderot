@@ -51,6 +51,8 @@ extension AppSessionRaceTests {
 
         /// A typed input whose save failed waits on the device, like a page's title: the database opened again (also after
         /// the app ended) shows it, and it goes out with the next try that reaches the server. It used to live only in memory.
+        /// Gone out while its database stayed open, it no longer shows once that loads again, and a field closed with it
+        /// unchanged doesn't send it again: it overwrote what a colleague had changed since.
         @Test func keptInputGoesOutOnceTheServerAnswers() async throws {
             let (model, session) = try await editableBase()
             defer { UnsentChanges.removeAll(server: a) }
@@ -65,9 +67,17 @@ extension AppSessionRaceTests {
             StubURLProtocol.requests.withLock { $0 = [] }
             StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "neu"}}}"# }
             #expect(await session.sendUnsentCells().isEmpty)
-            StubURLProtocol.body.withLock { $0 = nil }
             #expect(StubURLProtocol.requests.withLock { $0 }.contains("a.example.com/api/bases/rows/update"))
             #expect(try await keptCells(session).isEmpty)
+
+            StubURLProtocol.requests.withLock { $0 = [] }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("neu"), typed: "neu")
+            #expect(!StubURLProtocol.requests.withLock { $0 }.contains("a.example.com/api/bases/rows/update"))
+            #expect(model.unsavedDraft(rowId: "r1", propertyId: "p1") == nil)
+
+            StubURLProtocol.body.withLock { $0 = nil }
+            await reopened.load()
+            #expect(reopened.unsavedDraft(rowId: "r1", propertyId: "p1") == nil)
             await removeCaches()
         }
 
@@ -114,31 +124,6 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
-        /// A kept input that went to the server while its database stayed open no longer shows once that loads again, and a
-        /// field closed with it unchanged doesn't send it again: it overwrote what a colleague had changed since.
-        @Test func deliveredKeptInputDoesNotGoAgain() async throws {
-            let (model, session) = try await editableBase()
-            defer { UnsentChanges.removeAll(server: a) }
-            StubURLProtocol.status.withLock { $0 = 500 }
-            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("foo"), typed: "foo")
-            StubURLProtocol.status.withLock { $0 = 200 }
-            let open = BaseModel(pageId: model.pageId, session: session)
-            await open.load()
-            #expect(open.unsavedDraft(rowId: "r1", propertyId: "p1") == "foo")
-
-            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "foo"}}}"# }
-            #expect(await session.sendUnsentCells().isEmpty)
-            StubURLProtocol.requests.withLock { $0 = [] }
-            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("foo"), typed: "foo")
-            #expect(!StubURLProtocol.requests.withLock { $0 }.contains("a.example.com/api/bases/rows/update"))
-            #expect(model.unsavedDraft(rowId: "r1", propertyId: "p1") == nil)
-
-            StubURLProtocol.body.withLock { $0 = nil }
-            await open.load()
-            #expect(open.unsavedDraft(rowId: "r1", propertyId: "p1") == nil)
-            await removeCaches()
-        }
-
         /// A load while a newer input's save is out doesn't bring back the kept input that one replaces: shown again, it
         /// stayed over the newer value, and went out over it when its field closed.
         @Test func loadDuringASaveKeepsTheReplacedInputAway() async throws {
@@ -177,11 +162,14 @@ extension AppSessionRaceTests {
         }
 
         /// A write queued while a's server didn't answer goes nowhere after a switch to b, with a notice: it used to reach b,
-        /// taking a's content there.
-        @Test(.timeLimit(.minutes(1))) func queuedWriteAfterASwitchIsDropped() async throws {
+        /// taking a's content there. The write before it, which a's server confirms after the switch, leaves b's cache
+        /// alone: the late answer stored a's rows there.
+        @Test(.timeLimit(.minutes(1))) func writesAroundASwitchStayOnTheirServer() async throws {
             let (model, session) = try await editableBase()
             let other = StoredSession(serverURL: b, token: "b")
             let queued = Mutex<Bool?>(nil)
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/bases/rows/update" }
+            defer { StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil } }
             StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
                 // While a's server takes its time, the second change waits in the queue (shown, not yet sent); then the
                 // user switches to b.
@@ -201,6 +189,8 @@ extension AppSessionRaceTests {
             #expect(queued.withLock { $0 } == true, "the second change waited in the queue")
             #expect(session.ready?.server.url == b)
             #expect(model.toast == String(localized: "Not saved: the app has switched to another server."))
+            let key = CacheKey.baseView(model.pageId, viewId: "v1")
+            #expect(await DiskCache(scope: b.absoluteString).read(BaseViewSnapshot.self, key: key) == nil, "a's rows in b's cache")
             await removeCaches()
         }
 
@@ -231,26 +221,6 @@ extension AppSessionRaceTests {
             #expect(!StubURLProtocol.requests.withLock { $0 }.contains { $0.hasPrefix("b.example.com/api/bases") })
             #expect(model.toast == String(localized: "Not saved: the app has switched to another server."))
             #expect(await DiskCache(scope: b.absoluteString).read(Base.self, key: CacheKey.base(model.pageId)) == nil)
-            await removeCaches()
-        }
-
-        /// A change a's server confirms after the switch to b leaves b's cache alone: the late answer stored a's rows there.
-        @Test(.timeLimit(.minutes(1))) func writeAnsweredAfterASwitchLeavesTheNewCacheAlone() async throws {
-            let (model, session) = try await editableBase()
-            let other = StoredSession(serverURL: b, token: "b")
-            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/bases/rows/update" }
-            defer { StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil } }
-            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
-                StubURLProtocol.body.withLock { $0 = nil }  // b's own answers for the switch
-                await session.switchTo(other)
-                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "eins"}}}"# }
-            } }
-            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "eins"}}}"# }
-            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("eins"))
-            StubURLProtocol.body.withLock { $0 = nil }
-            #expect(session.ready?.server.url == b)
-            let key = CacheKey.baseView(model.pageId, viewId: "v1")
-            #expect(await DiskCache(scope: b.absoluteString).read(BaseViewSnapshot.self, key: key) == nil)
             await removeCaches()
         }
 

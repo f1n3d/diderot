@@ -10,42 +10,31 @@ extension AppSessionRaceTests {
     @Suite struct Start: SessionStubbing {
         let store = SessionStore(keychain: MemorySecretStore())
 
-        /// An earlier sign-in to a found a Business license; now the license check fails (the stub answers with a user).
-        @Test func failedEntitlementsAnswerKeepsTheLicense() async throws {
-            _ = try await sessionOnA()
+        /// What an earlier sign-in to a found stays when the server doesn't say it again: the Business license when the
+        /// license check fails (the stub answers with a user), and the version when the sign-in doesn't name it (Docmost
+        /// names it only if GitHub answers its release check), so 0.97 content can still be added. Both stay through Clear
+        /// Saved Content and a start without network.
+        @Test func licenseAndVersionStayWhenTheServerDoesntNameThem() async throws {
+            let business = try JSONDecoder().decode(Entitlements.self, from: Data(#"{"tier": "business", "features": ["bases"]}"#.utf8))
             let cache = DiskCache(scope: a.absoluteString)
-            let business = try JSONDecoder().decode(Entitlements.self, from: Data(#"{"tier": "business", "features": ["bases"]}"#.utf8))
             await cache.write(business, key: CacheKey.entitlements)
-            let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
-            await session.restore()
-            #expect(session.ready?.entitlements == business)
-            #expect(await cache.read(Entitlements.self, key: CacheKey.entitlements) == business, "the offline start reads it")
-            await removeCaches()
-        }
-
-        /// Clear Saved Content after a sign-in to a that found a Business license, then a start without network.
-        @Test func clearingTheCacheKeepsTheLicense() async throws {
-            let business = try JSONDecoder().decode(Entitlements.self, from: Data(#"{"tier": "business", "features": ["bases"]}"#.utf8))
-            await DiskCache(scope: a.absoluteString).write(business, key: CacheKey.entitlements)
-            try await sessionOnA().clearCache()
-            #expect(try await offlineSessionOnA().ready?.entitlements == business)
-            await removeCaches()
-        }
-
-        /// Docmost names its version only if GitHub answers its release check: a sign-in without it and a start without
-        /// network keep the version named before (so 0.97 content can still be added), also after Clear Saved Content.
-        @Test func unknownVersionKeepsTheLastKnownOne() async throws {
             StubURLProtocol.body.withLock {
                 $0 = #"{"data": {"user": {"id": "u1", "email": "u1@example.com"}, "workspace": {"id": "w1", "name": "Docs"}, "currentVersion": "0.97.0"}}"#
             }
             let named = try await sessionOnA()
             StubURLProtocol.body.withLock { $0 = nil }
             #expect(named.ready?.hasDocmost097Features == true)
+            #expect(named.ready?.entitlements == business)
+
             let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
             await session.restore()
             #expect(session.ready?.serverVersion == "0.97.0")
+            #expect(session.ready?.entitlements == business)
+            #expect(await cache.read(Entitlements.self, key: CacheKey.entitlements) == business, "the offline start reads it")
             await session.clearCache()
-            #expect(try await offlineSessionOnA().ready?.serverVersion == "0.97.0")
+            let offline = try await offlineSessionOnA()
+            #expect(offline.ready?.serverVersion == "0.97.0")
+            #expect(offline.ready?.entitlements == business)
             await removeCaches()
         }
 

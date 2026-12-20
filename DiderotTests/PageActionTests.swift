@@ -10,7 +10,8 @@ extension AppSessionRaceTests {
 
         /// A duplicate the server got but answered later than the app waits: the server goes on and makes the copy, so
         /// the tree reloads to show it and the toast says it is still coming. The app said "The request timed out." and
-        /// showed no copy, and a second Duplicate made a second one.
+        /// showed no copy, and a second Duplicate made a second one. A gateway that gave up waiting (nginx's 504,
+        /// Cloudflare's 524) counts the same (`APIError.serverMayStillBeWorking`, in DocmostKit's tests).
         @Test func aDuplicateThatTimesOutStillShowsInTheTree() async throws {
             let session = try await sessionOnA()
             let changes = ContentChanges()
@@ -26,26 +27,6 @@ extension AppSessionRaceTests {
             runner.toast = nil
             await runner.duplicate(page, toSpaceId: "s2")
             #expect(changes.version == 2 && changes.lastChangedSpaceId == "s2", "a copy to another space reloads that one")
-            #expect(runner.toast == String(localized: "The server is still making the copy. It may take a while to appear."))
-            await removeCaches()
-        }
-
-        /// A gateway in front of the server that gave up waiting for its answer (nginx's 504 after 60 s, Cloudflare's 524
-        /// after 100 s) leaves the server making the copy, as the app's own timeout does. The app said "Server error
-        /// (504)." and showed no copy, and a second Duplicate made a second one.
-        @Test(arguments: [504, 524]) func aDuplicateAGatewayGaveUpOnStillShowsInTheTree(status: Int) async throws {
-            let session = try await sessionOnA()
-            let changes = ContentChanges()
-            let runner = PageActionRunner(session: session, changes: changes)
-            StubURLProtocol.status.withLock { $0 = status }
-            StubURLProtocol.body.withLock { $0 = "<html><body><h1>504 Gateway Time-out</h1></body></html>" }
-            defer {
-                StubURLProtocol.status.withLock { $0 = 200 }
-                StubURLProtocol.body.withLock { $0 = nil }
-            }
-
-            await runner.duplicate(PageRef(id: "p1", spaceId: "s1"))
-            #expect(changes.version == 1 && changes.lastChangedSpaceId == "s1")
             #expect(runner.toast == String(localized: "The server is still making the copy. It may take a while to appear."))
             await removeCaches()
         }

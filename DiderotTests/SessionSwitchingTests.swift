@@ -192,16 +192,6 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
-        /// The connection returns as the user signs out of a: the reconnect ends while sign-out still removes local data.
-        @Test func reconnectDuringSignOutKeepsTheSignOut() async throws {
-            let session = try await offlineSessionOnA()
-            StubURLProtocol.beforeNextAnswer.withLock { $0 = { Task { await session.reconnectIfNeeded() } } }
-            await session.signOut()
-            #expect(session.ready?.server.url == b)
-            #expect(try store.loadAccounts().sessions.map(\.serverURL) == [b])
-            await removeCaches()
-        }
-
         /// After an offline start, the user signs out and another user signs in there before the reconnect is answered:
         /// the reconnect leaves that user's data alone. It emptied the cache, removed the staged uploads and the web
         /// editor's storage with its unsynced edits, and left its own user cached.

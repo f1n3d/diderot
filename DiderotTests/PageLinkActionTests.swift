@@ -38,7 +38,8 @@ struct PageLinkActionTests {
         let own = try #require(URL(string: "https://wiki.example.com/s/demo/p/projekte-Zz99Yy88Xx?row=r2&rowBase=Ab12Cd34Ef"))
         #expect(opened(own) == ["Ab12Cd34Ef", "r2", nil])
         #expect(action(try #require(ContentLinkRouter.url(for: "#fn-1", baseURL: server))) == .anchor("fn-1"))
-        #expect(action(try #require(AtomLink.url(block: "b1", type: "status", index: 2))) == .editAtom(block: "b1", type: "status", index: 2))
+        // A block without an id goes by its path, which the link's query keeps as it is.
+        #expect(action(try #require(AtomLink.url(block: "path:3.0", type: "status", index: 2))) == .editAtom(block: "path:3.0", type: "status", index: 2))
         #expect(action(ContentLinkRouter.userURL(id: "u1")) == .none)
         let other = try #require(URL(string: "https://docmost.com/s/demo/p/x-Ab12Cd34Ef"))
         #expect(action(other) == .outside(other))
