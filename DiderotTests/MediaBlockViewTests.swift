@@ -11,7 +11,7 @@ import DocmostKit
 /// A PDF or diagram shows the spinner while it loads, not "could not be loaded": when it loads again after failing
 /// offline, and after a cancelled download. Scrolling past it or leaving the page cancels one; here a new file does.
 /// Three minutes for each: a case that fails for a real reason waits a minute at each look, and seven of them took
-/// about 20 of the CI job's 40 minutes.
+/// about 20 minutes, half of what CI then gave the whole job.
 @Suite(.timeLimit(.minutes(3)))
 struct MediaBlockViewTests {
     /// SwiftUI builds its accessibility tree only while assistive technology is on, so `labels(in:)` finds nothing
