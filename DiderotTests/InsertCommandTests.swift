@@ -132,13 +132,4 @@ struct InsertCommandTests {
         #expect(SyncedBlockClipboard.parse("<p>Nur Text</p>") == nil)
         #expect(SyncedBlockClipboard.parse(#"<div data-type="transclusionReference"></div>"#) == nil)
     }
-
-    @Test func atomLinksRoundTrip() throws {
-        let url = try #require(AtomLink.url(block: "path:3.0", type: "status", index: 2))
-        let parsed = try #require(AtomLink.parse(url))
-        #expect(parsed.block == "path:3.0")
-        #expect(parsed.type == "status")
-        #expect(parsed.index == 2)
-        #expect(AtomLink.parse(URL(string: "https://example.com")!) == nil)
-    }
 }

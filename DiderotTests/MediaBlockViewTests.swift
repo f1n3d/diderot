@@ -57,7 +57,8 @@ struct MediaBlockViewTests {
     /// no spinner (a formula doesn't flash), the same player (a paused video keeps its place). Lists refresh without
     /// the spinner; here the server answers only once. Only a player that failed to load (offline) is replaced, to
     /// retry: here the audio's file is missing, the video's exists. The video's readiness isn't awaited: on the
-    /// simulator it waits for the Mac's audio output, which sometimes stalls.
+    /// simulator it waits for the Mac's audio output, which sometimes stalls. A diagram's island remembers its height by
+    /// the diagram's address.
     @Test(arguments: [("pdf", 1), ("drawio", 1), ("mathBlock", 0), ("video", 0), ("audio", 0), ("subpages", 2), ("transclusionReference", 2)])
     func keepsItsContentOnReturn(type: String, requests: Int) async throws {
         let server = URL(string: "https://\(type).docmost.invalid")!
@@ -74,8 +75,9 @@ struct MediaBlockViewTests {
             try AVAudioFile(forWriting: file, settings: format.settings).write(from: silence)
         }
         let media = type == "video" || type == "audio"
-        let node = PMNode(type: type, attrs: ["src": .string(media ? file.absoluteString : "/api/files/f/\(type)"), "text": .string("x^2"),
-                                              "sourcePageId": .string("s"), "transclusionId": .string("t")])
+        // A diagram's address changes with the drawing: Docmost adds the time of its last save.
+        let src = media ? file.absoluteString : type == "drawio" ? "/api/files/f/drawio?t=1763712000000" : "/api/files/f/\(type)"
+        let node = PMNode(type: type, attrs: ["src": .string(src), "text": .string("x^2"), "sourcePageId": .string("s"), "transclusionId": .string("t")])
         let block = try #require(ContentParser.parse(PMNode(type: "doc", content: [node])).blocks.first)
         let navigation = ReaderNavigation()
         var appearances = 0
@@ -97,6 +99,15 @@ struct MediaBlockViewTests {
             appearances == 1 && !spinner(in: window) && players(in: host).count == (media ? 1 : 0)
                 && players(in: host).allSatisfy { ($0.currentItem?.status == .failed) == (type == "audio") }
         })
+        if type == "drawio" {
+            // By its address, not its page: that holds the whole SVG, some MB for a drawing with pictures pasted in, and
+            // hashing it each time the island was built held up the main thread.
+            let typeSize = try #require(DynamicTypeSize(window.traitCollection.preferredContentSizeCategory))
+            let island = try #require(webViews(in: window).first)
+            func remembered() -> CGFloat? { WebIslandView.lastHeight(of: src, width: island.bounds.width.rounded(), typeSize: typeSize) }
+            #expect(await until { remembered() != nil }, "the height isn't remembered by the diagram's address")
+            #expect(remembered() == island.bounds.height)
+        }
         let before = players(in: host)
         // A re-rendered formula or diagram loads a new page without this mark; its spinner can flash between polls.
         let islands = webViews(in: window)
@@ -390,24 +401,6 @@ struct MediaBlockViewTests {
         #expect(LargeURLProtocol.requests.withLock { $0[server.host()!] ?? 0 } == asked)
         #expect(await self.tap(tap, in: window) { LargeURLProtocol.requests.withLock { $0[server.host()!] ?? 0 } > asked }, "loads after the tap")
         #expect(await until { !labels(in: window).contains { $0.contains(tap) } }, "and asks no more")
-    }
-
-    /// A diagram's island remembers its height by the diagram's address, which changes with the drawing (Docmost adds
-    /// the time of its last save): its page holds the whole SVG, some MB for a drawing with pictures pasted in, and
-    /// hashing that each time the island was built held up the main thread.
-    @Test func aDiagramsHeightIsRememberedByItsAddress() async throws {
-        let server = URL(string: "https://height.docmost.invalid")!
-        OnceURLProtocol.requests.withLock { $0[server.host()!] = nil }
-        let src = "/api/files/f/drawio?t=1763712000000"
-        let window = try show("drawio", src: src, server: server, protocolClass: OnceURLProtocol.self)
-        defer { window.isHidden = true }
-        let typeSize = try #require(DynamicTypeSize(window.traitCollection.preferredContentSizeCategory))
-        func remembered() -> CGFloat? {
-            guard let island = webViews(in: window).first else { return nil }
-            return WebIslandView.lastHeight(of: src, width: island.bounds.width.rounded(), typeSize: typeSize)
-        }
-        #expect(await until { !webViews(in: window).isEmpty && !spinner(in: window) && remembered() != nil }, "remembered by its address")
-        #expect(remembered() == webViews(in: window).first?.bounds.height)
     }
 
     /// What stands in after a failed load: a tap card for a file over the limit, the reason for a failure, nothing

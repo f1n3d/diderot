@@ -154,36 +154,22 @@ struct PageTreeStoreTests {
         #expect(await calls.list == ["root/-", "A/-", "A/c2"])
     }
 
-    /// A push or tab switch cancels the space view's first load (nothing cached): the tree loads again when the view
-    /// reappears instead of keeping the error.
-    @Test func loadRootIfNeededRetriesAfterAFailure() async {
+    /// A push or tab switch cancels the space view's first load (nothing cached), as a cancelled request or a cancelled
+    /// task: the tree loads again when the view reappears, instead of keeping the error or the spinner.
+    @Test(arguments: [URLError(.cancelled) as any Error, CancellationError()]) func cancelledFirstLoadStartsAgain(error: any Error) async {
         let calls = Calls()
         let store = PageTreeStore(spaceId: "s") { parent, cursor in
             await calls.record(parent ?? "root", cursor)
-            if await calls.list.count == 1 { throw URLError(.cancelled) }
+            if await calls.list.count == 1 { throw error }
             return Paginated(items: [SidebarPage(id: "A", title: "A")], meta: PaginationMeta(hasNextPage: false, nextCursor: nil))
         }
 
         await store.loadRootIfNeeded()
         #expect(store.rootPages.isEmpty)
+        if case .loading = store.rootState { Issue.record("the spinner stays") }
         await store.loadRootIfNeeded()
         #expect(store.visibleRows.map(\.id) == ["A"])
         #expect(await calls.list == ["root/-", "root/-"])
-    }
-
-    /// A first load cancelled by a push or tab switch starts again when the space shows again; the spinner stayed.
-    @Test func cancelledFirstLoadStartsAgain() async {
-        let calls = Calls()
-        let store = PageTreeStore(spaceId: "s") { parent, cursor in
-            await calls.record(parent ?? "root", cursor)
-            if await calls.list.count == 1 { throw CancellationError() }
-            return Paginated(items: [SidebarPage(id: "A", title: "A")], meta: PaginationMeta(hasNextPage: false, nextCursor: nil))
-        }
-
-        await store.loadRootIfNeeded()
-        guard case .idle = store.rootState else { Issue.record("still loading: \(store.rootState)"); return }
-        await store.loadRootIfNeeded()
-        #expect(store.visibleRows.map(\.id) == ["A"])
     }
 
     /// The same with a tree saved on an earlier visit: the saved copy showed as the current tree, and as loaded, so
@@ -355,27 +341,8 @@ struct PageTreeStoreTests {
         #expect(store.rootState.value == nil)
     }
 
-    /// A page expanded while a refresh runs stays expanded with the level its tap loaded.
-    @Test func reloadKeepsAPageExpandedMeanwhile() async {
-        let levels = ["root": [page("A", children: true), page("B", children: true)], "A": [page("A1", parent: "A")], "B": [page("B1", parent: "B")]]
-        let box = StoreBox()
-        let store = PageTreeStore(spaceId: "s") { parent, _ in
-            // The refresh reloads A's level, and B is expanded right then.
-            if parent == "A", let store = box.store {
-                box.store = nil
-                await store.toggle("B")
-            }
-            return Paginated(items: levels[parent ?? "root"] ?? [], meta: PaginationMeta(hasNextPage: false, nextCursor: nil))
-        }
-
-        await store.loadRootIfNeeded()
-        await store.toggle("A")
-        box.store = store
-        await store.reload()
-        #expect(store.visibleRows.map(\.id) == ["A", "A1", "B", "B1"])
-    }
-
-    /// A page tapped while a refresh runs shows its current subpages, not the ones it had before it was collapsed.
+    /// A page tapped while a refresh runs stays expanded with the level its tap loaded: its current subpages, not the
+    /// ones it had before it was collapsed.
     @Test func reloadShowsCurrentSubpagesOfAPageExpandedMeanwhile() async {
         let levels = ["root": [page("A", children: true), page("K", children: true), page("Z")], "A": [page("A1", parent: "A")], "K": [page("K2", parent: "K")]]
         let box = StoreBox()
@@ -395,25 +362,6 @@ struct PageTreeStoreTests {
         box.store = store
         await store.reload()
         #expect(store.visibleRows.map(\.id) == ["A", "A1", "K", "K2", "Z"])
-    }
-
-    /// Two quick changes start two refreshes and the first finishes last: the tree keeps the second one's data.
-    @Test func olderReloadFinishingLastKeepsTheNewerTree() async {
-        let box = StoreBox()
-        let store = PageTreeStore(spaceId: "s") { _, _ in
-            var id = "new"
-            // The first refresh's root call runs the second refresh before returning its older data.
-            if let store = box.store {
-                box.store = nil
-                await store.reload()
-                id = "old"
-            }
-            return Paginated(items: [SidebarPage(id: id, title: id)], meta: PaginationMeta(hasNextPage: false, nextCursor: nil))
-        }
-
-        box.store = store
-        await store.reload()
-        #expect(store.visibleRows.map(\.id) == ["new"])
     }
 
     /// A refresh loads the open levels of a depth side by side: one after another, ten open pages took ten round trips.
@@ -441,17 +389,19 @@ struct PageTreeStoreTests {
         #expect(store.visibleRows.map(\.id) == ["A", "A1", "B", "B1", "C", "C1"])
     }
 
-    /// A refresh a newer one replaced sends nothing more: it went on reloading every open level, then dropped them.
-    @Test func replacedReloadSendsNothingMore() async {
+    /// Two quick changes start two refreshes and the first finishes last: the tree keeps the second one's data, and the
+    /// first sends nothing more. It went on reloading every open level, then dropped them.
+    @Test func replacedReloadKeepsTheNewerTreeAndSendsNothingMore() async {
         let levels = ["root": [page("A", children: true)], "A": [page("A1", parent: "A")]]
         let box = StoreBox()
         let log = EventLog()
         let store = PageTreeStore(spaceId: "s") { parent, _ in
             log.events.append(parent ?? "root")
-            // The first refresh's root call runs the second refresh before it returns.
+            // The first refresh's root call runs the second refresh before it returns its older data.
             if parent == nil, let store = box.store {
                 box.store = nil
                 await store.reload()
+                return Paginated(items: [page("old")], meta: PaginationMeta(hasNextPage: false, nextCursor: nil))
             }
             return Paginated(items: levels[parent ?? "root"] ?? [], meta: PaginationMeta(hasNextPage: false, nextCursor: nil))
         }

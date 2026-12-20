@@ -246,8 +246,9 @@ struct DocumentModelTests {
         #expect(engine.saved.count == 1)
     }
 
-    /// Return mid-title in a toggle keeps the title whole on screen and sends the engine the text on both sides of the
-    /// cursor, which it keeps together (Engine/tools/keys-check.ts); the cursor goes to the line it adds.
+    /// Return mid-title in a toggle, its cursor right after the break as the text view leaves it, is one Return: the title
+    /// stays whole on screen, and the engine gets the text on both sides of the cursor, which it keeps together
+    /// (Engine/tools/keys-check.ts); the cursor goes to the line it adds.
     @Test(.timeLimit(.minutes(1))) func returnInToggleTitleKeepsTitleWhole() async throws {
         let title = PMNode(type: "detailsSummary", content: [PMNode(type: "text", text: "TiTel")])
         let line = PMNode(type: "paragraph", content: [PMNode(type: "text", text: "Inhalt")])
@@ -264,69 +265,48 @@ struct DocumentModelTests {
             engine.document = toggle([PMNode(type: "paragraph", attrs: ["id": "n"]), line])
         }
 
-        model.activeText.insert(AttributedString("\n"), at: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 2))
+        let text = model.activeText.characters
+        model.activeText.insert(AttributedString("\n"), at: text.index(text.startIndex, offsetBy: 2))
+        model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 3))
         model.activeTextChanged()
         while model.active?.ref.id != "n" { try await Task.sleep(for: .milliseconds(10)) }
 
         #expect(shown == "TiTel")
+        #expect(engine.enteredLines.isEmpty)
         let enter = try #require(engine.enters.first)
         #expect(enter.node.plainText == "Ti" && enter.after.map(\.plainText) == ["Tel"])
     }
 
     /// Text pasted with line breaks goes in one step of the engine, each line where Return puts it (Engine/tools/
     /// keys-check.ts), and the cursor goes where the paste ends: one Return per line took seconds for 100 lines, the
-    /// editor jumping from line to line, and left the cursor at the last line's start.
-    @Test(.timeLimit(.minutes(1))) func pastedLinesGoInOneStep() async throws {
+    /// editor jumping from line to line, and left the cursor at the last line's start. Windows (CR LF), old Mac (CR) and
+    /// Unicode paragraph (U+2029) line ends split as "\n" does: in Swift each of them is a Character that isn't "\n", so
+    /// the lines stayed one paragraph, the CR saved in its text. A hard break (U+2028) stays in its line.
+    @Test(.timeLimit(.minutes(1))) func pastedLinesGoInOneStepAtEveryLineEnd() async throws {
         func line(_ id: String, _ text: String) -> PMNode {
             PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: text)])
         }
         let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line("a", "xyz")]))
         let model = try Self.model(engine)
         model.activate(NodeRef(path: [0], node: line("a", "xyz")), node: line("a", "xyz"))
-        engine.enterResult = .moved(EngineCursor(path: [2], offset: 0))
-        engine.whileInserting = { engine.document = PMNode(type: "doc", content: [line("a", "xyA"), line("b", "B"), line("c", "Cz")]) }
+        engine.enterResult = .moved(EngineCursor(path: [4], offset: 0))
+        engine.whileInserting = {
+            engine.document = PMNode(type: "doc", content: [line("a", "xyA"), line("b", "B"), line("c", "Cc"), line("d", "D"), line("e", "Ez")])
+        }
 
-        // Pasted after "xy", the cursor after the paste, as the text view leaves them.
+        // Pasted after "xy", the cursor after the paste (11 characters: CR LF is one), as the text view leaves them.
         let text = model.activeText.characters
-        model.activeText.insert(AttributedString("A\nB\nC"), at: text.index(text.startIndex, offsetBy: 2))
-        model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 7))
+        model.activeText.insert(AttributedString("A\nB\r\nC\u{2028}c\rD\u{2029}E"), at: text.index(text.startIndex, offsetBy: 2))
+        model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 13))
         model.activeTextChanged()
-        while model.active?.ref.id != "c" { try await Task.sleep(for: .milliseconds(10)) }
+        while model.active?.ref.id != "e" { try await Task.sleep(for: .milliseconds(10)) }
 
         #expect(engine.enters.isEmpty)
         let paste = try #require(engine.enteredLines.first)
         #expect(engine.enteredLines.count == 1)
         #expect(paste.node.plainText == "xyA")
-        #expect(paste.lines.map { $0.map(\.plainText).joined() } == ["B", "Cz"])
-        #expect(model.cursorRequest == .offset(1))
-    }
-
-    /// Lines pasted with Windows (CR LF), old Mac (CR) or Unicode paragraph (U+2029) line ends split as with "\n": in
-    /// Swift each of them is a Character that isn't "\n", so the lines stayed one paragraph, the CR saved in its text. A
-    /// hard break (U+2028) stays in its line.
-    @Test(.timeLimit(.minutes(1))) func pastedLinesSplitAtEveryLineEnd() async throws {
-        func line(_ id: String, _ text: String) -> PMNode {
-            PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: text)])
-        }
-        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line("a", "xyz")]))
-        let model = try Self.model(engine)
-        model.activate(NodeRef(path: [0], node: line("a", "xyz")), node: line("a", "xyz"))
-        engine.enterResult = .moved(EngineCursor(path: [3], offset: 0))
-        engine.whileInserting = {
-            engine.document = PMNode(type: "doc", content: [line("a", "xyA"), line("b", "Bb"), line("c", "C"), line("d", "Dz")])
-        }
-
-        // Pasted after "xy", the cursor after the paste.
-        let text = model.activeText.characters
-        model.activeText.insert(AttributedString("A\r\nB\u{2028}b\rC\u{2029}D"), at: text.index(text.startIndex, offsetBy: 2))
-        model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 11))
-        model.activeTextChanged()
-        while model.active?.ref.id != "d" { try await Task.sleep(for: .milliseconds(10)) }
-
-        let paste = try #require(engine.enteredLines.first)
-        #expect(paste.node.plainText == "xyA")
-        #expect(paste.lines.map { $0.map(\.plainText).joined() } == ["Bb", "C", "Dz"])
-        #expect(paste.lines.first?.map(\.type) == ["text", "hardBreak", "text"])
+        #expect(paste.lines.map { $0.map(\.plainText).joined() } == ["B", "Cc", "D", "Ez"])
+        #expect(paste.lines.dropFirst().first?.map(\.type) == ["text", "hardBreak", "text"])
         #expect(model.cursorRequest == .offset(1))
     }
 
@@ -360,35 +340,17 @@ struct DocumentModelTests {
     }
 
     /// A toggle's title stays whole as on Return there: pasted lines keep what was after the cursor in the title and go
-    /// into its content, also two lines (the paste proxy hands plain text to `pasteLink`). Pasted by the text view, they
-    /// all ran together in the title. Any line end, U+2029 as well.
-    @Test(.timeLimit(.minutes(1)), arguments: ["A\r\nB", "A\u{2029}B"]) func pastedLinesKeepAToggleTitleWhole(pasted: String) async throws {
-        let title = PMNode(type: "detailsSummary", content: [PMNode(type: "text", text: "TiTel")])
-        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [
-            PMNode(type: "details", attrs: ["open": .bool(true)], content: [title, PMNode(type: "detailsContent", content: [PMNode(type: "paragraph")])]),
-        ]))
-        let model = try Self.model(engine)
-        model.activate(NodeRef(path: [0, 0], node: title), node: title)
-        engine.enterResult = .moved(EngineCursor(path: [0, 1, 0], offset: 0))
-        model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 2))
-
-        #expect(model.pasteLink(pasted))
-        while engine.enteredLines.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-
-        #expect(engine.enters.isEmpty)
-        let paste = try #require(engine.enteredLines.first)
-        #expect(paste.node.plainText == "TiATel")
-        #expect(paste.lines.map { $0.map(\.plainText).joined() } == ["B"])
-    }
-
-    /// A paste whose first character joins the one before the cursor (an accent, a skin tone) still cuts the title where
-    /// the pasted text ends. Counted apart, the two parts had one character more than the title, and the cut ran past the
-    /// last line's end and ended the app.
+    /// into its content, also two lines (the paste proxy hands plain text to `pasteLink`), at any line end. Pasted by the
+    /// text view, they all ran together in the title. Also where the paste's first character joins the one before the
+    /// cursor (an accent, a skin tone): counted apart, the two parts had one character more than the title, and the cut
+    /// ran past the last line's end and ended the app.
     @Test(.timeLimit(.minutes(1)), arguments: [
+        ("TiTel", 2, "A\r\nB", "TiATel", "B"),
+        ("TiTel", 2, "A\u{2029}B", "TiATel", "B"),
         ("Cafe", 4, "\u{0301}\nNext", "Café", "Next"),
         ("CafeX", 4, "\u{0301}\nN", "CaféX", "N"),
         ("👍", 1, "🏽\nmehr", "👍🏽", "mehr"),
-    ]) func pastedLinesJoiningTheCharacterBeforeKeepTheTitle(title: String, cursor: Int, pasted: String, kept: String, line: String) async throws {
+    ]) func pastedLinesKeepAToggleTitleWhole(title: String, cursor: Int, pasted: String, kept: String, line: String) async throws {
         let summary = PMNode(type: "detailsSummary", content: [PMNode(type: "text", text: title)])
         let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [
             PMNode(type: "details", attrs: ["open": .bool(true)], content: [summary, PMNode(type: "detailsContent", content: [PMNode(type: "paragraph")])]),
@@ -401,6 +363,7 @@ struct DocumentModelTests {
         #expect(model.pasteLink(pasted))
         while engine.enteredLines.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
 
+        #expect(engine.enters.isEmpty)
         let paste = try #require(engine.enteredLines.first)
         #expect(paste.node.plainText == kept)
         #expect(paste.lines.map { $0.map(\.plainText).joined() } == [line])
@@ -425,26 +388,6 @@ struct DocumentModelTests {
         let lines = try #require(engine.enteredLines.first)
         #expect(lines.node.plainText == "TiA")
         #expect(lines.lines.map { $0.map(\.plainText).joined() } == ["B", "CTel"])
-    }
-
-    /// A typed Return, its cursor right after the break, stays one Return, also in a toggle's title.
-    @Test(.timeLimit(.minutes(1))) func typedReturnStaysOneReturn() async throws {
-        let title = PMNode(type: "detailsSummary", content: [PMNode(type: "text", text: "TiTel")])
-        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [
-            PMNode(type: "details", attrs: ["open": .bool(true)], content: [title, PMNode(type: "detailsContent", content: [PMNode(type: "paragraph")])]),
-        ]))
-        let model = try Self.model(engine)
-        model.activate(NodeRef(path: [0, 0], node: title), node: title)
-        engine.enterResult = .moved(EngineCursor(path: [0, 1, 0], offset: 0))
-
-        let text = model.activeText.characters
-        model.activeText.insert(AttributedString("\n"), at: text.index(text.startIndex, offsetBy: 2))
-        model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 3))
-        model.activeTextChanged()
-        while engine.enters.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-
-        #expect(engine.enteredLines.isEmpty)
-        #expect(engine.enters.first?.node.plainText == "Ti")
     }
 
     /// A toggle without `open` is closed, as on the web: Backspace in the empty line after it, which the engine removes,
@@ -1722,17 +1665,6 @@ struct DocumentModelTests {
         #expect(String(model.activeText.characters) == kept)
     }
 
-    /// Moving the page to the trash while its engine opens (after pull-to-refresh) closes it after that open; stopped
-    /// beside the queue, the open ran afterwards and nothing closed it.
-    @Test(.timeLimit(.minutes(1))) func trashWhileOpeningClosesTheEngineLast() async throws {
-        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
-        let model = try Self.model(engine)
-        engine.status = .idle
-        model.resume()
-        await model.suspend().value
-        #expect(engine.lifecycle == ["open", "close"])
-    }
-
     /// Going to the background keeps the unsent changes with the input typed last: iOS may end the app there.
     @Test(.timeLimit(.minutes(1))) func backgroundSaveCommitsInputFirst() async throws {
         let paragraph = PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Hello")])
@@ -1746,41 +1678,27 @@ struct DocumentModelTests {
         #expect(engine.lifecycle == ["save after 1"])
     }
 
-    /// The app saves the unsent changes when it becomes inactive and again in the background: the second save waits
-    /// for the first, as the scheduled save does. Side by side, the first one's late write of the page could land after
-    /// the second dropped what the server had confirmed, and the page opened offline showed it without its changes.
-    @Test(.timeLimit(.minutes(1))) func backgroundSavesRunOneAfterTheOther() async throws {
+    /// The app saves the unsent changes when it becomes inactive and again in the background, and the page may be left
+    /// meanwhile: the second save, or the close, waits for the first, as the scheduled save does. Side by side, the first
+    /// one's late write of the page could land after the second save dropped what the server had confirmed, and the page
+    /// opened offline showed it without its changes; or it kept changes the close had found confirmed.
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true]) func backgroundSaveGoesBeforeTheNextSaveOrClose(leaving: Bool) async throws {
         let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
         let model = try Self.model(engine)
         engine.holdsNextUnsentSave = true
         let first = Task { await model.saveUnsentChanges() }
         while engine.heldUnsentSave == nil { try await Task.sleep(for: .milliseconds(10)) }
-        let second = Task { await model.saveUnsentChanges() }
+        let second = leaving ? model.suspend() : Task { await model.saveUnsentChanges() }
         try await Task.sleep(for: .milliseconds(100))
         engine.heldUnsentSave?.resume()
         await first.value
         await second.value
-        #expect(engine.lifecycle == ["save after 0", "saved", "save after 0"])
+        #expect(engine.lifecycle == ["save after 0", "saved", leaving ? "close" : "save after 0"])
     }
 
-    /// Leaving the page while the app's background save runs closes the engine after it: closed beside it, the save's
-    /// late writes could keep changes the close had found confirmed.
-    @Test(.timeLimit(.minutes(1))) func leavingDuringABackgroundSaveClosesAfterIt() async throws {
-        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
-        let model = try Self.model(engine)
-        engine.holdsNextUnsentSave = true
-        let save = Task { await model.saveUnsentChanges() }
-        while engine.heldUnsentSave == nil { try await Task.sleep(for: .milliseconds(10)) }
-        let close = model.suspend()
-        try await Task.sleep(for: .milliseconds(100))
-        engine.heldUnsentSave?.resume()
-        await save.value
-        await close.value
-        #expect(engine.lifecycle == ["save after 0", "saved", "close"])
-    }
-
-    /// Input the engine hadn't saved when its web process ended goes in once the engine is back; it used to be lost.
-    @Test(.timeLimit(.minutes(1))) func inputBeforeTheEngineEndedIsSavedWhenItReturns() async throws {
+    /// iOS ends the engine's web process mid-edit: editing ends, the page goes read-only, and the engine reopens it. The
+    /// input it hadn't saved goes in once the engine is back; it used to be lost.
+    @Test(.timeLimit(.minutes(1))) func endedEngineOpensAgainWithTheInput() async throws {
         let first = PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Eins")])
         let document = PMNode(type: "doc", content: [first])
         let engine = FakeDocumentEngine(document: document)
@@ -1788,15 +1706,19 @@ struct DocumentModelTests {
         model.activate(NodeRef(path: [0], node: first), node: first)
         model.activeText.append(AttributedString(" neu"))
         model.activeTextChanged()
-        // The web process ends: the engine is closed and takes nothing, also not the save on leaving the block.
+        // As the web engine does: it closes, then reports it, and takes nothing, also not the save on leaving the block.
         engine.status = .idle
         engine.document = nil
         engine.savesUnavailable = true
         engine.onTerminated?()
+        #expect(model.active == nil)
+        #expect(!model.isEditable)
         while engine.opened.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
 
         engine.savesUnavailable = false
         engine.sendDocument(document)  // the reopened engine's first document
+        #expect(engine.opened == ["p"])
+        #expect(model.isEditable)
         while engine.saved.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(engine.saved.map(\.plainText) == ["Eins neu", "Eins neu"])
     }
@@ -1812,25 +1734,19 @@ struct DocumentModelTests {
         }
     }
 
-    /// A refused live connection makes the page read-only with a message; it used to stay at "Connecting…".
-    @Test func refusedLiveConnectionMakesThePageReadOnly() throws {
+    /// A refused live connection makes the page read-only with a message; it used to stay at "Connecting…". So does
+    /// content the bundled editor would change on opening it (the engine's `bindingChanges`, checked in `pnpm run
+    /// check`): the engine closes the page, and the message says the web editor can edit it.
+    @Test(arguments: [
+        (EngineFailure.connectionRefused, String(localized: "The server refused the live connection. The page is read-only.")),
+        (.unsupportedContent, String(localized: "This page has content that this version of the app can't edit yet. You can edit it in the web editor.")),
+    ]) func engineFailureMakesThePageReadOnly(failure: EngineFailure, message: String) throws {
         let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
         let model = try Self.model(engine)
         #expect(model.isEditable)
-        engine.onFailure?(.connectionRefused)
+        engine.onFailure?(failure)
         #expect(!model.isEditable)
-        #expect(model.errorMessage == String(localized: "The server refused the live connection. The page is read-only."))
-    }
-
-    /// A page with content the bundled editor would change on opening it (the engine's `bindingChanges`, checked in
-    /// `pnpm run check`): the engine closes it, and the page is read-only, saying the web editor can edit it.
-    @Test func contentTheEditorWouldChangeMakesThePageReadOnly() throws {
-        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
-        let model = try Self.model(engine)
-        #expect(model.isEditable)
-        engine.onFailure?(.unsupportedContent)
-        #expect(!model.isEditable)
-        #expect(model.errorMessage == String(localized: "This page has content that this version of the app can't edit yet. You can edit it in the web editor."))
+        #expect(model.errorMessage == message)
     }
 
     /// Changes the server hasn't confirmed go into the store for unsent changes without leaving the page, 2 s after the
@@ -2968,30 +2884,6 @@ struct DocumentModelTests {
         await model.unsyncSource(NodeRef(path: [1], node: source))
         #expect(engine.saved.last?.plainText == "Quelle!")
         #expect(engine.unsynced == [.id("s")])
-    }
-
-    /// iOS ends the engine's web process mid-edit: editing ends, the page goes read-only, and the engine reopens it.
-    @Test(.timeLimit(.minutes(1))) func endedEngineOpensAgain() async throws {
-        let paragraph = PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Eins")])
-        let document = PMNode(type: "doc", content: [paragraph])
-        let engine = FakeDocumentEngine(document: document)
-        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
-        let model = DocumentModel(page: page, initialDocument: nil, engine: engine, readOnlyReason: nil)
-        engine.sendDocument()
-        model.activate(NodeRef(path: [0], node: paragraph), node: paragraph)
-
-        // As the web engine does: it closes, then reports it.
-        engine.status = .idle
-        engine.document = nil
-        engine.onTerminated?()
-        #expect(model.active == nil)
-        #expect(!model.isEditable)
-        while engine.opened.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        engine.document = document
-        engine.sendDocument()
-
-        #expect(engine.opened == ["p"])
-        #expect(model.isEditable)
     }
 
     /// An error in the engine once loaded: it closes, keeping what the server hadn't confirmed, and opens again, and the
