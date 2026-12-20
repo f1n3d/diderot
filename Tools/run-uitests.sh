@@ -23,6 +23,29 @@ cd "$(dirname "$0")/.."
 umask 077
 mkdir -p Tools/.cache && chmod 700 Tools/.cache
 
+# One UI run at a time on this Mac, from any checkout: two share the simulator and the dev instance, and each deletes
+# the other's test page. A lock left by a run that was killed goes with the next run.
+LOCK="${TMPDIR:-/tmp}/diderot-uitests.lock"
+if ! mkdir "$LOCK" 2> /dev/null; then
+  HOLDER=$(cat "$LOCK/pid" 2> /dev/null || true)
+  if [ -n "$HOLDER" ] && kill -0 "$HOLDER" 2> /dev/null; then
+    echo "A UI run is going already (PID $HOLDER): one at a time" >&2
+    exit 1
+  fi
+  rm -rf "$LOCK" && mkdir "$LOCK"
+fi
+echo $$ > "$LOCK/pid"
+# What runs beside the script ends with it, however it ends.
+cleanup() {
+  # Waited for once ended: bash then doesn't print the job's whole text as "Terminated".
+  for job in "${KEYBOARD_KEEPER:-}" "${WATCHDOG:-}"; do [ -z "$job" ] || { kill "$job"; wait "$job"; } 2> /dev/null || true; done
+  [ -z "${COLLEAGUE:-}" ] || rm -rf "$COLLEAGUE"
+  rm -rf "$LOCK"
+}
+trap cleanup EXIT
+# The whole suite takes over an hour: the Mac doesn't go to sleep meanwhile.
+caffeinate -i -w $$ &
+
 [ $# -eq 0 ] || { echo "run-uitests.sh takes no page ID any more: it makes the test page anew (see its head)" >&2; exit 1; }
 SPACE_SLUG="${DOCMOST_UITEST_SPACE_SLUG:-demo}"
 PAGE_TITLE="${DOCMOST_UITEST_PAGE_TITLE:-Editor-Test}"
@@ -61,7 +84,6 @@ else
   # Until the script ends, however it ends.
   (while kill -0 $$ 2> /dev/null && perl -e 'sleep 3'; do keyboard_stays_up 2> /dev/null || true; done) &
   KEYBOARD_KEEPER=$!
-  trap 'kill "$KEYBOARD_KEEPER" 2> /dev/null || true' EXIT
 fi
 
 # The user the tests sign in as: the admin from .env, unless DOCMOST_DEBUG_EMAIL and DOCMOST_DEBUG_PASSWORD say
@@ -437,7 +459,6 @@ while os.path.isdir(folder):
             open(os.path.join(folder, name[:-5] + ".done"), "w").close()
     time.sleep(0.2)
 PY
-trap 'rm -rf "$COLLEAGUE"; [ -z "${KEYBOARD_KEEPER:-}" ] || kill "$KEYBOARD_KEEPER" 2> /dev/null || true' EXIT
 export TEST_RUNNER_DOCMOST_UITEST_COLLEAGUE="$COLLEAGUE"
 
 export TEST_RUNNER_DOCMOST_DEBUG_SERVER="${DOCMOST_DEBUG_SERVER-$DEFAULT_SERVER}"
@@ -478,11 +499,46 @@ fi
 TEST_FAILED=0
 RUN_START=$(date "+%Y-%m-%d %H:%M:%S")
 RUN_OUTPUT="Tools/.cache/uitests-output.log"
+# xcodebuild at times hangs once the last test has ended, with the tests' runner gone: after 90 s of that it is ended.
+# The runner is a process on the Mac in the simulator only.
+(seen=0 gone=0
+ while kill -0 $$ 2> /dev/null && perl -e 'sleep 5'; do
+   if pgrep -f DiderotUITests-Runner > /dev/null; then seen=1 gone=0
+   elif [ "$seen" = 1 ]; then
+     gone=$((gone + 5))
+     if [ "$gone" -ge 90 ]; then
+       echo "$(date +%H:%M:%S) xcodebuild hung after the tests: ended" >&2
+       pkill -P $$ -x xcodebuild || true
+       seen=0 gone=0
+     fi
+   fi
+ done) &
+WATCHDOG=$!
+# Besides each test's result, the lines that say a test was ended: at its allowance, or with the app or the runner.
 xcodebuild -project Diderot.xcodeproj -scheme DiderotUI -configuration Debug \
   -destination "id=$UDID" -derivedDataPath "$DERIVED" -resultBundlePath "$RESULTS" \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -collect-test-diagnostics never \
   -allowProvisioningUpdates -allowProvisioningDeviceRegistration ${ONLY_ARGS[@]+"${ONLY_ARGS[@]}"} test 2>&1 \
-  | grep --line-buffered -E "Test Case .* (passed|failed|skipped)|error:|XCTAssert|\*\* TEST" | tee "$RUN_OUTPUT" || TEST_FAILED=1
+  | grep --line-buffered -E "Test Case .* (passed|failed|skipped)|error:|XCTAssert|\*\* TEST|Restarting after|exceeded execution time|crashed" \
+  | tee "$RUN_OUTPUT" || TEST_FAILED=1
+{ kill "$WATCHDOG"; wait "$WATCHDOG"; } 2> /dev/null || true
+# No test at all: ONLY named none, and every check below would be left out of a run that passed.
+if ! grep -qE "Test Case .* (passed|failed|skipped)" "$RUN_OUTPUT"; then
+  echo "No test ran: ONLY takes EditorUITests/test16_… or a class, without DiderotUITests/" >&2
+  TEST_FAILED=1
+fi
+# The tests that failed, from the result bundle: one ended at its allowance or with the runner may have no line above.
+xcrun xcresulttool get test-results tests --path "$RESULTS" 2> /dev/null | python3 -c '
+import json, sys
+def walk(node):
+    if node.get("nodeType") == "Test Case" and node.get("result") == "Failed":
+        why = next((c.get("name", "") for c in node.get("children", []) if c.get("nodeType") == "Failure Message"), "")
+        print("Failed:", node.get("nodeIdentifier") or node.get("name"), "-", why[:300])
+    for child in node.get("children", []):
+        walk(child)
+for node in json.load(sys.stdin).get("testNodes", []):
+    walk(node)
+' || true
 
 mkdir -p "$ATTACHMENTS"
 xcrun xcresulttool export attachments --path "$RESULTS" --output-path "$ATTACHMENTS" >/dev/null 2>&1 || true
@@ -1045,11 +1101,11 @@ fi
 
 # Content Docmost 0.98 introduced (EditorUITests test109), on 0.98 and newer only.
 if docmost_098; then
-  python3 - "$STAMP" "$PAGE" <<'PY' || CHECKS_FAILED=1
+  python3 - "$STAMP" "$PAGE" "${RUN_START%% *}" <<'PY' || CHECKS_FAILED=1
 import datetime, sys
 from dev_api import session
 from uitest_checks import report
-stamp, page = sys.argv[1], sys.argv[2]
+stamp, page, started = sys.argv[1], sys.argv[2], sys.argv[3]
 doc = session().call("pages/info", {"pageId": page, "format": "json"})["content"]
 def text(node):
     return (node.get("text") or "") + "".join(text(child) for child in node.get("content") or [])
@@ -1059,11 +1115,13 @@ def nodes(node, kind):
         found += nodes(child, kind)
     return found
 # test109: two dates inserted, the second removed through its sheet: one left, today's (the device's day, as the web's).
+# A run that went past midnight may have inserted the day it started.
 termin = next((b for b in nodes(doc, "paragraph") if ("Termin" + stamp) in text(b)), {})
 dates = [(n.get("attrs") or {}).get("date") for n in nodes(termin, "date")]
 today = datetime.date.today().isoformat()
 checks = [
-    ("EditorUITests/test109_Dates", "Date: one date node, " + today + ", in Termin" + stamp + " (" + str(dates) + ")", dates == [today]),
+    ("EditorUITests/test109_Dates", "Date: one date node, " + today + ", in Termin" + stamp + " (" + str(dates) + ")",
+     len(dates) == 1 and dates[0] in (started, today)),
 ]
 sys.exit(0 if report(checks) else 1)
 PY
