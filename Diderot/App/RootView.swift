@@ -28,6 +28,7 @@ struct RootView: View {
             }
         }
         .preferredColorScheme(appearance.colorScheme)
+        .themeAccent()
         .task {
             await session.restoreAtLaunch()
             await session.sendPendingLogouts()
@@ -60,11 +61,12 @@ struct RootView: View {
 
 /// While the saved sign-in is restored: the app icon and name; a spinner only once it takes a moment.
 private struct LaunchView: View {
+    @AppStorage(AppTheme.key) private var theme = AppTheme.sage
     @State private var showsProgress = false
 
     var body: some View {
         VStack(spacing: 16) {
-            Image("AppLogo")
+            theme.logo
                 .resizable()
                 .frame(width: 112, height: 112)
                 .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))

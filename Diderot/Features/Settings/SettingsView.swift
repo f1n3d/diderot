@@ -52,6 +52,9 @@ struct SettingsView: View {
                             }
                         }
                     }
+                    Section("App Icon") {
+                        AppIconPicker()
+                    }
                     Section {
                         Toggle("Load Content from Other Servers", isOn: $loadsOtherServers)
                     } header: {

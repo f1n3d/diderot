@@ -392,6 +392,7 @@ struct SpaceView: View {
     private var newPageLabel: some View {
         Image(systemName: "plus")
             .font(.body.weight(.semibold))
+            .foregroundStyle(Color.onAccent)
             .frame(width: 20, height: 20)
     }
 

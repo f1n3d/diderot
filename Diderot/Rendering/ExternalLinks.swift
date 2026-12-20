@@ -10,31 +10,32 @@ extension View {
         modifier(ExternalLinks())
     }
 
-    /// A sheet whose links open as the page's do (`opensExternalLinks`). Presented with `sheet`, a sheet got the handler
-    /// of the view that showed it, which can't present over it: its links did nothing. The app presents its sheets,
-    /// full-screen covers and popovers only through these (`Tools/check-project.sh` checks it).
+    /// A sheet whose links open as the page's do (`opensExternalLinks`), in the theme's accent (`themeAccent`).
+    /// Presented with `sheet`, a sheet got the handler of the view that showed it, which can't present over it: its
+    /// links did nothing. The app presents its sheets, full-screen covers and popovers only through these
+    /// (`Tools/check-project.sh` checks it).
     func linkSheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
                                   @ViewBuilder content: @escaping () -> Content) -> some View {
-        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().opensExternalLinks() }
+        sheet(isPresented: isPresented, onDismiss: onDismiss) { content().opensExternalLinks().themeAccent() }
     }
 
     func linkSheet<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                                       @ViewBuilder content: @escaping (Item) -> Content) -> some View {
-        sheet(item: item, onDismiss: onDismiss) { content($0).opensExternalLinks() }
+        sheet(item: item, onDismiss: onDismiss) { content($0).opensExternalLinks().themeAccent() }
     }
 
     func linkFullScreenCover<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil,
                                             @ViewBuilder content: @escaping () -> Content) -> some View {
-        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss) { content().opensExternalLinks() }
+        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss) { content().opensExternalLinks().themeAccent() }
     }
 
     func linkFullScreenCover<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                                                 @ViewBuilder content: @escaping (Item) -> Content) -> some View {
-        fullScreenCover(item: item, onDismiss: onDismiss) { content($0).opensExternalLinks() }
+        fullScreenCover(item: item, onDismiss: onDismiss) { content($0).opensExternalLinks().themeAccent() }
     }
 
     func linkPopover<Content: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {
-        popover(isPresented: isPresented) { content().opensExternalLinks() }
+        popover(isPresented: isPresented) { content().opensExternalLinks().themeAccent() }
     }
 
     /// Links tapped in here go to `handle`, with `outside` (the enclosing `opensExternalLinks()`) for those that leave

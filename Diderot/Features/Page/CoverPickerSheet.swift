@@ -197,7 +197,7 @@ private struct CoverTile<Content: View>: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.footnote)
                             .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, Color.accentColor)
+                            .foregroundStyle(Color.onAccent, Color.accentColor)
                             .padding(6)
                     }
                 }

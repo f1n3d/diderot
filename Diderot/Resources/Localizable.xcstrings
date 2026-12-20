@@ -746,6 +746,16 @@
         }
       }
     },
+    "App Icon": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-Symbol"
+          }
+        }
+      }
+    },
     "Appearance": {
       "localizations": {
         "de": {
@@ -1233,6 +1243,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Datei auswählen"
+          }
+        }
+      }
+    },
+    "Classic": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassisch"
           }
         }
       }
@@ -3773,6 +3793,16 @@
         }
       }
     },
+    "Moss Graphite": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moos-Graphit"
+          }
+        }
+      }
+    },
     "Move Image Down": {
       "localizations": {
         "de": {
@@ -4981,6 +5011,16 @@
         }
       }
     },
+    "Plum Grey": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pflaumengrau"
+          }
+        }
+      }
+    },
     "Presentation Mode": {
       "localizations": {
         "de": {
@@ -5561,6 +5601,16 @@
         }
       }
     },
+    "Sage": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salbeigrün"
+          }
+        }
+      }
+    },
     "Save Position": {
       "localizations": {
         "de": {
@@ -6041,6 +6091,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schiefer"
+          }
+        }
+      }
+    },
+    "Slate Blue": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schieferblau"
           }
         }
       }
@@ -7585,6 +7645,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ansicht"
+          }
+        }
+      }
+    },
+    "Warm Stone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warmes Stein"
           }
         }
       }

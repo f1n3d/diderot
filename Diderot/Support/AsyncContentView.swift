@@ -61,6 +61,7 @@ struct ErrorStateView: View {
                 Task { await retry() }
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.onAccent)
         }
     }
 }

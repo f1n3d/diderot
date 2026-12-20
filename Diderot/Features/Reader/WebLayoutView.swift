@@ -13,6 +13,7 @@ struct WebLayoutView: View {
     @State private var page: WebPage
     @State private var isReady = false
     @Environment(\.openURL) private var openURL
+    @AppStorage(AppTheme.key) private var theme = AppTheme.sage
 
     init(html: String, title: String, serverURL: URL, token: String?) {
         self.html = html
@@ -35,7 +36,8 @@ struct WebLayoutView: View {
                 limit.openOutside = { [openURL] in openURL($0) }
                 await installCookie()
                 let loadsOtherServers = UserDefaults.standard.bool(forKey: RenderContext.loadsOtherServersKey)
-                page.load(html: Self.wrap(html, title: title, loadsOtherServers: loadsOtherServers), baseURL: serverURL)
+                page.load(html: Self.wrap(html, title: title, loadsOtherServers: loadsOtherServers, accent: theme.accentHex),
+                          baseURL: serverURL)
                 isReady = true
             }
     }
@@ -46,7 +48,8 @@ struct WebLayoutView: View {
     }
 
     /// Minimal stylesheet so the exported HTML is readable and follows the system appearance.
-    static func wrap(_ body: String, title: String, loadsOtherServers: Bool) -> String {
+    static func wrap(_ body: String, title: String, loadsOtherServers: Bool,
+                     accent: (light: String, dark: String)) -> String {
         let escapedTitle = title
             .replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
@@ -64,16 +67,17 @@ struct WebLayoutView: View {
         <meta http-equiv="Content-Security-Policy" content="script-src 'none'\(media)">
         <meta name="color-scheme" content="light dark">
         <style>
-          :root { color-scheme: light dark; }
+          :root { color-scheme: light dark; --accent: \(accent.light); }
+          @media (prefers-color-scheme: dark) { :root { --accent: \(accent.dark); } }
           body { font: -apple-system-body; font-family: -apple-system, system-ui; line-height: 1.5;
                  margin: 16px; max-width: 760px; word-wrap: break-word; }
           img, video, iframe { max-width: 100%; height: auto; }
           pre { overflow-x: auto; padding: 12px; background: rgba(127,127,127,0.12); border-radius: 8px; }
           code { font-family: ui-monospace, Menlo, monospace; font-size: 0.92em; }
-          blockquote { border-left: 3px solid rgba(10,132,255,0.6); margin: 0; padding-left: 12px; }
+          blockquote { border-left: 3px solid color-mix(in srgb, var(--accent) 60%, transparent); margin: 0; padding-left: 12px; }
           table { border-collapse: collapse; } td, th { border: 1px solid rgba(127,127,127,0.4); padding: 6px 8px; }
-          [data-type="callout"] { padding: 12px; border-radius: 10px; background: rgba(10,132,255,0.12); }
-          a { color: #0a84ff; }
+          [data-type="callout"] { padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+          a { color: var(--accent); }
         </style>
         </head>
         <body><h1>\(escapedTitle)</h1>\(body)</body>

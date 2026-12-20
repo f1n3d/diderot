@@ -127,7 +127,7 @@ struct WorkspaceLogoView: View {
             .overlay {
                 Text(String(name.prefix(1)).uppercased())
                     .font(.system(size: size * 0.55, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color.onAccent)
             }
             .accessibilityHidden(true)
     }
