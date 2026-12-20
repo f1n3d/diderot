@@ -254,13 +254,11 @@ enum WebEditorStores {
         // Removing a store doesn't set WebKit up, getting the default one does. Without that, removing before any web
         // view existed in this launch (another user signing in right at launch) crashed inside WebKit.
         _ = WKWebsiteDataStore.default()
-        do {
-            try await WKWebsiteDataStore.remove(forIdentifier: identifier)
-        } catch {
-            // In use (an editor still open): empty it instead; the store itself goes with the next sign-out there.
-            let store = WKWebsiteDataStore(forIdentifier: identifier)
-            await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
-        }
+        // Emptied first: removing a store whose cookies this launch only read (`removeLeftoverAuthCookies`) took its
+        // files and left the cookies in memory until the app ended, where the next sign-in with that store got them.
+        await WKWebsiteDataStore(forIdentifier: identifier).removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        // In use (an editor still open), it stays, empty; the store itself goes with the next sign-out there.
+        try? await WKWebsiteDataStore.remove(forIdentifier: identifier)
     }
 
     /// Removes the server's web editor cache, not its own storage: the web client keeps the edits the server doesn't
