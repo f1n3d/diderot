@@ -6,6 +6,7 @@ struct RootView: View {
     @Environment(AppNavigation.self) private var appNavigation
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppearanceSetting.key) private var appearance = AppearanceSetting.system
+    @AppStorage(AppTheme.key) private var theme = AppTheme.sage
     /// Link that arrived while the app couldn't open it (`AppSession.opensLinks`), e.g. the launch link before the
     /// server is known.
     @State private var queuedURL: URL?
@@ -28,6 +29,13 @@ struct RootView: View {
             }
         }
         .preferredColorScheme(appearance.colorScheme)
+        .themeAccent()
+        .onChange(of: theme, initial: true) { _, theme in
+            // Alerts, dialogs and system menus are UIKit's: they take the window's tint, not SwiftUI's accent.
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                scene.windows.forEach { $0.tintColor = UIColor(theme.accent) }
+            }
+        }
         .task {
             await session.restoreAtLaunch()
             await session.sendPendingLogouts()
@@ -60,11 +68,12 @@ struct RootView: View {
 
 /// While the saved sign-in is restored: the app icon and name; a spinner only once it takes a moment.
 private struct LaunchView: View {
+    @AppStorage(AppTheme.key) private var theme = AppTheme.sage
     @State private var showsProgress = false
 
     var body: some View {
         VStack(spacing: 16) {
-            Image("AppLogo")
+            theme.logo
                 .resizable()
                 .frame(width: 112, height: 112)
                 .clipShape(RoundedRectangle(cornerRadius: 25, style: .continuous))

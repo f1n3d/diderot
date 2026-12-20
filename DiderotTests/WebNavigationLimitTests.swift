@@ -113,7 +113,8 @@ struct WebNavigationLimitTests {
             var configuration = WebPage.Configuration()
             configuration.urlSchemeHandlers[URLScheme("diderot-test")!] = log
             let page = WebPage(configuration: configuration)
-            let html = WebLayoutView.wrap(body, title: "Page", loadsOtherServers: loadsOtherServers)
+            let html = WebLayoutView.wrap(body, title: "Page", loadsOtherServers: loadsOtherServers,
+                                          accent: AppTheme.sage.accentHex)
             for try await _ in page.load(html: html, baseURL: home) {}
             // The requests that go out are waited for; those that mustn't get a second to show up.
             let expected = loadsOtherServers ? 2 : 1

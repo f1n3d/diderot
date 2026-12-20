@@ -1,20 +1,30 @@
-// Prepares the app icon and the launch screen's logo from Design/diderot_icon.png, which shows the icon as a rounded
-// tile on a dark backdrop. iOS wants the tile edge to edge and rounds it itself, so this cuts out the largest square
-// just inside the tile (without its light edge), scales it and continues the tile's color into the corners. For GitHub
-// it also writes the icon with transparent corners (README) and the link preview, which is uploaded by hand under
-// Settings › General › Social preview (GitHub has no API for it).
+// Prepares the app icons and the in-app logos from the mockups in Design/, which show each icon as a rounded tile on a
+// dark backdrop. iOS wants the tile edge to edge and rounds it itself, so this cuts out the largest square just inside
+// the tile (without its light edge), scales it and continues the tile's color into the corners. Each theme (see
+// `AppTheme`) has a light icon and, if drawn, a dark one; the first is the primary icon. For GitHub it also writes the
+// primary icon with transparent corners (README) and the link preview, which is uploaded by hand under Settings ›
+// General › Social preview (GitHub has no API for it).
 //
-//   swift Tools/icon/prepare-icon.swift Design/diderot_icon.png Diderot/Resources/Assets.xcassets Docs
+//   swift Tools/icon/prepare-icon.swift Design Diderot/Resources/Assets.xcassets Docs
 import AppKit
 import CoreGraphics
 
+/// Theme name (as in `AppTheme`), light mockup, dark mockup.
+let themes: [(name: String, light: String, dark: String?)] = [
+    ("Sage", "diderot_icon_final_salbeigr_n.jpeg", "diderot_icon_dark_salbeigr_n.jpeg"),
+    ("Slate", "diderot_icon_final_schieferblau.jpeg", "diderot_icon_dark_schieferblau.jpeg"),
+    ("Stone", "diderot_icon_final_warmes_stein.jpeg", "diderot_icon_dark_warmes_stein.jpeg"),
+    ("Plum", "diderot_icon_final_pflaumengrau.jpeg", "diderot_icon_dark_pflaumengrau.jpeg"),
+    ("Moss", "diderot_icon_final_moos_graphit.jpeg", "diderot_icon_dark_moos_graphit.jpeg"),
+    ("Classic", "diderot_icon.png", nil),
+]
+
 let arguments = CommandLine.arguments
-guard arguments.count == 4,
-      let source = NSImage(contentsOfFile: arguments[1])?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-else {
-    print("Usage: swift Tools/icon/prepare-icon.swift <source.png> <Assets.xcassets> <Docs>")
+guard arguments.count == 4 else {
+    print("Usage: swift Tools/icon/prepare-icon.swift <Design> <Assets.xcassets> <Docs>")
     exit(1)
 }
+let design = arguments[1], assets = arguments[2], docs = arguments[3]
 
 /// An RGB bitmap, with transparency if asked; its rows lie top to bottom in memory.
 func bitmap(width: Int, height: Int, transparent: Bool = false) -> CGContext {
@@ -29,28 +39,36 @@ func pixels(_ context: CGContext) -> UnsafeMutablePointer<UInt8> {
     context.data!.bindMemory(to: UInt8.self, capacity: context.width * context.height * 4)
 }
 
-// Find the tile: everything clearly greener than the neutral backdrop.
-let input = bitmap(width: source.width, height: source.height)
-input.draw(source, in: CGRect(x: 0, y: 0, width: source.width, height: source.height))
-let sourcePixels = pixels(input)
-func greenness(_ p: UnsafeMutablePointer<UInt8>, _ width: Int, _ x: Int, _ y: Int) -> Int {
-    let index = (y * width + x) * 4
-    return Int(p[index + 1]) - max(Int(p[index]), Int(p[index + 2]))
-}
-var (left, right, top, bottom) = (source.width, 0, source.height, 0)
-for y in 0..<source.height {
-    for x in 0..<source.width where greenness(sourcePixels, source.width, x, y) > 12 {
-        (left, right, top, bottom) = (min(left, x), max(right, x), min(top, y), max(bottom, y))
+/// The largest square inside the mockup's tile, centered, a little in from its light edge.
+func tileSquare(_ path: String) -> CGImage {
+    guard let source = NSImage(contentsOfFile: path)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        print("Can't read \(path)")
+        exit(1)
     }
+    let input = bitmap(width: source.width, height: source.height)
+    input.draw(source, in: CGRect(x: 0, y: 0, width: source.width, height: source.height))
+    let p = pixels(input)
+    func pixel(_ x: Int, _ y: Int) -> [Int] {
+        let index = (y * source.width + x) * 4
+        return [Int(p[index]), Int(p[index + 1]), Int(p[index + 2])]
+    }
+    // The tile's light edge stands out from the backdrop at its lit top and left, dark tiles included; the backdrop's
+    // noise stays below 20. Walk the middle row and column in to it. On the shadowed side the edge can vanish (the
+    // dark Moss tile, the classic one), but the tile sits centered, so that side mirrors the lit one.
+    let backdrop = pixel(10, 10)
+    func isTile(_ x: Int, _ y: Int) -> Bool { zip(pixel(x, y), backdrop).map { abs($0 - $1) }.max()! > 25 }
+    let left = (0..<source.width / 2).first { isTile($0, source.height / 2) }!
+    let top = (0..<source.height / 2).first { isTile(source.width / 2, $0) }!
+    let (right, bottom) = (source.width - 1 - left, source.height - 1 - top)
+    let inset = 8
+    let side = min(right - left, bottom - top) - 2 * inset
+    let cropX = (left + right - side) / 2
+    let cropY = (top + bottom - side) / 2
+    print("\((path as NSString).lastPathComponent): tile \(right - left + 1) × \(bottom - top + 1) at \(left), \(top); square \(side) at \(cropX), \(cropY)")
+    return source.cropping(to: CGRect(x: cropX, y: cropY, width: side, height: side))!
 }
-// The largest square inside the tile, centered, a little in from the light edge.
-let inset = 8
-let side = min(right - left, bottom - top) - 2 * inset
-let cropX = (left + right - side) / 2
-let cropY = (top + bottom - side) / 2
-let crop = source.cropping(to: CGRect(x: cropX, y: cropY, width: side, height: side))!
 
-func render(size: Int) -> CGImage {
+func render(_ crop: CGImage, size: Int) -> CGImage {
     let context = bitmap(width: size, height: size)
     context.interpolationQuality = .high
     context.draw(crop, in: CGRect(x: 0, y: 0, width: size, height: size))
@@ -85,6 +103,10 @@ func write(_ image: CGImage, to path: String) throws {
     print("\(image.width) × \(image.height) → \(path)")
 }
 
+func write(_ text: String, to path: String) throws {
+    try text.write(toFile: path, atomically: true, encoding: .utf8)
+}
+
 /// The icon as iOS shows it: rounded, with transparent corners.
 func rounded(_ icon: CGImage) -> CGImage {
     let rect = CGRect(x: 0, y: 0, width: icon.width, height: icon.height)
@@ -95,10 +117,10 @@ func rounded(_ icon: CGImage) -> CGImage {
     return context.makeImage()!
 }
 
-/// GitHub's link preview (1280 × 640): the icon beside the name and what the app is, on the icon's green.
-func socialPreview() -> CGImage {
+/// GitHub's link preview (1280 × 640): the icon beside the name and what the app is, on the icon's color.
+func socialPreview(_ crop: CGImage) -> CGImage {
     let context = bitmap(width: 1280, height: 640)
-    let icon = render(size: 400)
+    let icon = render(crop, size: 400)
     // The tile's color at its top left, darker, so the icon stands out a little.
     let sample = bitmapWithImage(icon)
     let corner = pixels(sample)
@@ -124,9 +146,38 @@ func bitmapWithImage(_ image: CGImage) -> CGContext {
     return context
 }
 
-let assets = arguments[2], docs = arguments[3]
-try write(render(size: 1024), to: "\(assets)/AppIcon.appiconset/icon-1024.png")
-try write(render(size: 360), to: "\(assets)/AppLogo.imageset/app-logo.png")
-try write(rounded(render(size: 256)), to: "\(docs)/icon.png")
-try write(socialPreview(), to: "\(docs)/social-preview.png")
-print("Tile \(right - left + 1) × \(bottom - top + 1) at \(left), \(top); square \(side) at \(cropX), \(cropY)")
+/// An asset catalog image entry, for the dark appearance if `appearance` is given.
+func entry(_ file: String, appearance: String? = nil, icon: Bool) -> String {
+    let appearances = appearance.map { #""appearances" : [ { "appearance" : "luminosity", "value" : "\#($0)" } ], "# } ?? ""
+    let size = icon ? #", "platform" : "ios", "size" : "1024x1024""# : ""
+    return #"    { \#(appearances)"filename" : "\#(file)", "idiom" : "universal"\#(size) }"#
+}
+
+func contents(_ entries: [String]) -> String {
+    "{\n  \"images\" : [\n\(entries.joined(separator: ",\n"))\n  ],\n  \"info\" : { \"author\" : \"xcode\", \"version\" : 1 }\n}\n"
+}
+
+let fileManager = FileManager.default
+for (index, theme) in themes.enumerated() {
+    let light = tileSquare("\(design)/\(theme.light)")
+    let dark = theme.dark.map { tileSquare("\(design)/\($0)") }
+    // The home screen's icon; the tinted one is made from the dark icon (a light letter on a dark tile).
+    let iconSet = "\(assets)/\(index == 0 ? "AppIcon" : "AppIcon-\(theme.name)").appiconset"
+    try fileManager.createDirectory(atPath: iconSet, withIntermediateDirectories: true)
+    try write(render(light, size: 1024), to: "\(iconSet)/icon-1024.png")
+    if let dark { try write(render(dark, size: 1024), to: "\(iconSet)/icon-1024-dark.png") }
+    let darkIcon = dark == nil ? "icon-1024.png" : "icon-1024-dark.png"
+    try write(contents([entry("icon-1024.png", icon: true), entry(darkIcon, appearance: "dark", icon: true),
+                        entry(darkIcon, appearance: "tinted", icon: true)]), to: "\(iconSet)/Contents.json")
+    // The same for the app's own views (settings, launch), which can't load an app icon set.
+    let logoSet = "\(assets)/AppLogo-\(theme.name).imageset"
+    try fileManager.createDirectory(atPath: logoSet, withIntermediateDirectories: true)
+    try write(render(light, size: 360), to: "\(logoSet)/logo.png")
+    if let dark { try write(render(dark, size: 360), to: "\(logoSet)/logo-dark.png") }
+    try write(contents([entry("logo.png", icon: false)] + (dark == nil ? [] : [entry("logo-dark.png", appearance: "dark", icon: false)])),
+              to: "\(logoSet)/Contents.json")
+    if index == 0 {
+        try write(rounded(render(light, size: 256)), to: "\(docs)/icon.png")
+        try write(socialPreview(light), to: "\(docs)/social-preview.png")
+    }
+}

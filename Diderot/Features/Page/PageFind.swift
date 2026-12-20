@@ -339,7 +339,7 @@ struct PageFindBar: View {
             } label: {
                 Text(verbatim: "Aa")
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(find.matchCase ? Color.white : Color.primary)
+                    .foregroundStyle(find.matchCase ? Color.onAccent : Color.primary)
                     .frame(minWidth: 32, minHeight: 32)
                     .background(find.matchCase ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             }

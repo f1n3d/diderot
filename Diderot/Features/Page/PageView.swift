@@ -181,6 +181,7 @@ struct PageView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.title2.weight(.semibold))
+                        .foregroundStyle(Color.onAccent)
                         .frame(width: 52, height: 52)
                 }
                 .buttonStyle(.glassProminent)

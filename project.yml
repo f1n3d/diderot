@@ -41,6 +41,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.f1n3d.diderot
         PRODUCT_NAME: Diderot
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # The other icons a user can choose (AppTheme); Xcode lists them in Info.plist.
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         INFOPLIST_FILE: Config/Info.plist
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor

@@ -252,8 +252,9 @@ struct MediaLoaderTests {
         DiskCache(scope: "media", baseDirectory: FileManager.default.temporaryDirectory.appending(path: "media-loader-tests-\(UUID().uuidString)"))
     }
 
+    /// Up to 15 s: the cache is capped at utility priority, which took over 4 s on a busy CI runner.
     private func poll(_ condition: () async -> Bool) async -> Bool {
-        for _ in 0..<400 {
+        for _ in 0..<1500 {
             if await condition() { return true }
             try? await Task.sleep(for: .milliseconds(10))
         }
