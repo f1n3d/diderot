@@ -16,7 +16,7 @@ extension AppSessionRaceTests {
             await session.signOut()
             // On a slow machine (CI) removing the web data takes longer than the first request's timeout, so the first
             // sign-out returns while the second is still switching to b.
-            for _ in 0..<600 where session.ready == nil { try await Task.sleep(for: .milliseconds(100)) }
+            await until { session.ready != nil }
             #expect(session.ready?.server.url == b)
             #expect(try store.loadAccounts().sessions.map(\.serverURL) == [b])
             await removeCaches()
@@ -310,16 +310,11 @@ extension AppSessionRaceTests {
             let later = Mutex<Task<Void, Never>?>(nil), loadedMeanwhile = Mutex(false)
             StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/users/me" }
             defer { StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil } }
-            // The start's user request gets its answer once the later call has loaded the session, or after 5 s.
+            // The start's user request gets its answer once the later call has loaded the session, or after a minute.
             StubURLProtocol.beforeNextAnswer.withLock {
                 $0 = {
                     later.withLock { $0 = Task { @MainActor in await session.reconnectIfNeeded() } }
-                    let deadline = ContinuousClock.now + .seconds(5)
-                    while ContinuousClock.now < deadline,
-                          await MainActor.run(body: { session.ready?.restoredOffline == true }) {
-                        try? await Task.sleep(for: .milliseconds(10))
-                    }
-                    let loaded = await MainActor.run { session.ready?.restoredOffline == false }
+                    let loaded = await until { await MainActor.run { session.ready?.restoredOffline == false } }
                     loadedMeanwhile.withLock { $0 = loaded }
                 }
             }

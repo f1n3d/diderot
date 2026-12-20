@@ -252,15 +252,6 @@ struct MediaLoaderTests {
         DiskCache(scope: "media", baseDirectory: FileManager.default.temporaryDirectory.appending(path: "media-loader-tests-\(UUID().uuidString)"))
     }
 
-    /// Up to 15 s: the cache is capped at utility priority, which took over 4 s on a busy CI runner.
-    private func poll(_ condition: () async -> Bool) async -> Bool {
-        for _ in 0..<1500 {
-            if await condition() { return true }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        return await condition()
-    }
-
     private var requests: Int { FileServer.state.withLock { $0.requests } }
     private var stopped: Int { FileServer.state.withLock { $0.stopped } }
 
@@ -275,22 +266,22 @@ struct MediaLoaderTests {
         #expect(try await session.data(from: image, maxBytes: 5_000)?.count == 2_000)
     }
 
-    /// A picture of 1 MB is there at once: read byte by byte on the main actor (the app's default), it took 12 s.
+    /// A picture of 5 MB is there at once: read byte by byte on the main actor (the app's default), 1 MB took 12 s.
     @Test func aLargeThumbnailLoadsFast() async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [FileServer.self]
         let session = URLSession(configuration: configuration)
-        FileServer.state.withLock { $0.answer = (200, Data(repeating: 7, count: 1_000_000)) }
+        FileServer.state.withLock { $0.answer = (200, Data(repeating: 7, count: 5_000_000)) }
         let start = ContinuousClock.now
-        #expect(try await session.data(from: image, maxBytes: 5_000_000)?.count == 1_000_000)
-        #expect(ContinuousClock.now - start < .seconds(8))
+        #expect(try await session.data(from: image, maxBytes: 10_000_000)?.count == 5_000_000)
+        #expect(ContinuousClock.now - start < .seconds(30))
     }
 
     @Test func oneDownloadForAllWhoWait() async throws {
         FileServer.state.withLock { $0.holds = true }
         let loader = loader(), image = image
         let waiting = (0..<3).map { _ in Task { try await loader.file(for: image) } }
-        #expect(await poll { requests == 1 })
+        #expect(await until { requests == 1 })
         try await Task.sleep(for: .milliseconds(100))
         #expect(requests == 1)
 
@@ -312,9 +303,9 @@ struct MediaLoaderTests {
         FileServer.state.withLock { $0.holds = true }
         let loader = loader(), image = image
         let first = Task { try await loader.file(for: image) }, second = Task { try await loader.file(for: image) }
-        #expect(await poll { requests == 1 })
+        #expect(await until { requests == 1 })
         // Both wait before one leaves.
-        try await Task.sleep(for: .milliseconds(100))
+        #expect(await until { await loader.waiterCount == 2 })
 
         first.cancel()
         await #expect(throws: CancellationError.self) { _ = try await first.value }
@@ -323,7 +314,7 @@ struct MediaLoaderTests {
 
         second.cancel()
         await #expect(throws: CancellationError.self) { _ = try await second.value }
-        #expect(await poll { stopped == 1 })
+        #expect(await until { stopped == 1 })
 
         // Shown again, it loads anew.
         FileServer.state.withLock { $0.holds = false }
@@ -406,8 +397,10 @@ struct MediaLoaderTests {
                                               ofItemAtPath: stored.path(percentEncoded: false))
 
         // One more photo, as large as the largest file the cache takes here.
-        _ = try await loader(cache: cache, maxCachedBytes: 4).file(for: image)
-        #expect(await poll { await cache.totalSize() <= 300 << 20 })
+        let loader = loader(cache: cache, maxCachedBytes: 4)
+        _ = try await loader.file(for: image)
+        await loader.capping?.value
+        #expect(await cache.totalSize() <= 300 << 20)
         #expect(await cache.dataFile(key: "image/opened") == nil)
         #expect(await cache.dataFile(key: "image/\(image.absoluteString)") != nil, "the newest stays")
         #expect(await cache.read(String.self, key: CacheKey.currentUser) == "u1")

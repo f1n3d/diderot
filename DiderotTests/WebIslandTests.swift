@@ -28,7 +28,7 @@ struct WebIslandTests {
         host.rootView = ScrolledIsland(html: html, away: true)
         try await Task.sleep(for: .milliseconds(awayMilliseconds))
         host.rootView = ScrolledIsland(html: html, away: false)
-        #expect(await poll { height() > 48 }, "back in view, it renders and measures")
+        #expect(await until { height() > 48 }, "back in view, it renders and measures")
         try await Task.sleep(for: .seconds(2))
         #expect(height() > 48, "the render scrolled away leaves that height")
     }
@@ -41,16 +41,6 @@ struct WebIslandTests {
         #expect(WebIslandView.lastHeight(of: html, width: 390, typeSize: .large) == 120)
         #expect(WebIslandView.lastHeight(of: html, width: 600, typeSize: .large) == nil)
         #expect(WebIslandView.lastHeight(of: html, width: 390, typeSize: .xxxLarge) == nil)
-    }
-
-    /// Polls `condition` while SwiftUI lays out, a minute at most. GitHub's runners start web processes slowly: one
-    /// took 15.6 s to launch on November 15, 2026, and the 20 s this waited before ended six seconds after it.
-    private func poll(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<1200 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return false
     }
 
     private func webViews(in view: UIView) -> [WKWebView] {

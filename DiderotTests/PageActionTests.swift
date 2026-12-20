@@ -88,7 +88,7 @@ extension AppSessionRaceTests {
             }
 
             let first = Task { await runner.duplicate(page) }
-            while duplicates() == 0 { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(await until { duplicates() > 0 }, "The duplicate wasn't sent")
             #expect(runner.toast == String(localized: "Duplicating page…"))
             #expect(runner.isCopying(page), "the menu turns Duplicate and Copy to Space off")
             await runner.duplicate(page)
@@ -135,9 +135,7 @@ extension AppSessionRaceTests {
                 }
             } else {
                 StubURLProtocol.unanswered.withLock { $0 = 1 }
-                while !StubURLProtocol.requests.withLock({ $0.contains { $0.hasSuffix("/api/pages/export") } }) {
-                    try await Task.sleep(for: .milliseconds(10))
-                }
+                #expect(await until { StubURLProtocol.requests.withLock { $0.contains { $0.hasSuffix("/api/pages/export") } } })
                 exporting.cancel()
             }
             await exporting.value

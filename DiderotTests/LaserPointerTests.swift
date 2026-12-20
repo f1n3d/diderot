@@ -19,18 +19,18 @@ struct LaserPointerTests {
         let first = CGPoint(x: 60, y: 120)
         let second = CGPoint(x: 200, y: 300)
         position.point = first
-        #expect(await poll { dot(at: first, in: window) }, "at the pointer")
+        #expect(await until { dot(at: first, in: window) }, "at the pointer")
         let before = runs.count
         position.point = second
-        #expect(await poll { dot(at: second, in: window) && !dot(at: first, in: window) }, "follows it")
+        #expect(await until { dot(at: second, in: window) && !dot(at: first, in: window) }, "follows it")
         #expect(runs.count == before, "the views under the dot didn't run again")
         position.point = nil
-        #expect(await poll { !dot(at: second, in: window) }, "goes when the pointer leaves")
+        #expect(await until { !dot(at: second, in: window) }, "goes when the pointer leaves")
 
         position.point = first
-        #expect(await poll { dot(at: first, in: window) })
+        #expect(await until { dot(at: first, in: window) })
         host.rootView = Stage(position: position, isOn: false, runs: runs)
-        #expect(await poll { !dot(at: first, in: window) }, "none while the laser pointer is off")
+        #expect(await until { !dot(at: first, in: window) }, "none while the laser pointer is off")
     }
 
     /// The dot over a view that counts its body's runs, as over the slides. This body hands that view a new closure
@@ -81,14 +81,5 @@ struct LaserPointerTests {
             context?.draw(cgImage, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         }
         return Int(pixel[2]) - Int(pixel[0]) > 60
-    }
-
-    /// Polls `condition` while SwiftUI draws (up to 5 s).
-    private func poll(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<100 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return false
     }
 }

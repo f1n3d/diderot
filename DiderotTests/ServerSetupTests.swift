@@ -42,10 +42,10 @@ extension AppSessionRaceTests {
 
             // Its row reads "Work, a.example.com, u1@example.com"; no other text on the screen holds a's host.
             let host = try #require(a.host())
-            #expect(await poll { element(in: screen.view, containing: host) != nil }, "The server entry doesn't list the saved sign-ins")
+            #expect(await until { element(in: screen.view, containing: host) != nil }, "The server entry doesn't list the saved sign-ins")
             let row = try #require(element(in: screen.view, containing: host))
             #expect(row.accessibilityActivate())
-            #expect(await poll { session.ready != nil }, "The saved sign-in doesn't open")
+            #expect(await until { session.ready != nil }, "The saved sign-in doesn't open")
             #expect(session.ready?.server.url == a && session.ready?.token == "a")
             #expect(try store.pendingLogouts().isEmpty, "A saved sign-in was ended")
             #expect(try store.loadAccounts().sessions.map(\.token).sorted() == ["a", "b"])
@@ -53,15 +53,6 @@ extension AppSessionRaceTests {
         }
 
         // MARK: Helpers
-
-        /// Polls `condition` while SwiftUI lays out (`tries` × 50 ms).
-        private func poll(tries: Int = 200, _ condition: () -> Bool) async -> Bool {
-            for _ in 0..<tries {
-                if condition() { return true }
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-            return false
-        }
 
         /// The first element VoiceOver can reach from `element` whose label holds `text`.
         private func element(in element: NSObject, containing text: String) -> NSObject? {

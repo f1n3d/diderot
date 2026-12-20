@@ -124,9 +124,7 @@ struct EngineConnectionTests {
         #expect(asked.held == [hold])
 
         connection.release(hold)
-        for _ in 0..<100 where engine.released.isEmpty {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await until { !engine.released.isEmpty }
         #expect(engine.released == [hold])
         withExtendedLifetime(owner) {}
     }

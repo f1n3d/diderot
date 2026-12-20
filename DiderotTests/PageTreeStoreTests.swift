@@ -424,7 +424,9 @@ struct PageTreeStoreTests {
         let store = PageTreeStore(spaceId: "s") { parent, _ in
             if let parent {
                 log.events.append("start \(parent)")
-                try await Task.sleep(for: .milliseconds(50))
+                // In the refresh, each waits for the others to start: loaded one after another, the first would wait in
+                // vain. The levels opened one by one before it don't wait.
+                if log.waitsForAll { await until(timeout: .seconds(5)) { log.events.count { $0.hasPrefix("start") } == 3 } }
                 log.events.append("end \(parent)")
             }
             return Paginated(items: levels[parent ?? "root"] ?? [], meta: PaginationMeta(hasNextPage: false, nextCursor: nil))
@@ -433,6 +435,7 @@ struct PageTreeStoreTests {
         await store.loadRootIfNeeded()
         for id in ["A", "B", "C"] { await store.toggle(id) }
         log.events = []
+        log.waitsForAll = true
         await store.reload()
         #expect(log.events.prefix(3).allSatisfy { $0.hasPrefix("start") }, "\(log.events)")
         #expect(store.visibleRows.map(\.id) == ["A", "A1", "B", "B1", "C", "C1"])
@@ -463,7 +466,10 @@ struct PageTreeStoreTests {
     }
 
     private final class StoreBox { var store: PageTreeStore? }
-    private final class EventLog { var events: [String] = [] }
+    private final class EventLog {
+        var events: [String] = []
+        var waitsForAll = false
+    }
     private final class FailureBox { var error: APIError? }
 
     /// Holds a load until `open`, also in a cancelled task: the test's load checks for that afterwards.
@@ -477,12 +483,10 @@ struct PageTreeStoreTests {
             await withCheckedContinuation { waiting.append($0) }
         }
 
-        /// Returns once a load waits here; fails after 10 s. A number of turns was too few on GitHub's runners, where the
-        /// load reads the disk cache first.
+        /// Returns once a load waits here. A number of turns was too few on GitHub's runners, where the load reads the
+        /// disk cache first.
         func untilWaiting() async throws {
-            let deadline = ContinuousClock.now + .seconds(10)
-            while !isWaiting && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
-            try #require(isWaiting, "No load reached the gate")
+            try #require(await until { isWaiting }, "No load reached the gate")
         }
 
         func open() {

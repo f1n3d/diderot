@@ -764,9 +764,7 @@ extension AppSessionRaceTests {
             StubURLProtocol.requests.withLock { $0 = [] }
             StubURLProtocol.unanswered.withLock { $0 = 1 }
             let loading = Task { await model.load() }
-            while !StubURLProtocol.requests.withLock({ $0.contains { $0.hasSuffix("/api/bases/info") } }) {
-                try await Task.sleep(for: .milliseconds(10))
-            }
+            #expect(await until { StubURLProtocol.requests.withLock { $0.contains { $0.hasSuffix("/api/bases/info") } } })
             loading.cancel()
             await loading.value
             StubURLProtocol.unanswered.withLock { $0 = 0 }
@@ -790,13 +788,13 @@ extension AppSessionRaceTests {
             StubURLProtocol.requests.withLock { $0 = [] }
             StubURLProtocol.unanswered.withLock { $0 = 1 }
             let loading = Task { await model.loadRows() }
-            while StubURLProtocol.requests.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(await until { !StubURLProtocol.requests.withLock { $0.isEmpty } })
             loading.cancel()
             let ended = Mutex(false)
             Task { await loading.value; ended.withLock { $0 = true } }
-            try await Task.sleep(for: .seconds(2))
+            // Well before the request's own timeout (30 s), which would end the load even if nothing cancelled it.
+            #expect(await until(timeout: .seconds(10)) { ended.withLock { $0 } }, "The column's request ran on after leaving")
             StubURLProtocol.unanswered.withLock { $0 = 0 }
-            #expect(ended.withLock { $0 }, "The column's request ran on after leaving")
             await removeCaches()
         }
 

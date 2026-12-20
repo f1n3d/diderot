@@ -91,14 +91,14 @@ struct EditorKeysTests {
         model.activate(NodeRef(path: [2], node: heading), node: heading)
         engine.toggleDetailsResult = .moved(EngineCursor(path: [2, 0], offset: 0))
         model.handleKey(.toggleDetails)
-        for _ in 0..<200 where engine.toggledDetails.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        await until { !engine.toggledDetails.isEmpty }
         #expect(engine.toggledDetails == [NodeRef(path: [2], node: heading).target])
 
         // Where no toggle fits and none is around the line (an item's first line), the key does nothing, as on the web.
         engine.conversionKinds = ["bulletList", "orderedList", "taskList"]
         model.activate(NodeRef(path: [0, 0, 0], node: item), node: item)
         engine.sendDocument()
-        for _ in 0..<200 where model.answers?.conversions == nil { try await Task.sleep(for: .milliseconds(10)) }
+        await until { model.answers?.conversions != nil }
         model.handleKey(.toggleDetails)
         try await Task.sleep(for: .milliseconds(50))
         #expect(engine.toggledDetails.count == 1, "the engine was asked where no toggle fits")

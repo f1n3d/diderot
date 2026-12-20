@@ -10,6 +10,9 @@ import DocmostKit
 
 /// A PDF or diagram shows the spinner while it loads, not "could not be loaded": when it loads again after failing
 /// offline, and after a cancelled download. Scrolling past it or leaving the page cancels one; here a new file does.
+/// Three minutes for each: a case that fails for a real reason waits a minute at each look, and seven of them took
+/// about 20 minutes, half of what CI then gave the whole job.
+@Suite(.timeLimit(.minutes(3)))
 struct MediaBlockViewTests {
     /// SwiftUI builds its accessibility tree only while assistive technology is on, so `labels(in:)` finds nothing
     /// on a simulator that never had it. Turns it on for this process as XCUITest does (private, test target only).
@@ -40,10 +43,10 @@ struct MediaBlockViewTests {
         window.isHidden = false
         defer { window.isHidden = true }
         #expect(spinner(in: window))
-        #expect(await poll { !spinner(in: window) }, "offline: could not be loaded")
+        #expect(await until { !spinner(in: window) }, "offline: could not be loaded")
 
         host.rootView = try media("a")
-        #expect(await poll { spinner(in: window) }, "loads again")
+        #expect(await until { spinner(in: window) }, "loads again")
 
         host.rootView = try media("b")
         try await Task.sleep(for: .milliseconds(300))
@@ -90,7 +93,7 @@ struct MediaBlockViewTests {
         window.rootViewController = host
         window.isHidden = false
         defer { window.isHidden = true }
-        #expect(await poll {
+        #expect(await until {
             appearances == 1 && !spinner(in: window) && players(in: host).count == (media ? 1 : 0)
                 && players(in: host).allSatisfy { ($0.currentItem?.status == .failed) == (type == "audio") }
         })
@@ -100,10 +103,10 @@ struct MediaBlockViewTests {
         for island in islands { _ = try await island.evaluateJavaScript("window.kept = true") }
 
         navigation.path.append("Subpage")
-        #expect(await poll { disappearances == 1 })
+        #expect(await until { disappearances == 1 })
         navigation.path.removeLast()
-        #expect(await poll { appearances == 2 })
-        #expect(await !poll(tries: 20) { spinner(in: window) }, "no spinner")
+        #expect(await until { appearances == 2 })
+        #expect(await !until(timeout: .seconds(1)) { spinner(in: window) }, "no spinner")
         for island in islands { #expect(try await island.evaluateJavaScript("window.kept === true") as? Bool == true, "not rendered again") }
         #expect((players(in: host) == before) == (type != "audio"), "same player, unless it failed to load")
         #expect(OnceURLProtocol.requests.withLock { $0[server.host()!, default: 0] } == requests)
@@ -126,7 +129,7 @@ struct MediaBlockViewTests {
         window.rootViewController = host
         window.isHidden = false
         defer { window.isHidden = true }
-        #expect(await poll { players(in: host).count == 1 })
+        #expect(await until { players(in: host).count == 1 })
         #expect(AVAudioSession.sharedInstance().category == .playback)
     }
 
@@ -150,10 +153,10 @@ struct MediaBlockViewTests {
         window.isHidden = false
         defer { window.isHidden = true }
         #expect(spinner(in: window))
-        #expect(await poll { !spinner(in: window) }, "a loaded")
+        #expect(await until { !spinner(in: window) }, "a loaded")
 
         host.rootView = reference(id)
-        #expect(await poll(tries: 20) { spinner(in: window) } == (id != nil), "b loads, an incomplete one doesn't")
+        #expect(await until(timeout: .seconds(1)) { spinner(in: window) } == (id != nil), "b loads, an incomplete one doesn't")
         #expect(labels(in: window).contains(String(localized: "Synced block reference is incomplete.")) == (id == nil))
     }
 
@@ -173,7 +176,7 @@ struct MediaBlockViewTests {
         window.isHidden = false
         defer { window.isHidden = true }
 
-        #expect(await poll { labels(in: window).contains(String(localized: "This synced block contains itself.")) })
+        #expect(await until { labels(in: window).contains(String(localized: "This synced block contains itself.")) })
         try await Task.sleep(for: .seconds(1))
         #expect(SelfReferenceURLProtocol.requests.withLock { $0 } == 1)
     }
@@ -195,7 +198,7 @@ struct MediaBlockViewTests {
         window.isHidden = false
         defer { window.isHidden = true }
 
-        #expect(await poll(tries: 200) { labels(in: window).contains(String(localized: "No subpages.")) }, "\(labels(in: window))")
+        #expect(await until { labels(in: window).contains(String(localized: "No subpages.")) }, "\(labels(in: window))")
         #expect(!spinner(in: window))
         #expect(OnceURLProtocol.requests.withLock { $0[server.host()!] } == nil)
     }
@@ -227,12 +230,12 @@ struct MediaBlockViewTests {
         defer { window.isHidden = true }
 
         let uploading = String(localized: "Uploading \("report.pdf")…", bundle: .main)
-        #expect(await poll(tries: 100) { labels(in: window).contains { $0.contains(uploading) } }, "\(labels(in: window))")
+        #expect(await until { labels(in: window).contains { $0.contains(uploading) } }, "\(labels(in: window))")
         #expect(spinner(in: window))
         #expect(element(in: window) { $0.contains(uploading) }.map { !$0.accessibilityTraits.contains(.button) } == true, "nothing to tap")
 
         host.rootView = try media("/api/files/f/\(type)")
-        #expect(await poll { !labels(in: window).contains { $0.contains(uploading) } }, "the file has come")
+        #expect(await until { !labels(in: window).contains { $0.contains(uploading) } }, "the file has come")
     }
 
     /// A formula is blank after its web process ended (iOS reclaimed its memory in the background, a crash). Coming
@@ -253,7 +256,7 @@ struct MediaBlockViewTests {
         window.rootViewController = host
         window.isHidden = false
         defer { window.isHidden = true }
-        #expect(await poll { appearances == 1 && !spinner(in: window) })
+        #expect(await until { appearances == 1 && !spinner(in: window) })
         let island = try #require(webViews(in: window).first)
         // WebKit's private test hook and process ID; only the tests use them.
         let end = NSSelectorFromString("_killWebContentProcess")
@@ -261,17 +264,17 @@ struct MediaBlockViewTests {
         let process = try #require(island.value(forKey: "_webProcessIdentifier") as? pid_t)
         island.perform(end)
         // 20 s, as before: no web process starts here, and where this one keeps running the test ends itself.
-        let blank = await poll(tries: 400) { island.url == nil }
+        let blank = await until(timeout: .seconds(20)) { island.url == nil }
         if !blank, process > 0, kill(process, 0) == 0 || errno == EPERM {
             try Test.cancel("The web process kept running.")
         }
         try #require(blank, "blank")
 
         navigation.path.append("Subpage")
-        #expect(await poll { disappearances == 1 })
+        #expect(await until { disappearances == 1 })
         navigation.path.removeLast()
-        #expect(await poll { appearances == 2 })
-        #expect(await poll { island.url != nil && !spinner(in: window) }, "rendered again")
+        #expect(await until { appearances == 2 })
+        #expect(await until { island.url != nil && !spinner(in: window) }, "rendered again")
         #expect(try await island.evaluateJavaScript("document.querySelector('.katex') !== null") as? Bool == true)
     }
 
@@ -298,7 +301,7 @@ struct MediaBlockViewTests {
         // The messages are in what a tap on the failed file reads out, with the reason and what the tap does.
         let expected = [String(localized: "Mermaid diagram"), String(localized: "Show source"),
                         String(localized: "Diagram could not be loaded."), String(localized: "Image unavailable")]
-        #expect(await poll { expected.allSatisfy { text in labels(in: window).contains { $0.contains(text) } } }, "\(labels(in: window))")
+        #expect(await until { expected.allSatisfy { text in labels(in: window).contains { $0.contains(text) } } }, "\(labels(in: window))")
     }
 
     /// A tap to load a file from another server holds for that file only: another file in its place (a block above
@@ -322,13 +325,13 @@ struct MediaBlockViewTests {
         window.isHidden = false
         defer { window.isHidden = true }
         func asks(_ name: String) -> Bool { labels(in: window).contains { $0.contains(name) } }
-        #expect(await poll { asks("one.example.net") })
+        #expect(await until { asks("one.example.net") })
         let card = try #require(element(in: window) { $0.contains("one.example.net") })
         #expect(card.accessibilityActivate())
-        #expect(await poll { !asks("one.example.net") && spinner(in: window) }, "loads after the tap")
+        #expect(await until { !asks("one.example.net") && spinner(in: window) }, "loads after the tap")
 
         host.rootView = try media("https://two.example.net/b")
-        #expect(await poll { asks("two.example.net") }, "asks again for another file")
+        #expect(await until { asks("two.example.net") }, "asks again for another file")
     }
 
     /// A file that failed to load says so with the reason and loads again on a tap: an image stayed "unavailable" and
@@ -341,7 +344,7 @@ struct MediaBlockViewTests {
         let window = try show(type, src: "/api/files/a/file", server: server, protocolClass: OfflineURLProtocol.self)
         defer { window.isHidden = true }
         let again = String(localized: "Tap to try again.", bundle: .main)
-        #expect(await poll { labels(in: window).contains { $0.contains(again) } }, "says what a tap does")
+        #expect(await until { labels(in: window).contains { $0.contains(again) } }, "says what a tap does")
         #expect(labels(in: window).contains { $0.contains(URLError(.notConnectedToInternet).localizedDescription) }, "says why")
 
         // Back online (the file takes its time): the tap loads again.
@@ -350,7 +353,7 @@ struct MediaBlockViewTests {
             return state[host]?.requests ?? 0
         }
         #expect(await tap(again, in: window) { OfflineURLProtocol.state.withLock { $0[host]?.requests ?? 0 } > failed }, "loads again")
-        #expect(await poll { spinner(in: window) })
+        #expect(await until { spinner(in: window) })
     }
 
     /// A file that loaded but can't be read (a login page sent as the file) loads anew on a tap: the loader kept it, and
@@ -363,7 +366,7 @@ struct MediaBlockViewTests {
         let window = try show(type, src: "/api/files/a/file", server: server, protocolClass: UnreadableURLProtocol.self)
         defer { window.isHidden = true }
         let again = String(localized: "Tap to try again.", bundle: .main)
-        #expect(await poll { labels(in: window).contains { $0.contains(again) } }, "says what a tap does")
+        #expect(await until { labels(in: window).contains { $0.contains(again) } }, "says what a tap does")
         #expect(await tap(again, in: window) { UnreadableURLProtocol.requests.withLock { $0[host] ?? 0 } > 1 }, "loads again")
     }
 
@@ -376,7 +379,7 @@ struct MediaBlockViewTests {
         let window = try show(type, src: "/api/files/a/file", server: server, protocolClass: LargeURLProtocol.self)
         defer { window.isHidden = true }
         let tap = MediaStandIn.largeDetail(size: nil)
-        #expect(await poll { labels(in: window).contains { $0.contains(tap) } }, "waits for a tap")
+        #expect(await until { labels(in: window).contains { $0.contains(tap) } }, "waits for a tap")
         #expect(!spinner(in: window))
 
         // Coming back into view (the page shown again) doesn't ask the server again.
@@ -386,7 +389,7 @@ struct MediaBlockViewTests {
         try await Task.sleep(for: .milliseconds(500))
         #expect(LargeURLProtocol.requests.withLock { $0[server.host()!] ?? 0 } == asked)
         #expect(await self.tap(tap, in: window) { LargeURLProtocol.requests.withLock { $0[server.host()!] ?? 0 } > asked }, "loads after the tap")
-        #expect(await poll { !labels(in: window).contains { $0.contains(tap) } }, "and asks no more")
+        #expect(await until { !labels(in: window).contains { $0.contains(tap) } }, "and asks no more")
     }
 
     /// A diagram's island remembers its height by the diagram's address, which changes with the drawing (Docmost adds
@@ -403,7 +406,7 @@ struct MediaBlockViewTests {
             guard let island = webViews(in: window).first else { return nil }
             return WebIslandView.lastHeight(of: src, width: island.bounds.width.rounded(), typeSize: typeSize)
         }
-        #expect(await poll { !webViews(in: window).isEmpty && !spinner(in: window) && remembered() != nil }, "remembered by its address")
+        #expect(await until { !webViews(in: window).isEmpty && !spinner(in: window) && remembered() != nil }, "remembered by its address")
         #expect(remembered() == webViews(in: window).first?.bounds.height)
     }
 
@@ -448,13 +451,13 @@ struct MediaBlockViewTests {
         window.isHidden = false
         defer { window.isHidden = true }
 
-        #expect(await poll { imageViews(in: window).contains { $0.image?.images?.count == 3 && $0.window != nil } })
+        #expect(await until { imageViews(in: window).contains { $0.image?.images?.count == 3 && $0.window != nil } })
         let playing = try #require(imageViews(in: window).first { $0.image?.images != nil })
         // UIImageView plays it as an animation of its layer's contents. Both this and the label come after the image is
         // set, on a later layout pass: read once, they were sometimes not there yet within the suite.
-        #expect(await poll { playing.layer.animationKeys()?.isEmpty == false })
+        #expect(await until { playing.layer.animationKeys()?.isEmpty == false })
         #expect(playing.bounds.width > 0 && abs(playing.bounds.width / playing.bounds.height - 4 / 3) < 0.01, "\(playing.bounds)")
-        #expect(await poll { labels(in: window).contains("Screen recording") }, "\(labels(in: window))")
+        #expect(await until { labels(in: window).contains("Screen recording") }, "\(labels(in: window))")
     }
 
     /// One that plays once or a few times, as its file says, stops on its last frame, as the web's `<img>` does, in
@@ -476,8 +479,8 @@ struct MediaBlockViewTests {
         // The image views with its frames (a scroll view may have image views of its own).
         func shown() -> [UIImageView] { imageViews(in: window).filter { $0.image?.images != nil || $0.animationImages != nil } }
         func playing(_ view: UIImageView) -> Bool { view.layer.animationKeys()?.isEmpty == false }
-        #expect(await poll { shown().count == 2 && shown().allSatisfy(playing) })
-        #expect(await poll(tries: 100) { shown().allSatisfy { !playing($0) && $0.image === last } })
+        #expect(await until { shown().count == 2 && shown().allSatisfy(playing) })
+        #expect(await until { shown().allSatisfy { !playing($0) && $0.image === last } })
     }
 
     private func imageViews(in view: UIView) -> [UIImageView] {
@@ -488,7 +491,7 @@ struct MediaBlockViewTests {
     /// Taps the element whose label holds `text` until `done`. Again where needed: SwiftUI may build the view anew
     /// while other tests' windows come and go, and a tap on an element of the view before reaches nothing.
     private func tap(_ text: String, in window: UIWindow, until done: () -> Bool) async -> Bool {
-        await poll {
+        await until {
             if done() { return true }
             _ = element(in: window) { $0.contains(text) }?.accessibilityActivate()
             return false
@@ -552,20 +555,20 @@ struct MediaBlockViewTests {
         window.rootViewController = host
         window.isHidden = false
         defer { window.isHidden = true }
-        try #require(await poll { shows(150) }, "the wide picture at 300 points")
+        try #require(await until { shows(150) }, "the wide picture at 300 points")
         _ = try FileManager.default.replaceItemAt(file, withItemAt: square)
 
         host.rootView = try image(width: 100)
         // Laid out for 100 points, with the wide picture or already the square: the load for 100 began. A moment for it
         // to start, then back.
-        try #require(await poll(tries: 2000, every: .milliseconds(2)) {
+        try #require(await until(timeout: .seconds(4), every: .milliseconds(2)) {
             window.layoutIfNeeded()
             return shows(50) || shows(100)
         })
         try await Task.sleep(for: .milliseconds(10))
         host.rootView = try image(width: 300)
-        #expect(await poll(tries: 100) { shows(150) }, "back at 300 points")
-        #expect(await !poll(tries: 60) { !shows(150) }, "keeps the wide picture")
+        #expect(await until { shows(150) }, "back at 300 points")
+        #expect(await !until(timeout: .seconds(3)) { !shows(150) }, "keeps the wide picture")
     }
 
     /// An image follows its column as it gets narrower (an iPhone turned from landscape to portrait, an iPad's window
@@ -600,25 +603,13 @@ struct MediaBlockViewTests {
         window.rootViewController = host
         window.isHidden = false
         defer { window.isHidden = true }
-        try #require(await poll { shows(wide) && spinner(in: window) != loads }, "in the wide column: \(height)")
+        try #require(await until { shows(wide) && spinner(in: window) != loads }, "in the wide column: \(height)")
 
         host.rootView = image(in: 200)
-        #expect(await poll(tries: 100) { shows(100) }, "narrower with its column: \(height)")
+        #expect(await until { shows(100) }, "narrower with its column: \(height)")
         host.rootView = image(in: 300)
-        #expect(await poll(tries: 100) { shows(wide) }, "wider again: \(height)")
+        #expect(await until { shows(wide) }, "wider again: \(height)")
         #expect(spinner(in: window) != loads)
-    }
-
-    /// Polls `condition` while SwiftUI lays out (`tries` × `interval`, a minute by default; a met condition ends the
-    /// wait at once). GitHub's runners start web processes far slower than a Mac: in three of about 130 runs from
-    /// November 8 to 15, 2026 one took 15 to 22 s to launch, and the 20 s this waited before ended as the launch did
-    /// (`keepsItsContentOnReturn`) or four seconds after it (`formulaRendersAgainAfterItsWebProcessEnded`).
-    private func poll(tries: Int = 1200, every interval: Duration = .milliseconds(50), _ condition: () -> Bool) async -> Bool {
-        for _ in 0..<tries {
-            if condition() { return true }
-            try? await Task.sleep(for: interval)
-        }
-        return false
     }
 
     private func spinner(in view: UIView) -> Bool {

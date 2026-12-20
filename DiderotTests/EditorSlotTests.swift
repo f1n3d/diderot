@@ -33,12 +33,12 @@ import DocmostKit
         window.isHidden = false
         defer { window.isHidden = true }
 
-        /// The place reported for the block once its height is `height`, or the last one reported (up to 2 s).
+        /// The place reported for the block once its height is `height`, or the last one reported.
         func place(height: ((CGFloat) -> Bool)? = nil) async throws -> CGRect? {
-            for _ in 0..<200 {
+            await until {
                 window.layoutIfNeeded()
-                if let place = model.editorFrame, place.ref == ref, height?(place.frame.height) ?? true { return place.frame }
-                try await Task.sleep(for: .milliseconds(10))
+                guard let place = model.editorFrame, place.ref == ref else { return false }
+                return height?(place.frame.height) ?? true
             }
             return model.editorFrame?.ref == ref ? model.editorFrame?.frame : nil
         }

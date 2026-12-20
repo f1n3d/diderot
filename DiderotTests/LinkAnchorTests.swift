@@ -37,7 +37,7 @@ struct LinkAnchorTests {
 
         func offset(_ view: UIView) -> CGFloat? { (view as? UIScrollView)?.contentOffset.y ?? view.subviews.lazy.compactMap(offset).first }
         func scrolled() -> Bool { (offset(window) ?? 0) > 2000 }
-        for _ in 0..<100 where !scrolled() { try? await Task.sleep(for: .milliseconds(50)) }
+        await until { scrolled() }
         #expect(scrolled())
     }
 }

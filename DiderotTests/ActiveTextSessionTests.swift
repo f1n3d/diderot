@@ -54,7 +54,7 @@ struct ActiveTextSessionTests {
         session?.commitPendingNow()
         session = nil
         owner = nil
-        for _ in 0..<500 where engine.saved.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        await until { !engine.saved.isEmpty }
 
         #expect(engine.saved.map(\.plainText) == ["Einsx"])
         #expect(engine.bases == [paragraph])

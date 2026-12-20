@@ -24,14 +24,16 @@ jobs:
   tests:
     name: Build and unit tests
     runs-on: xcode-27
-    timeout-minutes: 40
+    # Above the unit tests' own limit (below), so the steps after them still run when they hang.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Select Xcode 27.1
+      - name: Select Xcode 27.3
         run: |
-          # The image defaults to Xcode 27.0; development uses 27.1.
-          xcode=$(ls -d /Applications/Xcode_27.1*.app 2>/dev/null | head -1)
+          # The image defaults to Xcode 27.1; development uses 27.3. The image of 2026-12-16 added 27.3, whose simulator
+          # service all its Xcodes then share: since then a third of the runs with 27.1 hung until the job's limit.
+          xcode=$(ls -d /Applications/Xcode_27.3*.app 2>/dev/null | head -1)
           if [ -n "$xcode" ]; then sudo xcode-select --switch "$xcode"; fi
           xcodebuild -version
 
@@ -102,7 +104,11 @@ jobs:
         run: swift test --package-path Packages/DocmostKit --skip Live
 
       - name: App unit tests
-        # No certificate on the runner: ad-hoc signing ("Sign to Run Locally") is enough for the simulator.
+        # No certificate on the runner: ad-hoc signing ("Sign to Run Locally") is enough for the simulator. Build and tests
+        # took 15 to 31 minutes when green. A run that hung used to reach the job's limit: the job was then cancelled and
+        # its log thrown away, so which test hung went unseen. Past this limit the step fails instead, and the log, the
+        # failure messages and the result bundle stay.
+        timeout-minutes: 45
         run: >
           xcodebuild test
           -project Diderot.xcodeproj

@@ -155,9 +155,9 @@ extension AppSessionRaceTests {
             session.startDeadline = .milliseconds(300)
             let start = ContinuousClock.now
             await session.restore()
-            #expect(ContinuousClock.now - start < .seconds(5), "not the requests' timeout")
+            #expect(ContinuousClock.now - start < .seconds(20), "not the requests' timeout (30 s)")
             #expect(session.ready?.restoredOffline == true, "the saved content")
-            for _ in 0..<100 where session.ready?.restoredOffline == true { try await Task.sleep(for: .milliseconds(50)) }
+            await until { session.ready?.restoredOffline != true }
             #expect(session.ready?.restoredOffline == false, "the next try was answered")
             await removeCaches()
         }
@@ -167,10 +167,10 @@ extension AppSessionRaceTests {
         @Test func answeredStartEndsBeforeTheDeadline() async throws {
             _ = try await sessionOnA()
             let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
-            session.startDeadline = .seconds(10)
+            session.startDeadline = .seconds(60)
             let start = ContinuousClock.now
             await session.restore()
-            #expect(ContinuousClock.now - start < .seconds(5), "not the start deadline")
+            #expect(ContinuousClock.now - start < .seconds(30), "not the start deadline")
             #expect(session.ready?.restoredOffline == false, "the server's answer")
             await removeCaches()
         }
@@ -229,7 +229,7 @@ extension AppSessionRaceTests {
             }
             #expect(session.ready == nil)
             change.yield()
-            for _ in 0..<100 where session.ready == nil { try await Task.sleep(for: .milliseconds(20)) }
+            await until { session.ready != nil }
             #expect(session.ready?.token == "a" && session.uncheckedSignIn == nil)
             await removeCaches()
         }
@@ -259,7 +259,7 @@ extension AppSessionRaceTests {
             let needsSetup = if case .mfaRequired(let challenge) = outcome { challenge.needsSetup } else { false }
             #expect(needsSetup && session.uncheckedSignIn?.token == "a", "after a sign-in that needs MFA set up first")
             networkChanged.withLock { $0 = true }
-            for _ in 0..<100 where session.ready == nil { try await Task.sleep(for: .milliseconds(20)) }
+            await until { session.ready != nil }
             #expect(session.ready?.token == "a" && session.uncheckedSignIn == nil, "the network change tried it again")
             await removeCaches()
         }
@@ -290,7 +290,7 @@ extension AppSessionRaceTests {
             #expect(session.ready == nil && session.uncheckedSignIn == nil, "a retry took over the code step after a wrong code")
             session.endMFA(at: server)
             #expect(session.uncheckedSignIn?.token == "a", "after the code sheet closed")
-            for _ in 0..<100 where session.ready == nil { try await Task.sleep(for: .milliseconds(20)) }
+            await until { session.ready != nil }
             #expect(session.ready?.token == "a" && session.uncheckedSignIn == nil, "the network change tried it again")
             await removeCaches()
         }

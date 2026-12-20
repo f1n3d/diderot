@@ -20,7 +20,7 @@ struct WebViewsTests {
     @Test(.timeLimit(.minutes(1))) func diagramViewerStaysOnItsPage() async throws {
         let viewer = WebViews.diagramViewer()
         viewer.view.loadHTMLString(IslandHTML.svg("<svg xmlns='http://www.w3.org/2000/svg'/>", zoomable: true), baseURL: IslandHTML.baseURL)
-        for _ in 0..<200 where viewer.view.url == nil || viewer.view.isLoading { try await Task.sleep(for: .milliseconds(50)) }
+        await until { viewer.view.url != nil && !viewer.view.isLoading }
         #expect(viewer.view.url?.isFileURL == true)
         _ = try await viewer.view.evaluateJavaScript("location.href = 'about:blank'; true")
         try await Task.sleep(for: .seconds(1))

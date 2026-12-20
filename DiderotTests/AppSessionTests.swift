@@ -85,5 +85,7 @@ struct ServerVersionTests {
 /// filter or query; a failed one must not drop the license, leave notifications marked read, make a database look
 /// empty or drop a card from its offline copy; an edit or load must not take a card out of its detail sheet or bring a
 /// deleted one back; a second window must not restore the session again. Serialized: the tests share `StubURLProtocol`.
-@Suite(.serialized)
+/// Three minutes at most for each, as the engine's own (`EngineBridge`) take: one test that hangs would hold up all the
+/// others behind it, and the run then ended only at CI's job limit, with no word of which test it was.
+@Suite(.serialized, .timeLimit(.minutes(3)))
 struct AppSessionRaceTests {}

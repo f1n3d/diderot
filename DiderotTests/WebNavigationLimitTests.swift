@@ -72,7 +72,7 @@ struct WebNavigationLimitTests {
         let page = WebPage(configuration: configuration, navigationDecider: limit)
         for try await _ in page.load(html: "<p></p>", baseURL: server) {}
         _ = try await page.callJavaScript("window.open('/p/abc', '_blank', 'noopener,noreferrer'); return true")
-        for _ in 0..<400 where opened.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        await until { !opened.isEmpty }
         #expect(opened == [URL(string: "https://wiki.example.com/p/abc")!])
     }
 
@@ -86,15 +86,13 @@ struct WebNavigationLimitTests {
             configuration.urlSchemeHandlers[URLScheme("diderot-test")!] = log
             let page = WebPage(configuration: configuration)
             for try await _ in page.load(html: html, baseURL: IslandHTML.baseURL) {}
-            var done = false
-            for _ in 0..<200 where !done {
-                done = try await page.callJavaScript("return \(rendered)") as? Bool == true
-                if !done { try await Task.sleep(for: .milliseconds(100)) }
+            let done = await until(every: .milliseconds(100)) {
+                (try? await page.callJavaScript("return \(rendered)")) as? Bool == true
             }
             #expect(done, "Not rendered: \(rendered)")
             _ = try await page.callJavaScript(reachOut)
             // The requests that go out are waited for; those that mustn't get a second to show up.
-            for _ in 0..<200 where log.urls.withLock({ $0.count }) < expected { try await Task.sleep(for: .milliseconds(100)) }
+            await until { log.urls.withLock { $0.count } >= expected }
             try await Task.sleep(for: .seconds(1))
             return log.urls.withLock { $0.map(\.absoluteString).sorted() }
         }
@@ -118,7 +116,7 @@ struct WebNavigationLimitTests {
             for try await _ in page.load(html: html, baseURL: home) {}
             // The requests that go out are waited for; those that mustn't get a second to show up.
             let expected = loadsOtherServers ? 2 : 1
-            for _ in 0..<200 where log.urls.withLock({ $0.count }) < expected { try await Task.sleep(for: .milliseconds(100)) }
+            await until { log.urls.withLock { $0.count } >= expected }
             try await Task.sleep(for: .seconds(1))
             return log.urls.withLock { $0.map(\.absoluteString).sorted() }
         }

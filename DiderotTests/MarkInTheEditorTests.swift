@@ -25,8 +25,10 @@ import DocmostKit
         view.insertText(next[0])
         try await Task.sleep(for: .milliseconds(200))
         for key in next.dropFirst() { view.insertText(key) }
-        try await Task.sleep(for: .milliseconds(200))
         let expected = String(typed.drop { $0 == "-" || $0 == "`" || $0 == " " }) + next.joined()
+        await until(timeout: .seconds(10)) { view.text == expected && String(editor.model.activeText.characters) == expected }
+        // A moment more: SwiftUI's next update could still put the letters out of order.
+        try await Task.sleep(for: .milliseconds(200))
         #expect(view.text == expected)
         #expect(String(editor.model.activeText.characters) == expected)
         #expect(view.selectedRange == NSRange(location: expected.utf16.count, length: 0), "the caret isn't after the letters")
@@ -52,9 +54,11 @@ import DocmostKit
         for key in next { view.insertText(key) }
         try await Task.sleep(for: .milliseconds(300))
         view.insertText("x")
+        let expected = String(typed.drop { $0 == "-" || $0 == " " }) + next.joined() + "x"
+        await until(timeout: .seconds(10)) { view.text == expected && String(editor.model.activeText.characters) == expected }
+        // A moment more: SwiftUI's next update could still put the letters out of order.
         try await Task.sleep(for: .milliseconds(200))
         #expect(editor.model.editorTextView == nil, "the page knows the text view again: the mark may have gone its way")
-        let expected = String(typed.drop { $0 == "-" || $0 == " " }) + next.joined() + "x"
         #expect(view.text == expected)
         #expect(String(editor.model.activeText.characters) == expected)
         #expect(view.selectedRange == NSRange(location: expected.utf16.count, length: 0), "the caret isn't after the letters")
@@ -68,7 +72,7 @@ import DocmostKit
         defer { editor.close() }
 
         editor.view.insertText("- M")
-        for _ in 0..<100 where editor.engine.converted.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        await until { !editor.engine.converted.isEmpty }
         try #require(!editor.engine.converted.isEmpty, "the mark stays in the line")
         #expect(editor.engine.saved.map(\.plainText) == ["M"], "the line went to the engine with its mark")
         #expect(editor.view.text == "M")

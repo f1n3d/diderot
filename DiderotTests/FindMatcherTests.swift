@@ -313,7 +313,6 @@ struct FindMatcherTests {
         let passage = FindMatch(ref: NodeRef(path: [0], id: nil), occurrence: 0, topLevel: NodeRef(path: [0], id: nil))
         find.reveal(passage: passage)
         #expect(find.passage == passage)
-        try await Task.sleep(for: PageFind.passageDuration + .milliseconds(300))
-        #expect(find.passage == nil)
+        #expect(await until { find.passage == nil })
     }
 }

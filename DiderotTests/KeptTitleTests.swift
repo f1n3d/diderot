@@ -121,7 +121,7 @@ extension AppSessionRaceTests {
 
             StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "p1", "title": "Neuer"}}"# }
             await commit("Neuer")
-            for _ in 0..<100 where loads == 0 { try await Task.sleep(for: .milliseconds(10)) }
+            await until { loads > 0 }
             #expect(edit.unsent == nil && loads == 1 && reports.count == 1)
             #expect(await session.unsentTitle(pageId: "p1") == nil)
 
@@ -173,7 +173,7 @@ extension AppSessionRaceTests {
             release.finish()
             await older?.value
             await newer?.value
-            for _ in 0..<100 where loads == 0 { try await Task.sleep(for: .milliseconds(10)) }
+            await until { loads > 0 }
             #expect(edit.unsent == nil && reports.isEmpty)
             #expect(await session.unsentTitle(pageId: "p1") == nil)
             #expect(updates() == 2 && loads == 1)

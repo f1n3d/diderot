@@ -14,7 +14,6 @@ struct FocusWhenInWindowTests {
         window.addSubview(view)
         view.removeFromSuperview()
         container.addSubview(view)
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(signals == 2)
+        #expect(await until { signals == 2 })
     }
 }

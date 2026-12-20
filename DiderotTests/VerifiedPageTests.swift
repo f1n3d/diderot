@@ -246,15 +246,16 @@ extension AppSessionRaceTests {
             StubURLProtocol.beforeNextAnswer.withLock { $0 = { for await _ in released {} } }
             let returned = Task { await session.refreshCurrentUser() }
             while StubURLProtocol.beforeNextAnswer.withLock({ $0 != nil }) { try await Task.sleep(for: .milliseconds(10)) }
-            // The license answers after 3 s.
+            // The license answers after 30 s, or once the page went on without it.
             let answers = Task {
-                try? await Task.sleep(for: .seconds(3))
+                try? await Task.sleep(for: .seconds(30))
                 release.finish()
             }
             let start = ContinuousClock.now
             let owner = try #require(await session.readyOnceAnswered())
-            #expect(start.duration(to: .now) < .seconds(2))
+            #expect(start.duration(to: .now) < .seconds(15))
             #expect(owner.serverVersion == "0.97.0")
+            answers.cancel()
             await answers.value
             await returned.value
             #expect(session.ready.map(PageLoader.checksVerification) == true)

@@ -27,7 +27,7 @@ struct AttachmentDownloadTests {
         let card = try #require(await element(in: window) { $0.hasPrefix("Film.mov") })
         #expect(card.accessibilityActivate())
         #expect(card.accessibilityActivate())
-        #expect(await poll { SlowFileURLProtocol.downloads(server).started > 0 })
+        #expect(await until { SlowFileURLProtocol.downloads(server).started > 0 })
         try await Task.sleep(for: .milliseconds(500))
         #expect(SlowFileURLProtocol.downloads(server).started == 1)
     }
@@ -42,8 +42,8 @@ struct AttachmentDownloadTests {
         defer { window.isHidden = true }
         let card = try #require(await element(in: window) { $0.hasPrefix("Film.mov") })
         #expect(card.accessibilityActivate())
-        #expect(await poll { SlowFileURLProtocol.downloads(server).started == 1 })
-        #expect(await poll { Self.showsLoading(card) }, "the card's spinner")
+        #expect(await until { SlowFileURLProtocol.downloads(server).started == 1 })
+        #expect(await until { Self.showsLoading(card) }, "the card's spinner")
 
         let paragraph = PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Von oben")])
         engine.sendDocument(PMNode(type: "doc", content: [paragraph, Self.attachment]))
@@ -72,19 +72,19 @@ struct AttachmentDownloadTests {
         })
         defer { window.isHidden = true }
         #expect(try #require(await element(in: window) { $0.hasPrefix("Film.mov") }).accessibilityActivate())
-        #expect(await poll { SlowFileURLProtocol.downloads(server).started == 1 })
+        #expect(await until { SlowFileURLProtocol.downloads(server).started == 1 })
 
         navigation.path.append("Subpage")
-        #expect(await poll { SlowFileURLProtocol.downloads(server).stopped == 1 }, "a subpage opened")
+        #expect(await until { SlowFileURLProtocol.downloads(server).stopped == 1 }, "a subpage opened")
         navigation.path.removeLast()
         let card = try #require(await element(in: window) { $0.hasPrefix("Film.mov") })
         let failure = String(localized: "Something went wrong.")
-        #expect(await !poll(tries: 10) { card.accessibilityLabel?.contains(failure) == true }, "no failure")
+        #expect(await !until(timeout: .milliseconds(500)) { card.accessibilityLabel?.contains(failure) == true }, "no failure")
 
         #expect(card.accessibilityActivate())
-        #expect(await poll { SlowFileURLProtocol.downloads(server).started == 2 })
+        #expect(await until { SlowFileURLProtocol.downloads(server).started == 2 })
         host.rootView = AnyView(Text("Closed"))
-        #expect(await poll { SlowFileURLProtocol.downloads(server).stopped == 2 }, "the page closed")
+        #expect(await until { SlowFileURLProtocol.downloads(server).stopped == 2 }, "the page closed")
     }
 
     /// Closing the attachments sheet stops the download it started: there, closing it is the only way to back out.
@@ -95,10 +95,10 @@ struct AttachmentDownloadTests {
         let (window, host) = try show(PageAttachmentsView(page: page, canDelete: false).environment(session))
         defer { window.isHidden = true }
         #expect(try #require(await element(in: window) { $0.hasPrefix("Film.mov") }).accessibilityActivate())
-        #expect(await poll { SlowFileURLProtocol.downloads(server).started == 1 })
+        #expect(await until { SlowFileURLProtocol.downloads(server).started == 1 })
 
         host.rootView = AnyView(Text("Closed"))
-        #expect(await poll { SlowFileURLProtocol.downloads(server).stopped == 1 })
+        #expect(await until { SlowFileURLProtocol.downloads(server).stopped == 1 })
         await Self.remove(server)
     }
 
@@ -117,15 +117,15 @@ struct AttachmentDownloadTests {
             .environment(ReaderNavigation()))
         defer { window.isHidden = true }
         #expect(try #require(await element(in: window) { $0.hasPrefix("Film.mov") }).accessibilityActivate())
-        #expect(await poll { SlowFileURLProtocol.downloads(server).started == 1 })
+        #expect(await until { SlowFileURLProtocol.downloads(server).started == 1 })
 
         #expect(try #require(await element(in: window) { $0.hasPrefix("Status") }).accessibilityActivate())
-        #expect(await poll { element(in: window as NSObject) { $0.hasPrefix("Film.mov") } == nil }, "the picker covers the fields")
+        #expect(await until { element(in: window as NSObject) { $0.hasPrefix("Film.mov") } == nil }, "the picker covers the fields")
         try await Task.sleep(for: .milliseconds(500))
         #expect(SlowFileURLProtocol.downloads(server).stopped == 0, "a picker opened")
 
         host.rootView = AnyView(Text("Closed"))
-        #expect(await poll { SlowFileURLProtocol.downloads(server).stopped == 1 }, "the sheet closed")
+        #expect(await until { SlowFileURLProtocol.downloads(server).stopped == 1 }, "the sheet closed")
         await Self.remove(server)
     }
 
@@ -173,19 +173,10 @@ struct AttachmentDownloadTests {
         return (window, host)
     }
 
-    /// Polls `condition` while SwiftUI lays out (`tries` × 50 ms).
-    private func poll(tries: Int = 200, _ condition: () -> Bool) async -> Bool {
-        for _ in 0..<tries {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return false
-    }
-
     /// The first element VoiceOver can reach in `window` whose label passes `matches`, once SwiftUI shows it.
     private func element(in window: UIWindow, _ matches: (String) -> Bool) async -> NSObject? {
         var found: NSObject?
-        _ = await poll {
+        _ = await until {
             window.layoutIfNeeded()
             found = element(in: window as NSObject, matches)
             return found != nil
