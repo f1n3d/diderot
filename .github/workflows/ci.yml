@@ -24,7 +24,8 @@ jobs:
   tests:
     name: Build and unit tests
     runs-on: xcode-27
-    timeout-minutes: 40
+    # Above the unit tests' own limit (below), so the steps after them still run when they hang.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -102,7 +103,11 @@ jobs:
         run: swift test --package-path Packages/DocmostKit --skip Live
 
       - name: App unit tests
-        # No certificate on the runner: ad-hoc signing ("Sign to Run Locally") is enough for the simulator.
+        # No certificate on the runner: ad-hoc signing ("Sign to Run Locally") is enough for the simulator. Build and tests
+        # took 15 to 31 minutes when green. A run that hung used to reach the job's limit: the job was then cancelled and
+        # its log thrown away, so which test hung went unseen. Past this limit the step fails instead, and the log, the
+        # failure messages and the result bundle stay.
+        timeout-minutes: 45
         run: >
           xcodebuild test
           -project Diderot.xcodeproj
