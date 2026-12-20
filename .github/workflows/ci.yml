@@ -1,6 +1,7 @@
-# Checks the editor engine against Docmost's document format and the project files, builds the app and runs the
-# DocmostKit and app unit tests for every pull request to main and every push to main.
-# The UI tests need the local dev Docmost instance, so they run locally (Tools/run-uitests.sh); here they are only built.
+# Checks the editor engine against Docmost's document format and the project files, runs the DocmostKit tests and builds
+# the app with its unit and UI tests, for every pull request to main and every push to main. The app's tests run on the
+# Mac (README.md › How a change goes in): the UI tests need the local dev Docmost instance, and the unit tests stalled
+# GitHub's runner (the build step says how).
 # Actions are pinned to a commit (Dependabot proposes updates, .github/dependabot.yml).
 name: CI
 
@@ -24,15 +25,13 @@ jobs:
   tests:
     name: Build and unit tests
     runs-on: xcode-27
-    # Above the unit tests' own limit (below), so the steps after them still run when they hang.
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Select Xcode 27.3
         run: |
-          # The image defaults to Xcode 27.1; development uses 27.3. The image of 2026-12-16 added 27.3, whose simulator
-          # service all its Xcodes then share: since then a third of the runs with 27.1 hung until the job's limit.
+          # The image defaults to Xcode 27.1; development uses 27.3.
           xcode=$(ls -d /Applications/Xcode_27.3*.app 2>/dev/null | head -1)
           if [ -n "$xcode" ]; then sudo xcode-select --switch "$xcode"; fi
           xcodebuild -version
@@ -103,70 +102,18 @@ jobs:
         # The live tests need a Docmost server.
         run: swift test --package-path Packages/DocmostKit --skip Live
 
-      - name: App unit tests
-        # No certificate on the runner: ad-hoc signing ("Sign to Run Locally") is enough for the simulator. Build and tests
-        # took 15 to 31 minutes when green. A run that hung used to reach the job's limit: the job was then cancelled and
-        # its log thrown away, so which test hung went unseen. Past this limit the step fails instead, and the log, the
-        # failure messages and the result bundle stay.
-        timeout-minutes: 45
+      - name: App and unit tests build
+        # No certificate on the runner: ad-hoc signing ("Sign to Run Locally") is enough for the simulator. Built, not run:
+        # the unit tests run on the Mac. Here the simulator stalled the whole runner in 9 of 21 runs on December 19 and 20,
+        # 2026, so badly that the step's own time limit didn't fire and GitHub kept no log (BACKLOG.md).
         run: >
-          xcodebuild test
+          xcodebuild build-for-testing
           -project Diderot.xcodeproj
           -scheme Diderot
           -destination "platform=iOS Simulator,name=iPhone 18 Pro,OS=27.0"
-          -only-testing:DiderotTests
-          -parallel-testing-enabled NO
           -derivedDataPath "$RUNNER_TEMP/DerivedData"
-          -resultBundlePath TestResults.xcresult
+          -enableCodeCoverage YES
           CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
-
-      - name: Why the unit tests failed
-        # When the test host dies, xcodebuild's log above says only that it restarted it. The result bundle says how
-        # ("Crash: Diderot at <frame>", or the code the host exited with) and under which test, but it is kept only as a
-        # download (below), for 7 days. So the bundle's failure messages go into the log here, each cut to its first 40
-        # lines. The step only reads: if it fails, the tests' result still decides the job.
-        if: failure()
-        continue-on-error: true
-        timeout-minutes: 3
-        run: |
-          if [ ! -d TestResults.xcresult ]; then echo "No test results: the unit tests didn't run."; exit 0; fi
-          xcrun xcresulttool get test-results tests --path TestResults.xcresult --compact > "$RUNNER_TEMP/tests.json"
-          python3 - "$RUNNER_TEMP/tests.json" <<'EOF'
-          import json, sys
-
-          lines = []
-
-          def has_message(node):
-              children = node.get("children", [])
-              return any(child.get("nodeType") == "Failure Message" or has_message(child) for child in children)
-
-          def walk(node, place):
-              kind = node.get("nodeType")
-              if kind == "Test Case":
-                  place = node.get("nodeIdentifier") or node.get("name", "?")
-                  if node.get("result") == "Failed" and not has_message(node):
-                      lines.append(f"{place}: failed, with no message")
-              elif kind in ("Arguments", "Repetition"):
-                  place = f"{place} [{node.get('name', '?')}]"
-              elif kind in ("Unit test bundle", "Test Suite"):
-                  place = node.get("name", "?")
-              elif kind == "Failure Message":
-                  source = node.get("sourceLocation") or {}
-                  where = place or "the run"
-                  if source.get("filePath"):
-                      where += f" ({source['filePath'].rsplit('/', 1)[-1]}:{source.get('lineNumber', '?')})"
-                  text = node.get("name", "").splitlines() or [""]
-                  lines.append(f"{where}:")
-                  lines.extend("    " + line for line in text[:40])
-                  if len(text) > 40:
-                      lines.append(f"    ({len(text) - 40} more lines in the result bundle)")
-              for child in node.get("children", []):
-                  walk(child, place)
-
-          for node in json.load(open(sys.argv[1])).get("testNodes", []):
-              walk(node, None)
-          print("\n".join(lines) if lines else "The test results name no failure.")
-          EOF
 
       - name: Strings in the catalog
         # Every key the app's code uses is in the String Catalog: Tools/check-project.sh checks those for German, but one
@@ -176,8 +123,8 @@ jobs:
 
       - name: UI tests build
         # The UI tests run only on the Mac, against the dev instance (Tools/run-uitests.sh), so a change that broke their
-        # build passed CI. Built, not run, on the app the unit tests built: with their scheme's code coverage, else the
-        # app is compiled again. After the strings check, which reads the strings the app's build extracted.
+        # build passed CI. Built, not run, on the app built above: with the same code coverage, else the app is compiled
+        # again. After the strings check, which reads the strings the app's build extracted.
         run: >
           xcodebuild build-for-testing
           -project Diderot.xcodeproj
@@ -187,12 +134,3 @@ jobs:
           -enableCodeCoverage YES
           CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
 
-      - name: Keep the test results
-        # Also when the job is cancelled: a job that runs into its time limit counts as cancelled, not failed, so the
-        # results of a test that hung until then weren't kept.
-        if: failure() || cancelled()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: TestResults
-          path: TestResults.xcresult
-          retention-days: 7

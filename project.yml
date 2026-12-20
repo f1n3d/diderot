@@ -103,7 +103,7 @@ schemes:
     test:
       config: Debug
       gatherCoverageData: true
-      # German, so the text tests check the catalog's translations on any simulator (also an English one in CI).
+      # German, so the text tests check the catalog's translations on any simulator, also an English one.
       language: de
       region: DE
       targets:
