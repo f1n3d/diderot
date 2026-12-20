@@ -49,14 +49,14 @@ extension AppSessionRaceTests {
             }
 
             let useLabel = String(localized: "Use"), cancelLabel = String(localized: "Cancel")
-            #expect(await poll { host.presentedViewController.map { element(in: $0.view, labeled: useLabel) != nil } ?? false },
+            #expect(await until { host.presentedViewController.map { element(in: $0.view, labeled: useLabel) != nil } ?? false },
                     "The picker doesn't list the template")
             let picker = try #require(host.presentedViewController)
             #expect(try #require(element(in: picker.view, labeled: useLabel)).accessibilityActivate())
-            #expect(await poll { StubURLProtocol.requests.withLock { $0.contains("a.example.com/api/templates/info") } },
+            #expect(await until { StubURLProtocol.requests.withLock { $0.contains("a.example.com/api/templates/info") } },
                     "“Use” doesn't read the template")
 
-            #expect(await poll { spinner(in: picker.view) && element(in: picker.view, labeled: useLabel) == nil },
+            #expect(await until { spinner(in: picker.view) && element(in: picker.view, labeled: useLabel) == nil },
                     "The row shows no progress while the template is used")
             #expect(picker.isModalInPresentation, "A swipe closes the picker while the template is used")
             let cancel = try #require(element(in: picker.view, labeled: cancelLabel))
@@ -66,8 +66,8 @@ extension AppSessionRaceTests {
             #expect(shown.isPresented && host.presentedViewController === picker, "Cancel closed the picker while the template was used")
 
             release.yield()
-            #expect(await poll { used == ["t1"] }, "The template isn't used")
-            #expect(await poll { !shown.isPresented && host.presentedViewController == nil }, "The picker doesn't close once the template is used")
+            #expect(await until { used == ["t1"] }, "The template isn't used")
+            #expect(await until { !shown.isPresented && host.presentedViewController == nil }, "The picker doesn't close once the template is used")
             await removeCaches()
         }
 
@@ -90,15 +90,6 @@ extension AppSessionRaceTests {
             StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil }
             StubURLProtocol.beforeNextAnswer.withLock { $0 = nil }
             StubURLProtocol.body.withLock { $0 = nil }
-        }
-
-        /// Polls `condition` while SwiftUI lays out (`tries` × 50 ms).
-        private func poll(tries: Int = 200, _ condition: () -> Bool) async -> Bool {
-            for _ in 0..<tries {
-                if condition() { return true }
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-            return false
         }
 
         private func spinner(in view: UIView) -> Bool {

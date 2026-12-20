@@ -110,17 +110,17 @@ struct DocumentModelTests {
         #expect(model.editsEmoji)
         model.pickCalloutIcon(path: [9])  // A second tap while the keyboard is open changes nothing.
         model.finishEmoji(.picked("🎉"))
-        for _ in 0..<100 where engine.attributeValues.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        await until { !engine.attributeValues.isEmpty }
         #expect(engine.attributeValues == [["icon": .string("🎉")]])
         #expect(engine.attributeTargets.last == .path([0], type: "callout"), "not the callout, or without its type")
         #expect(model.active?.ref.path == [0, 0])
         #expect(String(model.activeText.characters) == "Hinweis", "the emoji went into the text")
 
         engine.sendDocument(PMNode(type: "doc", content: [PMNode(type: "callout", attrs: ["icon": "🎉"], content: [paragraph])]))
-        for _ in 0..<100 where model.node(at: [0])?.string("icon") == nil { try await Task.sleep(for: .milliseconds(10)) }
+        await until { model.node(at: [0])?.string("icon") != nil }
         model.pickCalloutIcon(path: [0])
         model.finishEmoji(.removed)
-        for _ in 0..<100 where engine.attributeValues.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        await until { engine.attributeValues.count >= 2 }
         #expect(engine.attributeValues.last == ["icon": .null])
 
         model.pickCalloutIcon(path: [0])
@@ -816,7 +816,7 @@ struct DocumentModelTests {
         while answer == nil { try await Task.sleep(for: .milliseconds(10)) }
         model.editsLink = true
         answer?.resume(returning: target)
-        try await Task.sleep(for: .milliseconds(100))
+        await until { model.activeText.runs.contains { $0.link?.absoluteString == url } }
 
         #expect(model.activeText.runs.contains { $0.link?.absoluteString == url })
         #expect(!DocumentModel.inlines(from: model.activeText, base: .body).contains { $0.type == "mention" })
@@ -1935,13 +1935,13 @@ struct DocumentModelTests {
         #expect(engine.lifecycle.isEmpty)
 
         await clock.advance(by: .milliseconds(500))
-        for _ in 0..<100 where engine.lifecycle.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        await until { !engine.lifecycle.isEmpty }
         #expect(engine.lifecycle == ["save after 0"])
         // The next change schedules the next save.
         engine.unconfirmedChanges = 3
         engine.sendDocument(doc("Hello!!!"))
         await clock.advance(by: .seconds(2))
-        for _ in 0..<100 where engine.lifecycle.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        await until { engine.lifecycle.count >= 2 }
         #expect(engine.lifecycle == ["save after 0", "save after 0"])
     }
 
@@ -2065,7 +2065,7 @@ struct DocumentModelTests {
         engine.status = .synced
         engine.sendDocument()  // the reopened engine's first document
         try await uploads.finish()
-        for _ in 0..<100 where engine.lifecycle.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+        await until { engine.lifecycle.count >= 3 }
 
         #expect(engine.inserted.count == 1)
         #expect(engine.lifecycle == ["close", "open", "close"])
@@ -2346,7 +2346,7 @@ struct DocumentModelTests {
 
         #expect(model.backspaceAtStart())
         while engine.backspaces.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        try await Task.sleep(for: .milliseconds(100))
+        await until { model.errorMessage != nil }
 
         #expect(engine.backspaces.first?.node.plainText == "Zwei")
         #expect(engine.saved.isEmpty)
@@ -2426,7 +2426,7 @@ struct DocumentModelTests {
 
         #expect(model.backspaceAtStart())
         while engine.backspaces.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        try await Task.sleep(for: .milliseconds(100))
+        await until { model.active?.ref.id == "b" && model.cursorRequest == .offset(4) }
 
         #expect(model.active?.ref.id == "b")
         #expect(String(model.activeText.characters) == "ZweiDrei")
@@ -2456,7 +2456,7 @@ struct DocumentModelTests {
 
         #expect(model.backspaceAtStart())
         while engine.backspaces.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        for _ in 0..<50 where String(model.activeText.characters) != "EinsNeu" { try await Task.sleep(for: .milliseconds(10)) }
+        await until { String(model.activeText.characters) == "EinsNeu" }
         #expect(model.active?.ref.id == "a")
         #expect(String(model.activeText.characters) == "EinsNeu")
         guard case .insertionPoint(let cursor) = model.activeSelection.indices(in: model.activeText) else {
@@ -2527,7 +2527,7 @@ struct DocumentModelTests {
         model.activeText.append(AttributedString("\n"))
         model.activeTextChanged()
         while engine.enters.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        try await Task.sleep(for: .milliseconds(100))
+        await until { model.active?.ref == NodeRef(path: [1], id: "n") }
 
         #expect(editsMeanwhile == true, "Editing ended while the cursor moved")
         #expect(model.active?.ref == NodeRef(path: [1], id: "n"))
@@ -2549,7 +2549,7 @@ struct DocumentModelTests {
         model.activeText.append(AttributedString("\n"))
         model.activeTextChanged()
         while engine.enters.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        try await Task.sleep(for: .milliseconds(100))
+        await until { model.active == nil }
 
         #expect(model.active == nil)
     }
@@ -2565,7 +2565,7 @@ struct DocumentModelTests {
         model.activeText.append(AttributedString("\n"))
         model.activeTextChanged()
         while engine.enters.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        try await Task.sleep(for: .milliseconds(100))
+        await until { model.errorMessage != nil }
 
         #expect(model.errorMessage == String(localized: "The change could not be applied."))
         #expect(model.active?.ref.id == "b")
@@ -2784,7 +2784,7 @@ struct DocumentModelTests {
         model.activeText.append(AttributedString(typed))
         model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.endIndex)
         model.activeTextChanged()
-        for _ in 0..<100 where engine.converted.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        await until { !engine.converted.isEmpty }
         try #require(!engine.converted.isEmpty, "the mark stays in the line")
         #expect(String(model.activeText.characters) == "M", "the letter went")
         guard case .insertionPoint(let caret) = model.activeSelection.indices(in: model.activeText) else {

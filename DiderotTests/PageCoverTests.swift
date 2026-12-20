@@ -136,7 +136,7 @@ extension AppSessionRaceTests {
             let first = edit.send(.photo("preset:color-red"), shown: edit.fields(of: page), with: actions)
             let second = edit.send(.photo("preset:gradient-sky"), shown: edit.fields(of: page), with: actions)
             #expect(edit.fields(of: page) == PageCoverEdit.Fields(photo: "preset:gradient-sky", position: nil))
-            for _ in 0..<200 where updates() == 0 { try await Task.sleep(for: .milliseconds(10)) }
+            await until { updates() > 0 }
             try await Task.sleep(for: .milliseconds(200))
             #expect(updates() == 1, "The second change went out before the first was answered")
             release.yield()

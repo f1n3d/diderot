@@ -114,10 +114,10 @@ struct DeepContentTests {
         }
         defer { window.isHidden = true }
         var labels: [String] = []
-        for _ in 0..<200 where !labels.contains(where: { $0.contains("Level 1.") }) {
+        await until {
             window.layoutIfNeeded()
             labels = Self.labels(in: window)
-            try await Task.sleep(for: .milliseconds(50))
+            return labels.contains { $0.contains("Level 1.") }
         }
         return labels
     }

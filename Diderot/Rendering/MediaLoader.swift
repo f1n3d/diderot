@@ -21,6 +21,10 @@ actor MediaLoader {
     private let sessionFolder: URL
     /// Moved into the offline cache since this loader last capped it (`capCache`).
     private var storedSinceCapped = 0
+    /// The latest capping of the offline cache, for the tests to wait for.
+    private(set) var capping: Task<Void, Never>?
+    /// How many wait for a file now, for the tests.
+    var waiterCount: Int { downloads.values.reduce(0) { $0 + $1.waiters.count } }
 
     /// What a download is for: a file, and whether it may be of any size. A view that waits for a file within the
     /// limit must not get the answer of one that may be larger, nor the other way round.
@@ -177,7 +181,7 @@ actor MediaLoader {
         storedSinceCapped += size
         guard storedSinceCapped >= maxCachedBytes else { return }
         storedSinceCapped = 0
-        Task.detached(priority: .utility) { await cache.prune(keeping: CacheKey.offlineStart) }
+        capping = Task.detached(priority: .utility) { await cache.prune(keeping: CacheKey.offlineStart) }
     }
 
     // MARK: - Images

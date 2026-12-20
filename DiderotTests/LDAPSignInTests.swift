@@ -57,20 +57,20 @@ extension AppSessionRaceTests {
 
             let signInLabel = String(localized: "Sign In"), cancelLabel = String(localized: "Cancel")
             StubURLProtocol.requests.withLock { $0 = [] }
-            #expect(await poll { host.presentedViewController.map { textFields(in: $0.view).count == 2 } ?? false },
+            #expect(await until { host.presentedViewController.map { textFields(in: $0.view).count == 2 } ?? false },
                     "The sheet doesn't ask for a username and a password")
             let sheet = try #require(host.presentedViewController)
             for field in textFields(in: sheet.view) {
                 field.becomeFirstResponder()
                 field.insertText("u1")
             }
-            #expect(await poll { button(in: sheet.view, labeled: signInLabel).map { !$0.accessibilityTraits.contains(.notEnabled) } ?? false },
+            #expect(await until { button(in: sheet.view, labeled: signInLabel).map { !$0.accessibilityTraits.contains(.notEnabled) } ?? false },
                     "Sign In stays off with a username and a password")
             #expect(try #require(button(in: sheet.view, labeled: signInLabel)).accessibilityActivate())
-            #expect(await poll { StubURLProtocol.requests.withLock { $0.contains("a.example.com/api/sso/ldap/p1/login") } },
+            #expect(await until { StubURLProtocol.requests.withLock { $0.contains("a.example.com/api/sso/ldap/p1/login") } },
                     "Sign In doesn't sign in")
 
-            #expect(await poll { sheet.isModalInPresentation }, "A swipe closes the sheet while it signs in")
+            #expect(await until { sheet.isModalInPresentation }, "A swipe closes the sheet while it signs in")
             let cancel = try #require(button(in: sheet.view, labeled: cancelLabel))
             #expect(cancel.accessibilityTraits.contains(.notEnabled), "Cancel is on while it signs in")
             _ = cancel.accessibilityActivate()
@@ -78,13 +78,13 @@ extension AppSessionRaceTests {
             #expect(shown.isPresented && host.presentedViewController === sheet, "Cancel closed the sheet while it signed in")
 
             release.yield()
-            #expect(await poll { sheet.presentedViewController != nil }, "No sheet asks for the MFA code")
+            #expect(await until { sheet.presentedViewController != nil }, "No sheet asks for the MFA code")
             let codeSheet = try #require(sheet.presentedViewController)
             #expect(session.uncheckedSignIn == nil, "The saved sign-in is tried while the code is asked for")
-            #expect(await poll { button(in: codeSheet.view, labeled: cancelLabel) != nil })
+            #expect(await until { button(in: codeSheet.view, labeled: cancelLabel) != nil })
             _ = try #require(button(in: codeSheet.view, labeled: cancelLabel)).accessibilityActivate()
-            #expect(await poll { sheet.presentedViewController == nil }, "Cancel doesn't close the code sheet")
-            #expect(await poll { session.uncheckedSignIn?.token == "a" }, "The screen doesn't wait for the saved sign-in again")
+            #expect(await until { sheet.presentedViewController == nil }, "Cancel doesn't close the code sheet")
+            #expect(await until { session.uncheckedSignIn?.token == "a" }, "The screen doesn't wait for the saved sign-in again")
             await removeCaches()
         }
 
@@ -99,15 +99,6 @@ extension AppSessionRaceTests {
             StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil }
             StubURLProtocol.beforeNextAnswer.withLock { $0 = nil }
             StubURLProtocol.body.withLock { $0 = nil }
-        }
-
-        /// Polls `condition` while SwiftUI lays out (`tries` × 50 ms).
-        private func poll(tries: Int = 200, _ condition: () -> Bool) async -> Bool {
-            for _ in 0..<tries {
-                if condition() { return true }
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-            return false
         }
 
         /// The text fields in `view`, in the order they show.

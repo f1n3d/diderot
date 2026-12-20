@@ -41,7 +41,7 @@ struct CodeBlockLayoutTests {
     }
 
     /// Where the ink of each number and of each line of code ends, in points from the window's top, top to bottom,
-    /// once the block not being edited shows `count` of each in a window (up to 2 s), drawn at `size`.
+    /// once the block not being edited shows `count` of each in a window, drawn at `size`.
     private func inkBottoms(ofCode text: String, size: DynamicTypeSize, lines count: Int) async throws -> (numbers: [CGFloat], code: [CGFloat]) {
         let code = PMNode(type: "codeBlock", content: [PMNode(type: "text", text: text)])
         let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
@@ -55,13 +55,13 @@ struct CodeBlockLayoutTests {
         }.dynamicTypeSize(size))
         window.isHidden = false
         defer { window.isHidden = true }
-        var bottoms: (numbers: [CGFloat], code: [CGFloat]) = ([], [])
-        for _ in 0..<20 where bottoms.numbers.count != count || bottoms.code.count != count {
-            try await Task.sleep(for: .milliseconds(100))
+        // Every 100 ms: each look draws the window.
+        await until(every: .milliseconds(100)) {
             window.layoutIfNeeded()
-            bottoms = try inkBottoms(in: window)
+            let bottoms = try? inkBottoms(in: window)
+            return bottoms?.numbers.count == count && bottoms?.code.count == count
         }
-        return bottoms
+        return try inkBottoms(in: window)
     }
 
     /// The same for what `window` draws now; none if it shows no numbers beside code yet.

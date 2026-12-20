@@ -53,12 +53,7 @@ extension AppSessionRaceTests {
                 try await Task.sleep(for: .milliseconds(300))
                 #expect(await changesReceived(by: engine) == 0, "a change went out before the release")
                 await engine.release(hold)
-                var received = 0
-                for _ in 0..<100 where received == 0 {
-                    try await Task.sleep(for: .milliseconds(50))
-                    received = await changesReceived(by: engine)
-                }
-                #expect(received > 0, "the release sent nothing")
+                #expect(await until { await changesReceived(by: engine) > 0 }, "the release sent nothing")
             }
         }
 
@@ -325,14 +320,6 @@ extension AppSessionRaceTests {
                 node = children[index]
             }
             return node
-        }
-
-        @MainActor private func until(_ condition: () -> Bool) async -> Bool {
-            for _ in 0..<300 {
-                if condition() { return true }
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-            return condition()
         }
     }
 }

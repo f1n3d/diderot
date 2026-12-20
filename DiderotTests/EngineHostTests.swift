@@ -17,23 +17,15 @@ import WebKit
         window.rootViewController = UIHostingController(rootView: EngineHost(page: page))
         window.isHidden = false
         defer { window.isHidden = true }
-        #expect(await until(page, is: "visible"))
+        #expect(await until { await visibility(of: page) == "visible" })
 
         // The page left the screen: hidden again.
         window.rootViewController = nil
-        #expect(await until(page, is: "hidden"))
+        #expect(await until { await visibility(of: page) == "hidden" })
     }
 
     private func visibility(of page: WebPage) async -> String? {
         try? await page.callJavaScript("return document.visibilityState") as? String
     }
 
-    /// Polls up to 5 s: WebKit tells the page once its view is in a window, or no longer.
-    private func until(_ page: WebPage, is state: String) async -> Bool {
-        for _ in 0..<100 {
-            if await visibility(of: page) == state { return true }
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        return false
-    }
 }

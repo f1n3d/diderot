@@ -47,14 +47,15 @@ struct ColumnsLayoutTests {
         #expect(stacked === sideBySide)
     }
 
-    /// The first web view in `view` that matches, polled while SwiftUI lays out (up to 5 s).
+    /// The first web view in `view` that matches, once SwiftUI has laid it out.
     private func webView(in view: UIView, where matches: (WKWebView) -> Bool) async -> WKWebView? {
-        for _ in 0..<100 {
+        var match: WKWebView?
+        await until {
             view.layoutIfNeeded()
-            if let match = webViews(in: view).first(where: matches) { return match }
-            try? await Task.sleep(for: .milliseconds(50))
+            match = webViews(in: view).first(where: matches)
+            return match != nil
         }
-        return nil
+        return match
     }
 
     private func webViews(in view: UIView) -> [WKWebView] {

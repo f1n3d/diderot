@@ -229,7 +229,7 @@ extension AppSessionRaceTests {
 
             StubURLProtocol.body.withLock { $0 = Self.calendarAnswer([("jan", #"{"start": "2027-01-12"}"#)]) }
             release.yield()
-            for _ in 0..<200 where model.isLoadingRows || !model.showsCalendarMonth { try await Task.sleep(for: .milliseconds(10)) }
+            await until { !model.isLoadingRows && model.showsCalendarMonth }
             #expect(model.calendar.rows.map(\.id) == ["jan"] && model.showsCalendarMonth && !model.isLoadingRows)
             withExtendedLifetime(session) {}
             await removeCaches()

@@ -306,7 +306,7 @@ extension AppSessionRaceTests {
             StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [{"id": "c2"}], "meta": {"hasNextPage": false}}}"# }
             await comments.load()
             // The reload after the send may overtake this one.
-            for _ in 0..<200 where comments.comment(id: "c1") != nil { try await Task.sleep(for: .milliseconds(10)) }
+            await until { comments.comment(id: "c1") == nil }
             comments.dropGoneTarget()
             comments.startEdit(of: second, text: "Zwei")
             comments.cancel()
@@ -348,7 +348,7 @@ extension AppSessionRaceTests {
             search.query = "ab"
             // The clock stands still, so the wait for more typing doesn't end by itself.
             let typing = Task { await search.run() }
-            while !search.isSearching { await Task.yield() }
+            #expect(await until { search.isSearching })
             #expect(search.errorMessage == nil)
             typing.cancel()
             await typing.value
