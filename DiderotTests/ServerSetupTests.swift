@@ -27,7 +27,7 @@ extension AppSessionRaceTests {
             try store.save(StoredSession(serverURL: b, token: "b", email: "u1@example.com", workspaceName: "Home"))
             await removeCaches()
             StubURLProtocol.offline.withLock { $0 = true }
-            let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+            let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
             await session.restore()
             StubURLProtocol.offline.withLock { $0 = false }
             try #require(session.uncheckedSignIn?.serverURL == b)

@@ -29,7 +29,7 @@ extension AppSessionRaceTests {
             // Signed out of the only saved server, so no switch follows that would empty it too.
             let only = SessionStore(keychain: MemorySecretStore())
             try only.save(StoredSession(serverURL: a, token: "a"))
-            let alone = AppSession(sessionStore: only, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+            let alone = AppSession(sessionStore: only, environment: SessionEnvironment.stubbed())
             await alone.restore()
             try #require(alone.ready?.server.url == a)
             LiveDocuments.store(document, for: "p", owner: alice)

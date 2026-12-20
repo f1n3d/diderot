@@ -25,7 +25,7 @@ extension SessionStubbing {
         _ = try await sessionOnA()
         let business = try JSONDecoder().decode(Entitlements.self, from: Data(#"{"tier": "business", "features": ["bases"]}"#.utf8))
         await DiskCache(scope: a.absoluteString).write(business, key: CacheKey.entitlements)
-        let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+        let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
         await session.restore()
         let pageId = "base-\(UUID().uuidString)"
         UserDefaults.standard.removeObject(forKey: "base.view.\(pageId)")
@@ -64,7 +64,7 @@ extension SessionStubbing {
     func sessionOnA() async throws -> AppSession {
         try store.save(StoredSession(serverURL: b, token: "b"))
         try store.save(StoredSession(serverURL: a, token: "a"))
-        let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+        let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
         await session.restore()
         try #require(session.ready?.server.url == a)
         return session
@@ -94,7 +94,7 @@ extension SessionStubbing {
         try store.save(StoredSession(serverURL: a, token: "a"))
         await removeCaches()
         StubURLProtocol.offline.withLock { $0 = true }
-        var environment = SessionEnvironment(protocolClasses: [StubURLProtocol.self])
+        var environment = SessionEnvironment.stubbed()
         change(&environment)
         let session = AppSession(sessionStore: store, environment: environment)
         await session.restore()
@@ -109,7 +109,7 @@ extension SessionStubbing {
     func offlineSessionOnA(_ change: (inout SessionEnvironment) -> Void = { _ in }) async throws -> AppSession {
         _ = try await sessionOnA()
         StubURLProtocol.offline.withLock { $0 = true }
-        var environment = SessionEnvironment(protocolClasses: [StubURLProtocol.self])
+        var environment = SessionEnvironment.stubbed()
         change(&environment)
         let session = AppSession(sessionStore: store, environment: environment)
         await session.restore()
@@ -143,6 +143,48 @@ extension SessionStubbing {
     }
 }
 
+
+extension SessionEnvironment {
+    /// The app's, answered by `protocolClasses`, without the device around it: the network is there and stays as it
+    /// is (on a Mac without network, or at a Wi-Fi change, the real monitor started the session's retries in the
+    /// middle of a test), and a server's data goes without the URL cache and WebKit's stores, which took seconds on
+    /// GitHub's runners. A test about either sets its own.
+    static func stubbed(_ protocolClasses: [AnyClass] = [StubURLProtocol.self]) -> SessionEnvironment {
+        var environment = SessionEnvironment(protocolClasses: protocolClasses)
+        environment.hasNoNetwork = { false }
+        environment.networkReturns = {
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+            return false
+        }
+        environment.removeLocalData = { url, removal in TempFile.removeAll(server: url, uploads: removal.uploads) }
+        return environment
+    }
+}
+
+/// Before and after each test it applies to, `StubURLProtocol` answers as at the start and a's and b's offline caches
+/// are empty: a test that ended early (a failed `#require`, its time limit) left its hooks and copies to the tests
+/// after it, and they failed for them.
+nonisolated struct FreshStub: TestTrait, SuiteTrait, TestScoping {
+    var isRecursive: Bool { true }
+
+    func provideScope(for test: Test, testCase: Test.Case?,
+                      performing function: @concurrent @Sendable () async throws -> Void) async throws {
+        // A suite has nothing of its own to reset.
+        guard testCase != nil else { return try await function() }
+        await Self.reset()
+        do { try await function() } catch { await Self.reset(); throw error }
+        await Self.reset()
+    }
+
+    private static func reset() async {
+        StubURLProtocol.reset()
+        for server in ["https://a.example.com", "https://b.example.com"] { await DiskCache(scope: server).removeAll() }
+    }
+}
+
+extension Trait where Self == FreshStub {
+    static var freshStub: Self { Self() }
+}
 
 /// `SecretStore` in memory instead of the keychain.
 nonisolated final class MemorySecretStore: SecretStore {
@@ -188,6 +230,19 @@ nonisolated final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     static let requests = Mutex<[String]>([])
     /// The last request body by host and path, for tests that check what went out.
     static let bodies = Mutex<[String: Data]>([:])
+
+    /// As at the start: no hook, the user as the answer, nothing recorded.
+    static func reset() {
+        beforeNextAnswer.withLock { $0 = nil }
+        beforeNextAnswerFor.withLock { $0 = nil }
+        offline.withLock { $0 = false }
+        failure.withLock { $0 = nil }
+        unanswered.withLock { $0 = 0 }
+        body.withLock { $0 = nil }
+        status.withLock { $0 = 200 }
+        requests.withLock { $0 = [] }
+        bodies.withLock { $0 = [:] }
+    }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
