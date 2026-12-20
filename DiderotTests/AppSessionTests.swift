@@ -86,6 +86,7 @@ struct ServerVersionTests {
 /// empty or drop a card from its offline copy; an edit or load must not take a card out of its detail sheet or bring a
 /// deleted one back; a second window must not restore the session again. Serialized: the tests share `StubURLProtocol`.
 /// Three minutes at most for each, as the engine's own (`EngineBridge`) take: one test that hangs would hold up all the
-/// others behind it, and the run then ended only at CI's job limit, with no word of which test it was.
-@Suite(.serialized, .timeLimit(.minutes(3)))
+/// others behind it, and the run then ended only at CI's job limit, with no word of which test it was. Each starts
+/// and ends with the stub as new (`FreshStub`).
+@Suite(.serialized, .timeLimit(.minutes(3)), .freshStub)
 struct AppSessionRaceTests {}

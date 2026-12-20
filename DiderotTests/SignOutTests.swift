@@ -113,7 +113,7 @@ extension AppSessionRaceTests {
         @Test func clearedSavedContentStillTellsAnotherUser() async throws {
             try store.save(StoredSession(serverURL: a, token: "a"))
             var removed: [String] = []
-            var environment = SessionEnvironment(protocolClasses: [StubURLProtocol.self])
+            var environment = SessionEnvironment.stubbed()
             environment.removeLocalData = { url, removal in
                 if removal.webStorage { removed.append(url.host() ?? "") }
             }
@@ -139,7 +139,7 @@ extension AppSessionRaceTests {
             try store.save(StoredSession(serverURL: b, token: "b"))
             try store.save(StoredSession(serverURL: a, token: "a"))
             var removed: [String] = []
-            var environment = SessionEnvironment(protocolClasses: [StubURLProtocol.self])
+            var environment = SessionEnvironment.stubbed()
             environment.removeLocalData = { url, removal in
                 removed.append("\(url.host() ?? "")\(removal.uploads ? " with uploads" : "")\(removal.webStorage ? " and web storage" : "")")
             }
@@ -165,7 +165,7 @@ extension AppSessionRaceTests {
             let suite = "install-\(UUID().uuidString)"
             let defaults = try #require(UserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
-            let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+            let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
             session.endSignInsOfAnEarlierInstall(defaults: defaults, installed: .now + (reinstalled ? 3600 : -3600))
             #expect(try store.loadAccounts().sessions.map(\.token).sorted() == (reinstalled ? [] : ["a", "b"]))
             #expect(try store.pendingLogouts().map(\.token).sorted() == (reinstalled ? ["a", "b"] : []))

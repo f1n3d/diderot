@@ -152,7 +152,7 @@ struct AttachmentDownloadTests {
     private func signedIn(to server: URL) async throws -> AppSession {
         let store = SessionStore(keychain: MemorySecretStore())
         try store.save(StoredSession(serverURL: server, token: "t"))
-        let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [SlowFileURLProtocol.self]))
+        let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed([SlowFileURLProtocol.self]))
         await session.restore()
         try #require(session.ready?.server.url == server)
         return session

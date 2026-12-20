@@ -16,7 +16,7 @@ extension AppSessionRaceTests {
             let cache = DiskCache(scope: a.absoluteString)
             let business = try JSONDecoder().decode(Entitlements.self, from: Data(#"{"tier": "business", "features": ["bases"]}"#.utf8))
             await cache.write(business, key: CacheKey.entitlements)
-            let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+            let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
             await session.restore()
             #expect(session.ready?.entitlements == business)
             #expect(await cache.read(Entitlements.self, key: CacheKey.entitlements) == business, "the offline start reads it")
@@ -41,7 +41,7 @@ extension AppSessionRaceTests {
             let named = try await sessionOnA()
             StubURLProtocol.body.withLock { $0 = nil }
             #expect(named.ready?.hasDocmost097Features == true)
-            let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+            let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
             await session.restore()
             #expect(session.ready?.serverVersion == "0.97.0")
             await session.clearCache()
@@ -112,9 +112,8 @@ extension AppSessionRaceTests {
         /// Flight mode just off, the app comes back before Wi-Fi has joined: neither the license nor the version came, and
         /// the requests never reached the server (nor GitHub), so the next return asks again rather than 15 minutes on.
         @Test func unansweredLicenseAndVersionAreAskedAgain() async throws {
+            // The sign-in got neither (the stub answers them with the user), so the next return asks for them.
             let session = try await sessionOnA()
-            session.licenseAndVersionInterval = .seconds(1)
-            try await Task.sleep(for: .milliseconds(1200))
             StubURLProtocol.offline.withLock { $0 = true }
             await session.refreshCurrentUser()
             StubURLProtocol.offline.withLock { $0 = false }
@@ -151,7 +150,7 @@ extension AppSessionRaceTests {
             _ = try await sessionOnA()
             StubURLProtocol.unanswered.withLock { $0 = 3 }  // the first try's user, license and version
             defer { StubURLProtocol.unanswered.withLock { $0 = 0 } }
-            let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+            let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
             session.startDeadline = .milliseconds(300)
             let start = ContinuousClock.now
             await session.restore()
@@ -166,7 +165,7 @@ extension AppSessionRaceTests {
         /// saved server used to take that long, and a link to a page there opened it only then.
         @Test func answeredStartEndsBeforeTheDeadline() async throws {
             _ = try await sessionOnA()
-            let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+            let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
             session.startDeadline = .seconds(60)
             let start = ContinuousClock.now
             await session.restore()
@@ -182,7 +181,7 @@ extension AppSessionRaceTests {
             StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/users/me" }
             defer { StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil } }
             StubURLProtocol.beforeNextAnswer.withLock { $0 = { try? await Task.sleep(for: .milliseconds(600)) } }
-            let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+            let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
             session.startDeadline = .milliseconds(200)
             await session.restore()
             #expect(session.ready?.server.url == a)
@@ -195,7 +194,7 @@ extension AppSessionRaceTests {
         @Test func startWithoutANetworkShowsTheSavedContentAtOnce() async throws {
             _ = try await sessionOnA()
             StubURLProtocol.requests.withLock { $0 = [] }
-            var environment = SessionEnvironment(protocolClasses: [StubURLProtocol.self])
+            var environment = SessionEnvironment.stubbed()
             environment.hasNoNetwork = { true }
             let session = AppSession(sessionStore: store, environment: environment)
             await session.restore()
@@ -386,7 +385,7 @@ extension AppSessionRaceTests {
         /// files of tests running alongside.
         @Test func aLaterStartLeavesThisRunsFiles() async throws {
             // The process's first start removes what an earlier run left; normally the test host app's own did.
-            await AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self])).restoreAtLaunch()
+            await AppSession(sessionStore: store, environment: SessionEnvironment.stubbed()).restoreAtLaunch()
             let server = URL(string: "https://temp-\(UUID().uuidString).example.com")!
             defer { TempFile.removeAll(server: server, uploads: true) }
             let upload = try UploadFile.camera(Data("x".utf8), server: server)
@@ -399,7 +398,7 @@ extension AppSessionRaceTests {
             try FileManager.default.createDirectory(at: download.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data("x".utf8).write(to: download)
 
-            await AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self])).restoreAtLaunch()
+            await AppSession(sessionStore: store, environment: SessionEnvironment.stubbed()).restoreAtLaunch()
             func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
             #expect(exists(upload.fileURL), "a running upload reads it")
             #expect(exists(media), "a media loader shows it")

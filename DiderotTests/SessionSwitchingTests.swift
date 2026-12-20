@@ -14,8 +14,7 @@ extension AppSessionRaceTests {
             let session = try await sessionOnA()
             StubURLProtocol.beforeNextAnswer.withLock { $0 = { await session.signOut() } }
             await session.signOut()
-            // On a slow machine (CI) removing the web data takes longer than the first request's timeout, so the first
-            // sign-out returns while the second is still switching to b.
+            // The first sign-out can return while the second is still switching to b.
             await until { session.ready != nil }
             #expect(session.ready?.server.url == b)
             #expect(try store.loadAccounts().sessions.map(\.serverURL) == [b])
@@ -165,7 +164,7 @@ extension AppSessionRaceTests {
         @Test func rejectedStartRemovesItsOwnSignIn() async throws {
             try store.save(StoredSession(serverURL: b, token: "b"))
             try store.save(StoredSession(serverURL: a, token: "a"))
-            let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+            let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
             let store = store, b = b
             StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/users/me" }
             defer { StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil } }
@@ -208,9 +207,9 @@ extension AppSessionRaceTests {
         /// editor's storage with its unsynced edits, and left its own user cached.
         @Test func lateReconnectKeepsTheNextUsersData() async throws {
             try store.save(StoredSession(serverURL: a, token: "a"))
-            await AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self])).restore()
+            await AppSession(sessionStore: store, environment: SessionEnvironment.stubbed()).restore()
             let removed = Mutex<[String]>([])
-            var environment = SessionEnvironment(protocolClasses: [StubURLProtocol.self])
+            var environment = SessionEnvironment.stubbed()
             environment.removeLocalData = { url, _ in removed.withLock { $0.append(url.host() ?? "") } }
             StubURLProtocol.offline.withLock { $0 = true }
             let session = AppSession(sessionStore: store, environment: environment)
@@ -353,7 +352,7 @@ extension AppSessionRaceTests {
         /// On an iPad, a second window opens while the first shows the sign-in screen after the session ended.
         @Test func secondWindowKeepsTheSignInScreen() async throws {
             try store.save(StoredSession(serverURL: a, token: "a"))
-            let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+            let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
             await session.restoreAtLaunch()
             try #require(session.ready?.server.url == a)
             session.handleUnauthorized()
@@ -371,7 +370,7 @@ extension AppSessionRaceTests {
             try await UnsentChanges.store(server: added, userId: "u1").update([String: UnsentTitle].self, key: CacheKey.unsentTitles, initial: [:]) {
                 $0["p1"] = UnsentTitle(title: "Wartet", spaceId: nil)
             }
-            let session = AppSession(sessionStore: store, environment: SessionEnvironment(protocolClasses: [StubURLProtocol.self]))
+            let session = AppSession(sessionStore: store, environment: SessionEnvironment.stubbed())
             await session.restore()
             try #require(session.ready?.server.url == added)
 
