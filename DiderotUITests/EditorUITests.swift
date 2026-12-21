@@ -2289,10 +2289,11 @@ import XCTest
         slash(app, "trenn", pick: "block-divider")
         editor = activeEditor(app, "No line after the divider")
         Thread.sleep(forTimeInterval: 1.0)
-        // What lies between Vor<stamp> and the line being edited.
+        // What lies between Vor<stamp> and the line being edited, in part: a marked divider's frame takes in its menu,
+        // which floats over Vor<stamp>.
         func between(_ query: XCUIElementQuery) -> [XCUIElement] {
             let above = app.staticTexts["Vor\(stamp)"].firstMatch.frame, below = activeEditor(app).frame
-            return query.allElementsBoundByIndex.filter { $0.frame.midY > above.maxY && $0.frame.midY < below.minY }
+            return query.allElementsBoundByIndex.filter { $0.frame.maxY > above.maxY && $0.frame.minY < below.minY }
         }
         func dividers() -> Int { between(app.descendants(matching: .any).matching(identifier: "divider")).count }
         XCTAssertEqual(dividers(), 1, "No divider between Vor\(stamp) and the new line")
@@ -2587,11 +2588,11 @@ import XCTest
 
     /// A divider, a page break, page lists, link and integration cards, SharePoint blocks and an embedded database have
     /// the web's menus instead of a "…", as files and embeds (test120): a tap selects one (a page list by a tap beside its
-    /// pages) and ends editing, and the menu shows over it. The divider's duplicates it, and the copy's deletes the copy;
-    /// the page break's, the link card's (which opens its page), the subpages', the pages by label's and the SharePoint
-    /// file's delete them; the integration card's shows it as its link; the SharePoint folder's opens and duplicates it;
-    /// the database's opens it and copies its link ("Fixture: Blockmenü", made anew each run by Tools/run-uitests.sh). The
-    /// script checks the blocks left and their order.
+    /// pages, a divider by one in the space above its line too) and ends editing, and the menu shows over it. The
+    /// divider's duplicates it and deletes it; the page break's, the link card's (which opens its page), the subpages',
+    /// the pages by label's and the SharePoint file's delete them; the integration card's shows it as its link; the
+    /// SharePoint folder's opens and duplicates it; the database's opens it and copies its link ("Fixture: Blockmenü",
+    /// made anew each run by Tools/run-uitests.sh). The script checks the blocks left and their order.
     func test121_LineListAndCardMenus() throws {
         let page = environment["DOCMOST_UITEST_BLOCK_PAGE"] ?? ""
         try XCTSkipIf(page.isEmpty, "No page for the block menus (Tools/run-uitests.sh)")
@@ -2612,11 +2613,17 @@ import XCTest
         app.buttons["divider-duplicate"].tap()
         let copied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: dividers)
         XCTAssertEqual(XCTWaiter().wait(for: [copied], timeout: 10), .completed, "“Duplicate” doesn't copy the divider")
-        // The copy, below the divider, whose menu stays above it.
-        dividers.allElementsBoundByIndex.max { $0.frame.minY < $1.frame.minY }?.tap()
+        // A tap in the space above the line selects the divider too, here 2 points below “Über den Blöcken” and 10
+        // above the line: the line alone is hard to hit.
+        _ = edit(app, blockContaining: "Mitte")
+        XCTAssertTrue(dividerMenu.waitForNonExistence(timeout: 5), "Editing “Mitte” leaves the divider selected")
+        let above = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Über den Blöcken'")).firstMatch
+        let gap = CGVector(dx: above.frame.midX, dy: above.frame.maxY + 2)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(gap).tap()
+        XCTAssertTrue(dividerMenu.waitForExistence(timeout: 5), "A tap just above the divider's line shows no menu")
         app.buttons["divider-delete"].tap()
         let deleted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"), object: dividers)
-        XCTAssertEqual(XCTWaiter().wait(for: [deleted], timeout: 10), .completed, "“Delete” leaves the divider's copy")
+        XCTAssertEqual(XCTWaiter().wait(for: [deleted], timeout: 10), .completed, "“Delete” leaves the divider")
 
         let pageBreak = element(app, "page-break-line")
         XCTAssertTrue(pageBreak.exists, "The page break isn't on the page")

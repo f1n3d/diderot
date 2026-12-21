@@ -3,10 +3,11 @@ import DocmostKit
 
 /// All document blocks (top level lazy); text blocks turn into an editor when tapped.
 struct DocumentBody: View {
+    static let spacing: CGFloat = 12
     let model: DocumentModel
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 12) {
+        LazyVStack(alignment: .leading, spacing: Self.spacing) {
             ForEach(model.topLevel) { entry in
                 if entry.node.type == "footnotes" {
                     // Id so the page scrolls here first when the cursor jumps into a footnote.
@@ -46,6 +47,7 @@ struct NodeListView: View {
                 }
             }
         }
+        .environment(\.blockSpacing, spacing)
     }
 
     /// Blocks in a container that Backspace takes away, which need no "…" or menu of their own: text, a list item by
@@ -127,11 +129,13 @@ private struct LineNodeView<Line: View>: View {
     let id: String
     @ViewBuilder let line: Line
     @Environment(\.selectBlock) private var selectBlock
+    /// How far a tap beyond the line reaches: the line alone, about 13 points high, is hard to hit.
+    @Environment(\.blockSpacing) private var spacing
 
     var body: some View {
         let element = line.accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityIdentifier(id)
         if let selectBlock {
-            element.selectsBlock(selectBlock, hint: hint)
+            element.selectsBlock(selectBlock, hint: hint, reach: spacing)
         } else {
             element
         }

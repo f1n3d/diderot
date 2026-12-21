@@ -12,6 +12,8 @@ extension EnvironmentValues {
     @Entry var selectBlock: SelectBlockAction?
     /// Whether the block a view shows is selected: a selected video's player takes the taps (`VideoBlockView`).
     @Entry var isSelectedBlock = false
+    /// The space between a block and the blocks around it: the page's, or its container's (`NodeListView`).
+    @Entry var blockSpacing = DocumentBody.spacing
 }
 
 extension View {
@@ -36,9 +38,10 @@ extension View {
             .accessibilityAction(named: openTitle, open)
     }
 
-    /// A block with nothing to open, a divider or a page break, that a tap selects while editing (`BlockMenu`).
-    func selectsBlock(_ select: SelectBlockAction, hint: Text) -> some View {
-        contentShape(Rectangle())
+    /// A thin block with nothing to open, a divider or a page break, that a tap selects while editing (`BlockMenu`):
+    /// the tap reaches `reach` points beyond it, into the space up to the blocks around it, which keep their own taps.
+    func selectsBlock(_ select: SelectBlockAction, hint: Text, reach: CGFloat) -> some View {
+        contentShape(Rectangle().inset(by: -reach))
             .onTapGesture { select() }
             .accessibilityAddTraits(.isButton)
             .accessibilityHint(hint)
