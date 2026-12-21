@@ -1895,12 +1895,32 @@
         }
       }
     },
+    "Delete list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste löschen"
+          }
+        }
+      }
+    },
     "Delete Permanently": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Endgültig löschen"
+          }
+        }
+      }
+    },
+    "Delete quote": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zitat löschen"
           }
         }
       }
@@ -2005,12 +2025,32 @@
         }
       }
     },
+    "Delete this list?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Liste löschen?"
+          }
+        }
+      }
+    },
     "Delete this page permanently?": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Diese Seite endgültig löschen?"
+          }
+        }
+      }
+    },
+    "Delete this quote?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Zitat löschen?"
           }
         }
       }
@@ -2031,6 +2071,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Tabelle löschen?"
+          }
+        }
+      }
+    },
+    "Delete this toggle?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen aufklappbaren Block löschen?"
+          }
+        }
+      }
+    },
+    "Delete toggle": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufklappbaren Block löschen"
           }
         }
       }
@@ -2300,6 +2360,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Duplizieren"
+          }
+        }
+      }
+    },
+    "Duplicate list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste duplizieren"
+          }
+        }
+      }
+    },
+    "Duplicate quote": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zitat duplizieren"
+          }
+        }
+      }
+    },
+    "Duplicate table": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabelle duplizieren"
+          }
+        }
+      }
+    },
+    "Duplicate toggle": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufklappbaren Block duplizieren"
           }
         }
       }

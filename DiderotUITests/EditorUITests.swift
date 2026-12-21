@@ -806,18 +806,17 @@ import XCTest
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: (frame.minX + edge) / 2, dy: frame.midY)).tap()
     }
 
-    /// Opens the "…" of the block that shows `text` and picks Delete: the last "…" that starts above the text's middle
-    /// (other blocks have one too; a block's sits at its top right).
-    private func deleteThroughBlockMenu(_ app: XCUIApplication, blockContaining text: String) {
-        let block = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssertTrue(scrollTo(block, in: app), "Block “\(text)” not found")
-        let middle = block.frame.midY
-        guard let menu = app.buttons.matching(identifier: "block-actions").allElementsBoundByIndex
-            .filter({ $0.frame.minY < middle }).max(by: { $0.frame.minY < $1.frame.minY })
-        else { return XCTFail("No “…” at the block with “\(text)”") }
-        menu.tap()
+    /// Deletes the list, quote or toggle (`kind`) around the cursor through its row of the keyboard bar.
+    private func deleteThroughBar(_ app: XCUIApplication, _ kind: String) {
+        tapToolbarButton(app, "editor-\(kind)")
+        tapToolbarButton(app, "\(kind)-delete")
+        confirmDelete(app)
+    }
+
+    /// Picks Delete in the confirmation that a delete button of the keyboard bar shows.
+    private func confirmDelete(_ app: XCUIApplication) {
         let delete = button(app, labels: ["Delete", "Löschen"])
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "The block's “…” doesn't offer Delete")
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "The bar's delete asks for no confirmation")
         delete.tap()
     }
 
@@ -2181,9 +2180,10 @@ import XCTest
         XCTAssertFalse(boxes.allElementsBoundByIndex.contains { $0.frame.minY > kept.frame.maxY }, "The deleted item's checkbox stayed")
     }
 
-    /// A checklist and a code block go as a whole through their "…", which lists and code blocks didn't have: the trash
-    /// of the keyboard toolbar deletes the line with the cursor. The script checks that neither is on the page.
-    func test89_BlockMenuDeletesListAndCode() {
+    /// A checklist and a code block go as a whole through the keyboard bar: the list through its own row ("List"), the
+    /// code block through the main row's trash, which deletes the block with the cursor. The script checks that neither
+    /// is on the page.
+    func test89_KeyboardBarDeletesListAndCode() {
         let app = launchPage()
         _ = appendParagraph(app)
         slash(app, "todo", pick: "block-taskList")
@@ -2197,24 +2197,27 @@ import XCTest
         XCTAssertTrue(waitForCount(app, of: "Ganz\(stamp)", equals: 1), "The checklist doesn't show")
         Thread.sleep(forTimeInterval: 1.0)
         snapshot(app, "89-checklist")
-        deleteThroughBlockMenu(app, blockContaining: "Ganz\(stamp)")
-        XCTAssertTrue(waitForCount(app, of: "Ganz\(stamp)", equals: 0), "“…” → Delete leaves the checklist")
-        XCTAssertTrue(waitForCount(app, of: "Auch\(stamp)", equals: 0), "“…” → Delete leaves the checklist's second item")
+        _ = edit(app, blockContaining: "Auch\(stamp)")
+        deleteThroughBar(app, "list")
+        XCTAssertTrue(waitForCount(app, of: "Ganz\(stamp)", equals: 0), "“List” → Delete leaves the checklist")
+        XCTAssertTrue(waitForCount(app, of: "Auch\(stamp)", equals: 0), "“List” → Delete leaves the checklist's second item")
 
         _ = appendParagraph(app)
         slash(app, "code", pick: "block-codeBlock")
         XCTAssertTrue(app.buttons["swift"].waitForExistence(timeout: 8), "Language bar missing")
-        let bar = app.buttons["swift"].frame
-        XCTAssertFalse(app.buttons.matching(identifier: "block-actions").allElementsBoundByIndex.contains { $0.frame.intersects(bar) },
-                       "A “…” covers the language bar of the code block being edited")
         Thread.sleep(forTimeInterval: 0.6)
         app.typeText("Code\(stamp)")
         finishEditing(app)
         XCTAssertTrue(waitForCount(app, of: "Code\(stamp)", equals: 1), "The code block doesn't show")
         Thread.sleep(forTimeInterval: 1.0)
         snapshot(app, "89-code")
-        deleteThroughBlockMenu(app, blockContaining: "Code\(stamp)")
-        XCTAssertTrue(waitForCount(app, of: "Code\(stamp)", equals: 0), "“…” → Delete leaves the code block")
+        let code = app.staticTexts["Code\(stamp)"].firstMatch
+        XCTAssertTrue(scrollTo(code, in: app), "Code block not found")
+        code.tap()
+        _ = activeEditor(app, "No editor in the code block")
+        tapToolbarButton(app, "editor-delete")
+        confirmDelete(app)
+        XCTAssertTrue(waitForCount(app, of: "Code\(stamp)", equals: 0), "The bar's Delete leaves the code block")
         snapshot(app, "89-deleted")
         // A line typed after the deletions: on the server it shows that the page still sent its changes then, the
         // deletions before it among them. That the three texts are missing there was also true when none of this
@@ -2583,6 +2586,56 @@ import XCTest
                       "The page's last line isn't there")
         XCTAssertEqual(menus.count, 0, "A file has a “…”")
         snapshot(app, "120-done")
+        waitForSync(app)
+    }
+
+    /// Lists, quotes, toggles and tables have their actions in the keyboard bar while the cursor is in them, and no "…": a
+    /// button for each around the cursor, the nearest first (a nested list counts as its list), opens a row with Duplicate
+    /// and Delete for the whole block, as "Table" has the table's; a bullet list's copy joins it. Back in a line after the
+    /// keyboard went, the bar starts with its main row ("Fixture: Blockleiste", made anew each run by Tools/run-uitests.sh).
+    /// The script checks the blocks left.
+    func test122_ContainerActionsInTheKeyboardBar() throws {
+        let page = environment["DOCMOST_UITEST_BAR_PAGE"] ?? ""
+        try XCTSkipIf(page.isEmpty, "No page for the keyboard bar's block actions (Tools/run-uitests.sh)")
+        let app = launchScriptPage(page)
+        let quote = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Zitat\(stamp)")).firstMatch
+        XCTAssertTrue(quote.waitForExistence(timeout: 20), "The page doesn't load")
+        XCTAssertEqual(app.buttons.matching(identifier: "block-actions").count, 0, "A block has a “…”")
+
+        // In the toggle's list: the list's button, then the toggle's.
+        _ = edit(app, blockContaining: "Innen\(stamp)")
+        let list = app.buttons["editor-list"], toggle = app.buttons["editor-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "No “Toggle” in the bar in the toggle's list")
+        XCTAssertTrue(list.exists && list.frame.minX < toggle.frame.minX, "“List” doesn't come before “Toggle”")
+        snapshot(app, "122-bar")
+        tapToolbarButton(app, "editor-toggle")
+        tapToolbarButton(app, "toggle-duplicate")
+        XCTAssertTrue(waitForCount(app, of: "Aufklappen\(stamp)", equals: 2), "“Duplicate toggle” doesn't copy the toggle")
+        XCTAssertTrue(waitForCount(app, of: "Innen\(stamp)", equals: 2), "The toggle's copy lacks its list")
+        _ = edit(app, blockContaining: "Innen\(stamp)")
+        deleteThroughBar(app, "list")
+        XCTAssertTrue(waitForCount(app, of: "Innen\(stamp)", equals: 1), "“Delete list” leaves the list in the toggle")
+        XCTAssertTrue(waitForCount(app, of: "Aufklappen\(stamp)", equals: 2), "“Delete list” takes the toggle along")
+
+        // In the nested list: one button for the list and the list it's in.
+        _ = edit(app, blockContaining: "Verschachtelt\(stamp)")
+        XCTAssertTrue(list.waitForExistence(timeout: 5), "No “List” in the bar in the nested list")
+        XCTAssertEqual(app.buttons.matching(identifier: "editor-list").count, 1, "A nested list has a button of its own")
+        tapToolbarButton(app, "editor-list")
+        snapshot(app, "122-list-row")
+        tapToolbarButton(app, "list-duplicate")
+        XCTAssertTrue(waitForCount(app, of: "Listenpunkt\(stamp)", equals: 2), "“Duplicate list” doesn't copy the list")
+        XCTAssertTrue(waitForCount(app, of: "Verschachtelt\(stamp)", equals: 2), "The list's copy lacks its nested list")
+
+        _ = edit(app, blockContaining: "Zitat\(stamp)")
+        deleteThroughBar(app, "quote")
+        XCTAssertTrue(waitForCount(app, of: "Zitat\(stamp)", equals: 0), "“Delete quote” leaves the quote")
+
+        _ = edit(app, blockContaining: "Zelle\(stamp)")
+        tapToolbarButton(app, "editor-table")
+        tapToolbarButton(app, "table-duplicate")
+        XCTAssertTrue(waitForCount(app, of: "Zelle\(stamp)", equals: 2), "“Duplicate table” doesn't copy the table")
+        snapshot(app, "122-done")
         waitForSync(app)
     }
 

@@ -26,10 +26,16 @@ protocol ActiveTextSessionOwner: AnyObject {
 final class ActiveTextSession {
     /// The block being edited.
     var active: DocumentModel.Active? {
-        didSet { if (active != nil) != hasActiveBlock { hasActiveBlock = active != nil } }
+        didSet {
+            guard (active != nil) != hasActiveBlock else { return }
+            hasActiveBlock = active != nil
+            if hasActiveBlock { editingStarts += 1 }
+        }
     }
     /// A block is being edited. Changes only when editing starts or ends, so every block can watch it (not `active`).
     private(set) var hasActiveBlock = false
+    /// How often editing started: the keyboard bar begins each time with its main row (`EditorToolbar`).
+    private(set) var editingStarts = 0
     var text = AttributedString()
     var selection = AttributedTextSelection()
     /// Font the active text block draws with (set by its `TextNodeView`); saving compares system bold against it.

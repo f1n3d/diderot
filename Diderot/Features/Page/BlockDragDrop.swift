@@ -1,8 +1,8 @@
 import SwiftUI
 import DocmostKit
 
-/// A top-level block's "…" and its moving by long-press and drag. A list has the "…" as a block, and its items move one
-/// by one (`ListNodeView`, `TaskListNodeView`), as the web's handle takes each item of a list.
+/// A top-level block's "…" and its moving by long-press and drag. A list's items move one by one (`ListNodeView`,
+/// `TaskListNodeView`), as the web's handle takes each item of a list.
 struct BlockDragModifier: ViewModifier {
     let model: DocumentModel
     let entry: NodeEntry
@@ -16,9 +16,9 @@ struct BlockDragModifier: ViewModifier {
     }
 }
 
-/// Where shown, a block's "…" button offers Duplicate, Delete and edit actions. Lists and code blocks have one too: the
-/// keyboard toolbar's trash deletes the line with the cursor, and a whole list could only go item by item. Blocks in a
-/// container have one where Backspace can't take them away (`NodeListView`).
+/// Where shown, a block's "…" button offers Duplicate, Delete and edit actions: a formula's, a callout's, columns', tabs'
+/// and an unknown block's, until they get theirs elsewhere (BACKLOG.md). Blocks in a container have one where Backspace
+/// can't take them away (`NodeListView`).
 struct BlockActionsModifier: ViewModifier {
     let model: DocumentModel
     let entry: NodeEntry
@@ -28,19 +28,15 @@ struct BlockActionsModifier: ViewModifier {
     /// theirs (`BlockMenu`); others from "…".
     private var showsMenuButton: Bool {
         if ["paragraph", "heading", "transclusionSource", "transclusionReference"].contains(entry.node.type) { return false }
-        if Self.selectable.contains(entry.node.type) { return false }
-        // A code block being edited shows its language bar on top; the button would cover it, and the toolbar deletes it.
-        if entry.node.type == "codeBlock", model.active?.ref == entry.ref { return false }
-        // A table shows its own "…" after its last column: on a wide one this corner would cover a cell.
-        if entry.node.type == "table" { return false }
+        if Self.selectable.contains(entry.node.type) || Self.inKeyboardBar.contains(entry.node.type) { return false }
         // Active columns show their own bar on top; the button would cover it.
         if entry.node.type == "columns", model.activeAncestorPath(ofType: "columns") == entry.ref.path { return false }
         return true
     }
 
-    /// The "…" of a list or toggle sits beside its first line, which has no room above it as a card has: up by the
-    /// button's padding.
-    private var lift: CGFloat { PMNode.listTypes.contains(entry.node.type) || entry.node.type == "details" ? -6 : 0 }
+    /// Their actions are in the keyboard bar while the cursor is in them: a list's, quote's and toggle's in their own row,
+    /// a code block's in the main row, a table's in "Table" (`EditorToolbar`).
+    private static let inKeyboardBar: Set<String> = PMNode.listTypes.union(["blockquote", "details", "codeBlock", "table"])
 
     /// Selected by a tap, as on the web, they show their menu then (`BlockMenu`).
     private static let selectable: Set<String> = [
@@ -105,7 +101,6 @@ struct BlockActionsModifier: ViewModifier {
                             Button("Duplicate") { Task { await model.duplicate(entry.ref) } }
                             Button("Delete", role: .destructive) { Task { await model.delete(entry.ref) } }
                         }
-                        .offset(y: lift)
                     }
                 }
         } else {

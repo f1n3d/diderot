@@ -44,6 +44,8 @@ final class DocumentModel {
     }
     /// A block is being edited. Changes only when editing starts or ends, so every block can watch it (not `active`).
     var hasActiveBlock: Bool { session.hasActiveBlock }
+    /// How often editing started (`ActiveTextSession.editingStarts`).
+    var editingStarts: Int { session.editingStarts }
     var activeText: AttributedString {
         get { session.text }
         set { session.text = newValue }
@@ -604,6 +606,12 @@ final class DocumentModel {
     /// Path of the active block's nearest ancestor of the given type (e.g. a callout).
     func activeAncestorPath(ofType type: String) -> [Int]? {
         active.flatMap { document.ancestorPath(of: $0.ref.path, types: [type]) }
+    }
+
+    /// The lists, quotes and toggles around the active block, the nearest first: the keyboard bar offers their actions.
+    var activeContainers: [NodeRef] {
+        guard let active else { return [] }
+        return document.barContainers(of: active.ref.path).compactMap { path in node(at: path).map { NodeRef(path: path, node: $0) } }
     }
 
     /// Sets attributes of a block (`NodeRef(path:id: nil)` targets it by position).
