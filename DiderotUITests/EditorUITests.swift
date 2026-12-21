@@ -2224,10 +2224,10 @@ import XCTest
         waitForSync(app)
     }
 
-    /// A Draw.io block put into a callout with "/" has a "…" of its own, as every file and medium there: only the
-    /// callout had one, and a PDF inserted into it could only go with the callout. The script checks that the callout
-    /// with "Kasten<stamp>" is on the page, without the diagram.
-    func test116_MediaInCalloutDeletes() {
+    /// A Draw.io block and a divider put into a callout with "/" have a "…" of their own, as every block there that
+    /// Backspace can't take away: only the callout had one, and a PDF inserted into it could only go with the callout.
+    /// The script checks that the callout with "Kasten<stamp>" is on the page, without the diagram and the divider.
+    func test116_BlocksInACalloutDeleteOnTheirOwn() {
         let app = launchPage()
         _ = appendParagraph(app)
         slash(app, "callout", pick: "block-callout")
@@ -2239,17 +2239,33 @@ import XCTest
         let placeholders = app.buttons.matching(identifier: "diagram-placeholder")
         XCTAssertTrue(placeholders.firstMatch.waitForExistence(timeout: 8), "Draw.io placeholder missing")
         _ = activeEditor(app)
+        Thread.sleep(forTimeInterval: 0.8)
+        slash(app, "trenn", pick: "block-divider")
+        _ = activeEditor(app)
         finishEditing(app)
         Thread.sleep(forTimeInterval: 1.0)
         // The page's last diagram, this test's: test36's can be on the page too. Its "…" sits on its top right, the
-        // callout's above it.
-        guard let diagram = placeholders.allElementsBoundByIndex.max(by: { $0.frame.minY < $1.frame.minY }),
-              let menu = app.buttons.matching(identifier: "block-actions").allElementsBoundByIndex
-                .first(where: { $0.frame.minY >= diagram.frame.minY - 1 && $0.frame.intersects(diagram.frame) })
-        else { return XCTFail("The diagram in the callout has no “…” of its own") }
-        snapshot(app, "116-diagram-in-callout")
-        menu.tap()
+        // callout's above it, the divider's centered on its line below.
+        let menus = app.buttons.matching(identifier: "block-actions")
+        guard let diagram = placeholders.allElementsBoundByIndex.max(by: { $0.frame.minY < $1.frame.minY }) else { return XCTFail("No diagram") }
+        // Looked up anew after each Delete: an element found by its index is another one once a "…" is gone, and the
+        // page moves when its end gets shorter.
+        func diagramMenu() -> XCUIElement? {
+            let frame = diagram.frame
+            return menus.allElementsBoundByIndex.first { abs($0.frame.minY - frame.minY) < 2 && $0.frame.intersects(frame) }
+        }
+        XCTAssertNotNil(diagramMenu(), "The diagram in the callout has no “…” of its own")
+        guard let rule = menus.allElementsBoundByIndex.filter({ $0.frame.midY > diagram.frame.maxY }).min(by: { $0.frame.midY < $1.frame.midY })
+        else { return XCTFail("The divider in the callout has no “…” of its own") }
+        snapshot(app, "116-blocks-in-callout")
         let delete = button(app, labels: ["Delete", "Löschen"])
+        rule.tap()
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "The divider's “…” doesn't offer Delete")
+        delete.tap()
+        XCTAssertTrue(delete.waitForNonExistence(timeout: 5), "The divider's actions don't close")
+        Thread.sleep(forTimeInterval: 1.0)
+        guard let menu = diagramMenu() else { return XCTFail("The diagram's “…” went with the divider") }
+        menu.tap()
         XCTAssertTrue(delete.waitForExistence(timeout: 5), "The diagram's “…” doesn't offer Delete")
         delete.tap()
         XCTAssertTrue(diagram.waitForNonExistence(timeout: 5), "“…” → Delete leaves the diagram")
