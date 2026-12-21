@@ -2225,9 +2225,10 @@ import XCTest
         waitForSync(app)
     }
 
-    /// A Draw.io block and a divider put into a callout with "/" have a "…" of their own, as every block there that
-    /// Backspace can't take away: only the callout had one, and a PDF inserted into it could only go with the callout.
-    /// The script checks that the callout with "Kasten<stamp>" is on the page, without the diagram and the divider.
+    /// A Draw.io block and a divider put into a callout with "/" go on their own: the divider from its "…", the diagram
+    /// from its menu, which a tap shows, as on the web (test119). Only the callout had a "…", and a PDF inserted into it
+    /// could only go with the callout. The script checks that the callout with "Kasten<stamp>" is on the page, without
+    /// the diagram and the divider.
     func test116_BlocksInACalloutDeleteOnTheirOwn() {
         let app = launchPage()
         _ = appendParagraph(app)
@@ -2245,17 +2246,12 @@ import XCTest
         _ = activeEditor(app)
         finishEditing(app)
         Thread.sleep(forTimeInterval: 1.0)
-        // The page's last diagram, this test's: test36's can be on the page too. Its "…" sits on its top right, the
-        // callout's above it, the divider's centered on its line below.
+        // The page's last diagram, this test's: test36's can be on the page too. The callout's "…" sits above it, the
+        // divider's centered on its line below.
         let menus = app.buttons.matching(identifier: "block-actions")
         guard let diagram = placeholders.allElementsBoundByIndex.max(by: { $0.frame.minY < $1.frame.minY }) else { return XCTFail("No diagram") }
-        // Looked up anew after each Delete: an element found by its index is another one once a "…" is gone, and the
-        // page moves when its end gets shorter.
-        func diagramMenu() -> XCUIElement? {
-            let frame = diagram.frame
-            return menus.allElementsBoundByIndex.first { abs($0.frame.minY - frame.minY) < 2 && $0.frame.intersects(frame) }
-        }
-        XCTAssertNotNil(diagramMenu(), "The diagram in the callout has no “…” of its own")
+        XCTAssertFalse(menus.allElementsBoundByIndex.contains { abs($0.frame.minY - diagram.frame.minY) < 2 && $0.frame.intersects(diagram.frame) },
+                       "The diagram in the callout has a “…”")
         guard let rule = menus.allElementsBoundByIndex.filter({ $0.frame.midY > diagram.frame.maxY }).min(by: { $0.frame.midY < $1.frame.midY })
         else { return XCTFail("The divider in the callout has no “…” of its own") }
         snapshot(app, "116-blocks-in-callout")
@@ -2265,11 +2261,11 @@ import XCTest
         delete.tap()
         XCTAssertTrue(delete.waitForNonExistence(timeout: 5), "The divider's actions don't close")
         Thread.sleep(forTimeInterval: 1.0)
-        guard let menu = diagramMenu() else { return XCTFail("The diagram's “…” went with the divider") }
-        menu.tap()
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "The diagram's “…” doesn't offer Delete")
-        delete.tap()
-        XCTAssertTrue(diagram.waitForNonExistence(timeout: 5), "“…” → Delete leaves the diagram")
+        diagram.tap()
+        let remove = app.buttons["diagram-delete"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "A tap on the diagram shows no menu with Delete")
+        remove.tap()
+        XCTAssertTrue(diagram.waitForNonExistence(timeout: 5), "“Delete” in its menu leaves the diagram")
         XCTAssertTrue(waitForCount(app, of: "Kasten\(stamp)", equals: 1), "The callout went with the diagram")
         snapshot(app, "116-deleted")
         waitForSync(app)
@@ -2388,6 +2384,88 @@ import XCTest
         XCTAssertTrue(second.waitForNonExistence(timeout: 10), "“Delete” leaves the image")
         XCTAssertFalse(menu.exists, "A menu stays without its image")
         snapshot(app, "118-deleted")
+        waitForSync(app)
+    }
+
+    /// A video and a diagram have the web's menus instead of a "…", as the image (test118): a tap selects them and ends
+    /// editing, and the menu shows over them. The video's aligns it and saves alt text; the diagram's aligns it,
+    /// duplicates it, shows it full screen, as a double tap does, and deletes the copy ("Fixture: Medienmenü", made anew
+    /// each run by Tools/run-uitests.sh). The script checks that the page holds the video, aligned left with the alt text
+    /// "Film<stamp> eins", and one diagram "Diagramm<stamp>", aligned right, in the order seeded.
+    func test119_VideoAndDiagramMenus() throws {
+        let page = environment["DOCMOST_UITEST_MEDIA_PAGE"] ?? ""
+        try XCTSkipIf(page.isEmpty, "No page for the video and diagram menus (Tools/run-uitests.sh)")
+        let app = launchScriptPage(page)
+        func line(_ text: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
+        let top = line("Über den Medien"), middle = line("Mitte"), bottom = line("Unter den Medien")
+        let diagrams = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Diagramm\(stamp)"))
+        XCTAssertTrue(diagrams.firstMatch.waitForExistence(timeout: 20), "The diagram doesn't load")
+        XCTAssertFalse(app.buttons.matching(identifier: "block-actions").allElementsBoundByIndex.contains {
+            $0.frame.midY > top.frame.maxY && $0.frame.midY < bottom.frame.minY
+        }, "The video or the diagram has a “…”")
+        // Between the lines around it: the video is no element of its own for the test, a player is in it.
+        func tap(between upper: XCUIElement, and lower: XCUIElement) {
+            let y = (upper.frame.maxY + lower.frame.minY) / 2
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: y)).tap()
+        }
+        let editor = edit(app, blockContaining: "Über den Medien")
+        tap(between: editor, and: middle)
+        let videoMenu = element(app, "video-menu")
+        XCTAssertTrue(videoMenu.waitForExistence(timeout: 5), "A tap on the video shows no menu")
+        XCTAssertTrue(app.textViews["active-editor"].waitForNonExistence(timeout: 5), "Editing goes on with the video selected")
+        snapshot(app, "119-video-menu")
+        let left = app.buttons["video-align-left"]
+        left.tap()
+        let aligned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: left)
+        XCTAssertEqual(XCTWaiter().wait(for: [aligned], timeout: 10), .completed, "“Align Left” doesn't align the video")
+        let alt = app.buttons["video-alt"]
+        alt.tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "“Alt Text” asks for no text")
+        if (field.value(forKey: "hasKeyboardFocus") as? Bool) != true { field.tap() }
+        field.typeText("Film\(stamp) [eins]!")
+        let save = app.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Save", "Speichern"])).firstMatch
+        save.tap()
+        // As in test118: the alert moves up with the keyboard coming back, and a tap during that move misses.
+        if !app.alerts.firstMatch.waitForNonExistence(timeout: 3) { save.tap() }
+        let described = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Film\(stamp) eins"), object: alt)
+        XCTAssertEqual(XCTWaiter().wait(for: [described], timeout: 10), .completed, "The alt text isn't saved as the web saves it")
+        XCTAssertTrue(videoMenu.exists, "The menu went when the alt text changed")
+
+        tap(between: middle, and: bottom)
+        let diagramMenu = element(app, "diagram-menu")
+        XCTAssertTrue(diagramMenu.waitForExistence(timeout: 5), "A tap on the diagram shows no menu")
+        XCTAssertTrue(videoMenu.waitForNonExistence(timeout: 5), "The video's menu stays with the diagram selected")
+        snapshot(app, "119-diagram-menu")
+        let right = app.buttons["diagram-align-right"]
+        right.tap()
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: right)
+        XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 10), .completed, "“Align Right” doesn't align the diagram")
+        snapshot(app, "119-diagram-right")
+        app.buttons["diagram-duplicate"].tap()
+        let copied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: diagrams)
+        XCTAssertEqual(XCTWaiter().wait(for: [copied], timeout: 10), .completed, "“Duplicate” doesn't copy the diagram")
+
+        let close = app.buttons["media-viewer-close"]
+        app.buttons["diagram-enlarge"].tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "“Enlarge” doesn't show the diagram full screen")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The full-screen view doesn't close")
+        diagrams.firstMatch.doubleTap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "A double tap doesn't show the diagram full screen")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The full-screen view doesn't close")
+
+        let copy = diagrams.element(boundBy: 1)
+        XCTAssertTrue(scrollTo(copy, in: app), "The copy isn't on the page")
+        copy.tap()
+        let delete = app.buttons["diagram-delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "The copy shows no menu")
+        delete.tap()
+        let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"), object: diagrams)
+        XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 10), .completed, "“Delete” leaves the copy")
+        XCTAssertFalse(diagramMenu.exists, "A menu stays without its diagram")
+        snapshot(app, "119-deleted")
         waitForSync(app)
     }
 

@@ -83,6 +83,16 @@ for (const align of ["left", "center", "right"]) expect(`image aligned ${align}`
 expect("image alt text", "accepted", attributes(image, { alt: "A gradient" }));
 expect("image alt text removed", "accepted", attributes(image, { alt: null }));
 expect("image replaced", "accepted", attributes(image, { src: "/api/files/b/neu.png", attachmentId: "b", size: 2048, alt: null, height: null, aspectRatio: null }));
+// The video's and the diagrams' menus align them and set their alt text, as the image's; their file stays.
+for (const type of ["video", "drawio", "excalidraw"]) {
+  const media: JSONContent = { type, attrs: { src: "/api/files/a/media", align: "center" } };
+  for (const align of ["left", "center", "right"]) expect(`${type} aligned ${align}`, "accepted", attributes(media, { align }));
+  expect(`${type} alt text`, "accepted", attributes(media, { alt: "A description" }));
+  expect(`${type} alt text removed`, "accepted", attributes(media, { alt: null }));
+  expect(`${type} justified`, `invalid ${type}.align`, attributes(media, { align: "justify" }));
+  expect(`empty ${type} alt text`, `invalid ${type}.alt`, attributes(media, { alt: "" }));
+  expect(`another ${type} file`, `invalid ${type}.src`, attributes(media, { src: "/api/files/b/other" }));
+}
 // The toolbar's alignment and indentation of paragraphs and headings (Docmost's TextAlign and Indent).
 const heading: JSONContent = { type: "heading", attrs: { level: 2 }, content: [text("Title")] };
 for (const textAlign of ["left", "center", "right", "justify", null]) {

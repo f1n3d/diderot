@@ -403,29 +403,42 @@ struct SyncedBlockUsageSheet: View {
 
 // MARK: - Diagrams, math, embeds
 
-/// Draw.io or Excalidraw: an image once drawn; tapping an empty one (inserted in the app) opens the web editor to draw.
+/// Draw.io or Excalidraw: an image once drawn. An empty one (inserted in the app) is drawn in the web editor: after a
+/// double tap, as the web's double click, or from its menu, which a tap shows (`MediaMenu`), as the web selects it.
 struct DiagramNodeView: View {
     let model: DocumentModel
     let node: PMNode
+    @Environment(\.selectBlock) private var selectBlock
 
     var body: some View {
         if (node.string("src") ?? "").isEmpty {
-            Button {
-                model.deactivate()
-                model.requestsWebEditor = true
-            } label: {
-                PlaceholderCard(
-                    icon: node.type == "drawio" ? "pencil.and.outline" : "scribble.variable",
-                    title: node.type == "drawio" ? String(localized: "Draw.io diagram") : String(localized: "Excalidraw drawing"),
-                    detail: model.isEditable ? String(localized: "Tap to draw it in the web editor.") : String(localized: "Empty diagram")
-                )
+            let card = PlaceholderCard(
+                icon: node.type == "drawio" ? "pencil.and.outline" : "scribble.variable",
+                title: node.type == "drawio" ? String(localized: "Draw.io diagram") : String(localized: "Excalidraw drawing"),
+                detail: model.isEditable ? String(localized: "Double-tap to draw it in the web editor.") : String(localized: "Empty diagram")
+            )
+            if let selectBlock {
+                card
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { draw() }
+                    .simultaneousGesture(TapGesture().onEnded { selectBlock() })
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(Text("Shows the diagram's actions"))
+                    .accessibilityAction { selectBlock() }
+                    .accessibilityAction(named: Text("Edit in Web Editor")) { draw() }
+                    .accessibilityIdentifier("diagram-placeholder")
+            } else {
+                card.accessibilityIdentifier("diagram-placeholder")
             }
-            .buttonStyle(.plain)
-            .disabled(!model.isEditable)
-            .accessibilityIdentifier("diagram-placeholder")
         } else {
             ReaderNodeView(node: node)
         }
+    }
+
+    private func draw() {
+        model.deactivate()
+        model.requestsWebEditor = true
     }
 }
 

@@ -40,6 +40,8 @@ const isEmoji = (value: unknown) =>
   && /\p{Extended_Pictographic}|\p{Emoji_Presentation}|\uFE0F/u.test(value);
 /** Docmost's Indent: whole steps from 0 to 8, as its commands clamp them. */
 const isIndent = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 8;
+/** The web's image, video and diagram menus: alignment and alt text (none once emptied). */
+const mediaMenu = { align: oneOf("left", "center", "right"), alt: (value: unknown) => value === null || (typeof value === "string" && value !== "") };
 
 /**
  * The attributes the app sets with `setAttributes`, and the values each takes, as on the web. The schema types none
@@ -52,13 +54,14 @@ const settable: Record<string, Record<string, (value: unknown, node: PMNode) => 
   codeBlock: { language: (value) => value === null || (typeof value === "string" && value !== "") },
   columns: { layout: (value, node) => typeof value === "string" && Object.hasOwn(columnLayouts, value) && columnLayouts[value] === node.childCount },
   details: { open: isBoolean },
+  drawio: mediaMenu,
   embed: { src: (value) => typeof value === "string" && /^https?:\/\//i.test(value) },
+  excalidraw: mediaMenu,
   heading: { textAlign: isAlignment, indent: isIndent },
-  // The web's image menu: its alignment, its alt text (none once emptied), and "Replace", which puts the upload's file in
-  // the image without the old picture's alt text, height and aspect ratio (the app's `replaceImage`).
+  // The image's menu also replaces the picture: "Replace" puts the upload's file in the image without the old picture's alt
+  // text, height and aspect ratio (the app's `replaceImage`).
   image: {
-    align: oneOf("left", "center", "right"),
-    alt: (value) => value === null || (typeof value === "string" && value !== ""),
+    ...mediaMenu,
     src: (value) => typeof value === "string" && value.startsWith("/api/files/"),
     attachmentId: (value) => typeof value === "string" && value !== "",
     size: (value) => value === null || (Number.isInteger(value) && (value as number) >= 0),
@@ -69,6 +72,7 @@ const settable: Record<string, Record<string, (value: unknown, node: PMNode) => 
   paragraph: { textAlign: isAlignment, indent: isIndent },
   subpages: { sortBy: oneOf("default", "title-asc", "recent") },
   taskItem: { checked: isBoolean },
+  video: mediaMenu,
 };
 
 /** Throws for an attribute `setAttributes` doesn't set on the block's type, or a value it doesn't take (`settable`). */

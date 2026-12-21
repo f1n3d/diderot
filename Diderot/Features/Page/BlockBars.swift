@@ -86,10 +86,12 @@ struct CodeLanguageBar: View {
     }
 }
 
-/// The menu over a selected image (`DocumentModel.selectBlock`), as the web's: alignment, alt text, the image's link,
-/// full screen (the web's "Expand"), download (the share sheet, as the full-screen view shares), replace and delete;
-/// and duplicate, which the "…" had. Its symbols are SF Symbols close to the web's Tabler icons.
-struct ImageMenu: View {
+/// The menu over a selected image, video or diagram (`DocumentModel.selectBlock`), as the web's: alignment, alt text, an
+/// image's link, full screen (the web's "Expand"; a video's player has its own), download (the share sheet, as the
+/// full-screen view shares), an image's "Replace", a diagram's editor (in the web editor) and delete; and duplicate,
+/// which the "…" had. Without its file (an upload, a diagram never drawn) only what needs none. Its symbols are SF
+/// Symbols close to the web's Tabler icons.
+struct MediaMenu: View {
     let model: DocumentModel
     let entry: NodeEntry
     @Environment(\.renderContext) private var context
@@ -112,6 +114,22 @@ struct ImageMenu: View {
     /// By path and type: the engine changes nothing where another block took the image's place.
     private var ref: NodeRef { entry.ref }
     private var src: String? { entry.node.string("src") }
+    private var hasFile: Bool { !(src ?? "").isEmpty }
+    /// The word in its buttons' identifiers.
+    private var kind: String {
+        switch entry.node.type {
+        case "video": "video"
+        case "drawio", "excalidraw": "diagram"
+        default: "image"
+        }
+    }
+    private var label: LocalizedStringKey {
+        switch kind {
+        case "video": "Video"
+        case "diagram": "Diagram"
+        default: "Image"
+        }
+    }
     private var align: MediaAlign { entry.node.string("align").flatMap(MediaAlign.init(rawValue:)) ?? .center }
     private var link: URL? {
         entry.node.string("href").flatMap { $0.isEmpty ? nil : ContentLinkRouter.url(for: $0, baseURL: context.baseURL) }
@@ -137,42 +155,54 @@ struct ImageMenu: View {
 
     private var bar: some View {
         FloatingBlockBar {
-            ForEach([MediaAlign.left, .center, .right], id: \.self) { option in
-                let selected = option == align
+            if hasFile {
+                ForEach([MediaAlign.left, .center, .right], id: \.self) { option in
+                    let selected = option == align
+                    Button {
+                        Task { await model.setAttributes(of: ref, ["align": .string(option.rawValue)]) }
+                    } label: {
+                        symbol(Self.symbol(option), selected: selected)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Self.title(option))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("\(kind)-align-\(option.rawValue)")
+                }
+                Divider().frame(height: 18)
                 Button {
-                    Task { await model.setAttributes(of: ref, ["align": .string(option.rawValue)]) }
+                    altText = entry.node.string("alt") ?? ""
+                    editsAltText = true
                 } label: {
-                    symbol(Self.symbol(option), selected: selected)
+                    Text(verbatim: "ALT")
+                        .font(.caption2.weight(.bold))
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(Self.title(option))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("image-align-\(option.rawValue)")
+                .accessibilityLabel("Alt Text")
+                .accessibilityValue(entry.node.string("alt") ?? "")
+                .accessibilityIdentifier("\(kind)-alt")
+                Divider().frame(height: 18)
+                if let link {
+                    action("arrow.up.right.square", "Open Link", id: "image-link") { openURL(link) }
+                }
+                if kind != "video" {
+                    action("plus.magnifyingglass", "Enlarge", id: "\(kind)-enlarge") {
+                        let title = entry.node.string(kind == "diagram" ? "title" : "alt")
+                        if let media = ViewerMedia(src: src, title: title, isDiagram: kind == "diagram") { openMedia?(media) }
+                    }
+                }
             }
-            Divider().frame(height: 18)
-            Button {
-                altText = entry.node.string("alt") ?? ""
-                editsAltText = true
-            } label: {
-                Text(verbatim: "ALT")
-                    .font(.caption2.weight(.bold))
-                    .frame(width: 30, height: 30)
-                    .contentShape(Rectangle())
+            if kind == "diagram" {
+                action("pencil", "Edit in Web Editor", id: "diagram-edit") { model.requestsWebEditor = true }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Alt Text")
-            .accessibilityValue(entry.node.string("alt") ?? "")
-            .accessibilityIdentifier("image-alt")
-            Divider().frame(height: 18)
-            if let link {
-                action("arrow.up.right.square", "Open Link", id: "image-link") { openURL(link) }
+            if hasFile {
+                action("square.and.arrow.down", "Download", id: "\(kind)-download") { download() }
+                if kind == "image" {
+                    action("arrow.triangle.2.circlepath", "Replace Image", id: "image-replace") { model.requestImageReplacement(of: ref) }
+                }
             }
-            action("plus.magnifyingglass", "Enlarge", id: "image-enlarge") {
-                if let media = ViewerMedia(src: src, title: entry.node.string("alt"), isDiagram: false) { openMedia?(media) }
-            }
-            action("square.and.arrow.down", "Download", id: "image-download") { download() }
-            action("arrow.triangle.2.circlepath", "Replace Image", id: "image-replace") { model.requestImageReplacement(of: ref) }
-            action("plus.square.on.square", "Duplicate", id: "image-duplicate") { Task { await model.duplicate(ref) } }
+            action("plus.square.on.square", "Duplicate", id: "\(kind)-duplicate") { Task { await model.duplicate(ref) } }
             Button {
                 Task { await model.delete(ref) }
             } label: {
@@ -180,11 +210,11 @@ struct ImageMenu: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Delete")
-            .accessibilityIdentifier("image-delete")
+            .accessibilityIdentifier("\(kind)-delete")
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Image")
-        .accessibilityIdentifier("image-menu")
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("\(kind)-menu")
     }
 
     private func action(_ systemImage: String, _ title: LocalizedStringKey, id: String, perform: @escaping () -> Void) -> some View {

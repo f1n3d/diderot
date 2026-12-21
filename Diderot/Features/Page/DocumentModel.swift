@@ -99,7 +99,8 @@ final class DocumentModel {
     var uploads: Int { connection.uploads }
     /// Open input sheet (status, math, embed); the active block stays active meanwhile.
     var editorSheet: EditorSheet?
-    /// A file for the share sheet: an image's "Download" (`ImageMenu`), shown by the page, which stays when the menu goes.
+    /// A file for the share sheet: "Download" in a block's menu (`MediaMenu`), shown by the page, which stays when the
+    /// menu goes.
     var sharedFile: URL?
     /// Block from the math or embed sheet, inserted once the sheet has closed (`editorSheetDismissed`): switching
     /// editors while it slides away can leave a UIKit animation that never ends, or end editing.
@@ -979,8 +980,8 @@ final class DocumentModel {
         markedBlock = nil
     }
 
-    /// A tap on an image selects it, as the web's editor does: the keyboard goes, and the image shows the mark's frame
-    /// and its menu (`ImageMenu`). Nothing to announce: the menu follows the image for VoiceOver.
+    /// A tap on an image, a video or a diagram selects it, as the web's editor does: the keyboard goes, and the block
+    /// shows the mark's frame and its menu (`MediaMenu`). Nothing to announce: the menu follows the block for VoiceOver.
     func selectBlock(_ path: [Int]) {
         guard isEditable else { return }
         deactivate()
@@ -2020,7 +2021,7 @@ final class DocumentModel {
         pendingMedia = MediaRequest(action: action)
     }
 
-    /// Picks a photo for "Replace" in an image's menu (`ImageMenu`); once uploaded, it takes the image's place.
+    /// Picks a photo for "Replace" in an image's menu (`MediaMenu`); once uploaded, it takes the image's place.
     func requestImageReplacement(of ref: NodeRef) {
         guard let image = node(at: ref.path) else { return }
         if active != nil { deactivate() }

@@ -201,7 +201,9 @@ public enum ContentParser {
                 let name = node.string("name") ?? node.string("title") ?? (isUploading ? placeholder?["name"]?.stringValue : nil)
                 return Block(id: id, kind: .media(MediaBlock(
                     kind: kind, src: src, attachmentId: node.string("attachmentId"), name: name, size: node.int("size"),
-                    provider: node.string("provider"), isUploading: isUploading
+                    provider: node.string("provider"), isUploading: isUploading, width: Length(json: node.attr("width")),
+                    align: node.string("align").flatMap(MediaAlign.init(rawValue:)) ?? .center,
+                    alt: node.string("alt").flatMap { $0.isEmpty ? nil : $0 }
                 )))
             }
             // Unknown container: keep the children (like the server); pure text content becomes a paragraph.

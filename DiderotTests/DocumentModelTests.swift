@@ -2702,9 +2702,9 @@ struct DocumentModelTests {
     /// Alt text is saved as the web saves it: without backslashes, brackets and exclamation marks, every run of spaces
     /// and line breaks one space, trimmed; nothing left takes the alt text away.
     @Test func altTextIsCleanedAsOnTheWeb() {
-        #expect(ImageMenu.cleanAltText("  Ein\n\n[Bild]   mit\tLicht!  ") == "Ein Bild mit Licht")
-        #expect(ImageMenu.cleanAltText(#"a\b"#) == "ab")
-        #expect(ImageMenu.cleanAltText(" ! [] \n ") == nil)
+        #expect(MediaMenu.cleanAltText("  Ein\n\n[Bild]   mit\tLicht!  ") == "Ein Bild mit Licht")
+        #expect(MediaMenu.cleanAltText(#"a\b"#) == "ab")
+        #expect(MediaMenu.cleanAltText(" ! [] \n ") == nil)
     }
 
     /// A list's items are elements of their own, as the web's handle takes each item: "Arrange Blocks" lists them one

@@ -22,10 +22,21 @@ struct IslandHTMLTests {
             <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
 
             """ + svg).utf8)
-        #expect(await IslandHTML.diagram(from: file) == IslandHTML.svg(svg))
-        #expect(await IslandHTML.diagram(from: file, zoomable: true) == IslandHTML.svg(svg, zoomable: true))
+        #expect(await IslandHTML.diagram(from: file)?.html == IslandHTML.svg(svg))
+        #expect(await IslandHTML.diagram(from: file)?.width == 10)
+        #expect(await IslandHTML.diagram(from: file, zoomable: true)?.html == IslandHTML.svg(svg, zoomable: true))
         #expect(await IslandHTML.diagram(from: Data("<html><body>Not found</body></html>".utf8)) == nil)
         #expect(await IslandHTML.diagram(from: Data([0xFF, 0xFE, 0x3C, 0x73, 0x76, 0x67])) == nil)
+    }
+
+    /// A drawing shows at its own width where its block sets none, as the web's `<img>`: draw.io's and Excalidraw's files
+    /// give it in `width`, others in `viewBox` only.
+    @Test func diagramWidth() {
+        #expect(IslandHTML.svgWidth(#"<svg xmlns="http://www.w3.org/2000/svg" width="321px" height="141px" viewBox="-0.5 -0.5 321 141">"#) == 321)
+        #expect(IslandHTML.svgWidth(#"<svg version="1.1" viewBox="0 0 400 200" width="400.5" height="200">"#) == 400.5)
+        #expect(IslandHTML.svgWidth(#"<svg stroke-width="2" viewBox="0 0 50 20"><rect width="5"/></svg>"#) == 50)
+        #expect(IslandHTML.svgWidth(#"<svg width="100%" viewBox="0,0,80,40">"#) == 80)
+        #expect(IslandHTML.svgWidth(#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="5"/></svg>"#) == nil)
     }
 
     @Test func textCannotEndTheScript() {
