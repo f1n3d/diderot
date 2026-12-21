@@ -86,11 +86,13 @@ struct CodeLanguageBar: View {
     }
 }
 
-/// The menu over a selected image, video or diagram (`DocumentModel.selectBlock`), as the web's: alignment, alt text, an
-/// image's link, full screen (the web's "Expand"; a video's player has its own), download (the share sheet, as the
-/// full-screen view shares), an image's "Replace", a diagram's editor (in the web editor) and delete; and duplicate,
-/// which the "…" had. Without its file (an upload, a diagram never drawn) only what needs none. Its symbols are SF
-/// Symbols close to the web's Tabler icons.
+/// The menu over a selected image, video, diagram, PDF, attachment, audio or embed (`DocumentModel.selectBlock`), as the
+/// web's: a picture's alignment and alt text, an image's link, full screen (the web's "Expand"; a video's player has its
+/// own, a PDF its "Open"), a diagram's editor (in the web editor), a PDF converted to an attachment and an attachment
+/// embedded as a PDF or audio, an embed's page, link and its change, download (the share sheet, as the full-screen view
+/// shares), an image's "Replace" and delete; and duplicate, which the "…" had. Delete also where the web has none
+/// (audio, attachments, an embed without a link): the app has no keyboard for a selected block. Without its file (an
+/// upload, a diagram never drawn) only what needs none. Its symbols are SF Symbols close to the web's Tabler icons.
 struct MediaMenu: View {
     let model: DocumentModel
     let entry: NodeEntry
@@ -113,13 +115,14 @@ struct MediaMenu: View {
 
     /// By path and type: the engine changes nothing where another block took the image's place.
     private var ref: NodeRef { entry.ref }
-    private var src: String? { entry.node.string("src") }
+    /// The file, or an embed's page: an attachment keeps its file in `url`.
+    private var src: String? { entry.node.string(entry.node.type == "attachment" ? "url" : "src") }
     private var hasFile: Bool { !(src ?? "").isEmpty }
     /// The word in its buttons' identifiers.
     private var kind: String {
         switch entry.node.type {
-        case "video": "video"
         case "drawio", "excalidraw": "diagram"
+        case "video", "pdf", "attachment", "audio", "embed": entry.node.type
         default: "image"
         }
     }
@@ -127,9 +130,17 @@ struct MediaMenu: View {
         switch kind {
         case "video": "Video"
         case "diagram": "Diagram"
+        case "pdf": "PDF"
+        case "attachment": "Attachment"
+        case "audio": "Audio"
+        case "embed": "Embed"
         default: "Image"
         }
     }
+    /// Images, videos and diagrams, which the web aligns and describes.
+    private var isPicture: Bool { ["image", "video", "diagram"].contains(kind) }
+    /// An embed's page, which the browser opens.
+    private var embedURL: URL? { kind == "embed" ? src.flatMap(ContentLinkRouter.contentURL) : nil }
     private var align: MediaAlign { entry.node.string("align").flatMap(MediaAlign.init(rawValue:)) ?? .center }
     private var link: URL? {
         entry.node.string("href").flatMap { $0.isEmpty ? nil : ContentLinkRouter.url(for: $0, baseURL: context.baseURL) }
@@ -155,7 +166,7 @@ struct MediaMenu: View {
 
     private var bar: some View {
         FloatingBlockBar {
-            if hasFile {
+            if hasFile, isPicture {
                 ForEach([MediaAlign.left, .center, .right], id: \.self) { option in
                     let selected = option == align
                     Button {
@@ -196,7 +207,20 @@ struct MediaMenu: View {
             if kind == "diagram" {
                 action("pencil", "Edit in Web Editor", id: "diagram-edit") { model.requestsWebEditor = true }
             }
-            if hasFile {
+            if kind == "embed" {
+                embedActions
+            }
+            if hasFile, kind == "pdf" {
+                action("paperclip", "Convert to Attachment", id: "pdf-convert") { Task { await model.convertFile(ref, to: "attachment") } }
+            }
+            if hasFile, kind == "attachment", let type = NodeFactory.embeddedType(ofAttachment: entry.node) {
+                if type == "pdf" {
+                    action("doc.richtext", "Embed as PDF", id: "attachment-embed-pdf") { Task { await model.convertFile(ref, to: type) } }
+                } else {
+                    action("waveform", "Embed as Audio", id: "attachment-embed-audio") { Task { await model.convertFile(ref, to: type) } }
+                }
+            }
+            if hasFile, kind != "embed" {
                 action("square.and.arrow.down", "Download", id: "\(kind)-download") { download() }
                 if kind == "image" {
                     action("arrow.triangle.2.circlepath", "Replace Image", id: "image-replace") { model.requestImageReplacement(of: ref) }
@@ -215,6 +239,26 @@ struct MediaMenu: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
         .accessibilityIdentifier("\(kind)-menu")
+    }
+
+    /// The web's: open the page, copy its link, and change it ("…", Edit link); one without a link only gets it.
+    @ViewBuilder private var embedActions: some View {
+        if let embedURL {
+            action("arrow.up.right.square", "Open", id: "embed-open") { openURL(embedURL) }
+            action("link", "Copy Link", id: "embed-copy") {
+                UIPasteboard.general.url = embedURL
+                model.notice = String(localized: "Link copied")
+            }
+        }
+        let editLink = {
+            let provider = EmbedProvider(rawValue: entry.node.string("provider") ?? "") ?? .iframe
+            model.editorSheet = .embed(.edit(ref), provider: provider, link: src ?? "")
+        }
+        if hasFile {
+            action("pencil", "Change Link", id: "embed-edit", perform: editLink)
+        } else {
+            action("pencil", "Add Link", id: "embed-edit", perform: editLink)
+        }
     }
 
     private func action(_ systemImage: String, _ title: LocalizedStringKey, id: String, perform: @escaping () -> Void) -> some View {

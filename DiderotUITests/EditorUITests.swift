@@ -2469,6 +2469,114 @@ import XCTest
         waitForSync(app)
     }
 
+    /// A PDF, an attachment, an audio and an embed have the web's menus instead of a "…", as images (test118), videos
+    /// and diagrams (test119): a tap selects them and ends editing, and the menu shows over them. The PDF's converts it
+    /// to an attachment; the attachment's, a PDF file, embeds it as a PDF, whose "Open" shows it full screen; the audio's
+    /// duplicates it, and the copy's deletes the copy; the embed's offers its page and copies and changes its link; one
+    /// without a link has "Add Link" and goes by "Delete", as a PDF whose upload stalled does ("Fixture: Dateimenü", made
+    /// anew each run by Tools/run-uitests.sh). The script checks the blocks' types, files and order.
+    func test120_FileAndEmbedMenus() throws {
+        let page = environment["DOCMOST_UITEST_FILE_PAGE"] ?? ""
+        try XCTSkipIf(page.isEmpty, "No page for the file and embed menus (Tools/run-uitests.sh)")
+        let app = launchScriptPage(page)
+        let middle = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Mitte'")).firstMatch
+        XCTAssertTrue(middle.waitForExistence(timeout: 20), "The page doesn't load")
+        let menus = app.buttons.matching(identifier: "block-actions")
+        XCTAssertEqual(menus.count, 0, "A file has a “…”")
+        let opens = app.buttons.matching(identifier: "pdf-open")
+        let cards = app.descendants(matching: .any).matching(identifier: "attachment-card")
+        XCTAssertTrue(opens.firstMatch.waitForExistence(timeout: 20), "The PDF doesn't load")
+        let editor = edit(app, blockContaining: "Über den Dateien")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: editor.frame.maxY + 80)).tap()
+        let pdfMenu = element(app, "pdf-menu")
+        XCTAssertTrue(pdfMenu.waitForExistence(timeout: 5), "A tap on the PDF shows no menu")
+        XCTAssertTrue(app.textViews["active-editor"].waitForNonExistence(timeout: 5), "Editing goes on with the PDF selected")
+        snapshot(app, "120-pdf-menu")
+        app.buttons["pdf-convert"].tap()
+        let converted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: cards)
+        XCTAssertEqual(XCTWaiter().wait(for: [converted], timeout: 10), .completed, "“Convert to Attachment” leaves the PDF")
+        XCTAssertEqual(opens.count, 0, "The PDF stays beside its attachment")
+        XCTAssertFalse(pdfMenu.exists, "The PDF's menu stays with the attachment")
+
+        let attachment = cards.matching(NSPredicate(format: "label CONTAINS %@", "Anhang\(stamp)")).firstMatch
+        XCTAssertTrue(scrollTo(attachment, in: app), "The attachment isn't on the page")
+        attachment.tap()
+        let attachmentMenu = element(app, "attachment-menu")
+        XCTAssertTrue(attachmentMenu.waitForExistence(timeout: 5), "A tap on the attachment shows no menu")
+        XCTAssertTrue(app.buttons["attachment-download"].exists, "The attachment's menu has no “Download”")
+        XCTAssertFalse(app.buttons["attachment-embed-audio"].exists, "A PDF file is offered as audio")
+        snapshot(app, "120-attachment-menu")
+        app.buttons["attachment-embed-pdf"].tap()
+        XCTAssertTrue(opens.firstMatch.waitForExistence(timeout: 20), "“Embed as PDF” shows no PDF")
+        XCTAssertEqual(cards.count, 1, "The attachment stays beside its PDF")
+        XCTAssertTrue(scrollTo(opens.firstMatch, in: app), "The PDF isn't on the page")
+        let fullScreen = app.navigationBars["Anhang\(stamp).pdf"]
+        opens.firstMatch.tap()
+        XCTAssertTrue(fullScreen.waitForExistence(timeout: 10), "“Open” doesn't show the PDF full screen")
+        fullScreen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)), withVelocity: .fast,
+                   thenHoldForDuration: 0)
+        XCTAssertTrue(fullScreen.waitForNonExistence(timeout: 5), "The PDF full screen doesn't close")
+
+        // A selected audio's player takes the taps: only an audio not selected is a button of its own.
+        let sounds = app.buttons.matching(NSPredicate(format: "label == %@", "Ton\(stamp)"))
+        XCTAssertTrue(scrollTo(sounds.firstMatch, in: app), "The audio isn't on the page")
+        sounds.firstMatch.tap()
+        let audioMenu = element(app, "audio-menu")
+        XCTAssertTrue(audioMenu.waitForExistence(timeout: 5), "A tap on the audio shows no menu")
+        XCTAssertTrue(app.buttons["audio-download"].exists, "The audio's menu has no “Download”")
+        XCTAssertTrue(sounds.firstMatch.waitForNonExistence(timeout: 5), "The selected audio's player doesn't take the taps")
+        app.buttons["audio-duplicate"].tap()
+        XCTAssertTrue(sounds.firstMatch.waitForExistence(timeout: 10), "“Duplicate” doesn't copy the audio")
+        sounds.firstMatch.tap()
+        let deleteSound = app.buttons["audio-delete"]
+        XCTAssertTrue(deleteSound.waitForExistence(timeout: 5), "The copy shows no menu")
+        deleteSound.tap()
+        XCTAssertTrue(audioMenu.waitForNonExistence(timeout: 5), "“Delete” leaves the copy")
+
+        let embed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'example.com'")).firstMatch
+        XCTAssertTrue(scrollTo(embed, in: app), "The embed isn't on the page")
+        embed.tap()
+        let embedMenu = element(app, "embed-menu")
+        XCTAssertTrue(embedMenu.waitForExistence(timeout: 5), "A tap on the embed shows no menu")
+        XCTAssertTrue(app.buttons["embed-open"].exists, "The embed's menu has no “Open”")
+        snapshot(app, "120-embed-menu")
+        app.buttons["embed-copy"].tap()
+        // The toast is a button: with VoiceOver it stays until a double-tap dismisses it.
+        let copied = app.buttons.matching(NSPredicate(format: "label IN %@", ["Link copied", "Link kopiert"])).firstMatch
+        XCTAssertTrue(copied.waitForExistence(timeout: 5), "“Copy Link” says nothing")
+        app.buttons["embed-edit"].tap()
+        let link = app.textFields["embed-link"]
+        XCTAssertTrue(link.waitForExistence(timeout: 5), "“Change Link” opens no sheet")
+        XCTAssertEqual(link.value as? String, "https://example.com/karte\(stamp)", "The sheet doesn't show the embed's link")
+        button(app, labels: ["Cancel", "Abbrechen"]).tap()
+        XCTAssertTrue(link.waitForNonExistence(timeout: 5), "The link sheet doesn't close")
+
+        let empty = element(app, "embed-placeholder")
+        XCTAssertTrue(scrollTo(empty, in: app), "The embed without a link isn't on the page")
+        empty.tap()
+        // The other embed's menu goes first.
+        XCTAssertTrue(app.buttons["embed-open"].waitForNonExistence(timeout: 5), "The embed without a link offers to open it")
+        XCTAssertTrue(app.buttons["embed-edit"].exists, "The embed without a link has no “Add Link”")
+        app.buttons["embed-delete"].tap()
+        XCTAssertTrue(empty.waitForNonExistence(timeout: 5), "“Delete” leaves the embed without a link")
+
+        // A PDF whose upload stalled (its uploader's tab closed) shows uploading for good: its menu deletes it.
+        let stalled = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Haengt\(stamp)")).firstMatch
+        XCTAssertTrue(scrollTo(stalled, in: app), "The stalled upload isn't on the page")
+        stalled.tap()
+        let removeStalled = app.buttons["pdf-delete"]
+        XCTAssertTrue(removeStalled.waitForExistence(timeout: 5), "A tap on the stalled upload shows no menu with “Delete”")
+        XCTAssertFalse(app.buttons["pdf-convert"].exists, "The stalled upload offers to convert a file it doesn't have")
+        removeStalled.tap()
+        XCTAssertTrue(stalled.waitForNonExistence(timeout: 5), "“Delete” leaves the stalled upload")
+        XCTAssertTrue(scrollTo(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Unter den Dateien'")).firstMatch, in: app),
+                      "The page's last line isn't there")
+        XCTAssertEqual(menus.count, 0, "A file has a “…”")
+        snapshot(app, "120-done")
+        waitForSync(app)
+    }
+
     /// A list's items are elements of their own, as on the web: holding and dragging moves one item, not the list, and
     /// "Duplicate" in an item copies the item (it used to add a second line to it). The script checks that the checklist
     /// holds "Zweiter<stamp>", "Erster<stamp>" and its copy, in that order, and the numbered list "Zwei<stamp>" before
@@ -3223,7 +3331,8 @@ import XCTest
         XCTAssertTrue(line.waitForNonExistence(timeout: 5), "The toggle's content still shows after the search")
     }
 
-    /// Embed via "/iframe": its card opens Safari; after closing Safari, the first tap on a paragraph starts editing.
+    /// Embed via "/iframe": "Open" in its menu, which a tap shows (test120), opens Safari; after closing Safari, the first
+    /// tap on a paragraph starts editing.
     func test46_EditAfterOpeningEmbed() {
         let app = launchPage()
         _ = appendParagraph(app)
@@ -3237,10 +3346,13 @@ import XCTest
         let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'example.com'")).firstMatch
         XCTAssertTrue(scrollTo(card, in: app), "Embed card missing")
         card.tap()
+        let open = app.buttons["embed-open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "A tap on the embed shows no menu with “Open”")
+        open.tap()
         let close = browserCloseButton(app)
         let opened = close.waitForExistence(timeout: 10)
         snapshot(app, "46-safari")
-        XCTAssertTrue(opened, "Tapping the embed card doesn't open Safari")
+        XCTAssertTrue(opened, "“Open” in the embed's menu doesn't open Safari")
         close.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 5), "Safari doesn't close")
         _ = edit(app, blockContaining: "NachEinbettung\(stamp)")

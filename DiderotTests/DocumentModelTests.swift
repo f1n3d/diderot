@@ -2707,6 +2707,49 @@ struct DocumentModelTests {
         #expect(MediaMenu.cleanAltText(" ! [] \n ") == nil)
     }
 
+    /// A PDF becomes an attachment, and an attachment a PDF or an audio block, as the web's menus make them: with the
+    /// block's file, name, size and attachment, from the block as the engine holds it. Nothing else converts.
+    @Test func filesConvertAsOnTheWeb() async throws {
+        let pdf = PMNode(type: "pdf", attrs: ["src": "/api/files/a1/Plan.pdf", "name": "Plan.pdf", "size": 1200,
+                                              "attachmentId": "a1", "width": 800, "height": 600, "placeholder": .null])
+        let attachment = PMNode(type: "attachment", attrs: ["url": "/api/files/a2/Ton.mp3", "name": "Ton.mp3", "mime": "audio/mpeg",
+                                                            "size": .null, "attachmentId": "a2"])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [pdf, attachment]))
+        let model = try Self.model(engine)
+
+        await model.convertFile(NodeRef(path: [0], node: pdf), to: "attachment")
+        #expect(engine.replacedWith.last == [PMNode(type: "attachment", attrs: [
+            "url": "/api/files/a1/Plan.pdf", "name": "Plan.pdf", "size": 1200, "attachmentId": "a1", "mime": "application/pdf",
+        ])])
+        #expect(engine.expectations.last == pdf)
+        await model.convertFile(NodeRef(path: [1], node: attachment), to: "audio")
+        #expect(engine.replacedWith.last == [PMNode(type: "audio", attrs: ["src": "/api/files/a2/Ton.mp3", "name": "Ton.mp3", "attachmentId": "a2"])])
+        #expect(NodeFactory.fileBlock("pdf", from: attachment)?.attrs?["src"] == "/api/files/a2/Ton.mp3")
+
+        #expect(NodeFactory.fileBlock("audio", from: pdf) == nil)
+        #expect(NodeFactory.fileBlock("image", from: attachment) == nil)
+        #expect(NodeFactory.fileBlock("pdf", from: PMNode(type: "attachment", attrs: ["url": "", "name": "Leer.pdf"])) == nil)
+        await model.convertFile(NodeRef(path: [0], node: pdf), to: "audio")
+        #expect(engine.replacedWith.count == 2)
+        #expect(model.errorMessage != nil)
+    }
+
+    /// The web embeds an attachment as a PDF or as audio by its type: its MIME type, else its name's extension, also
+    /// where the MIME type is a generic one.
+    @Test func attachmentsEmbedByTheirType() {
+        func attachment(_ name: String, mime: String? = nil) -> PMNode {
+            PMNode(type: "attachment", attrs: ["url": .string("/api/files/a/\(name)"), "name": .string(name), "mime": mime.map { .string($0) } ?? .null])
+        }
+        #expect(NodeFactory.embeddedType(ofAttachment: attachment("Plan.pdf", mime: "application/pdf")) == "pdf")
+        #expect(NodeFactory.embeddedType(ofAttachment: attachment("Ton.mp3", mime: "audio/mpeg")) == "audio")
+        #expect(NodeFactory.embeddedType(ofAttachment: attachment("Ton.m4a")) == "audio")
+        #expect(NodeFactory.embeddedType(ofAttachment: attachment("Scan.pdf")) == "pdf")
+        #expect(NodeFactory.embeddedType(ofAttachment: attachment("Scan.pdf", mime: "application/octet-stream")) == "pdf")
+        #expect(NodeFactory.embeddedType(ofAttachment: attachment("Ton", mime: "audio/x-m4a")) == "audio")
+        #expect(NodeFactory.embeddedType(ofAttachment: attachment("Film.mp4", mime: "video/mp4")) == nil)
+        #expect(NodeFactory.embeddedType(ofAttachment: attachment("Notizen.txt")) == nil)
+    }
+
     /// A list's items are elements of their own, as the web's handle takes each item: "Arrange Blocks" lists them one
     /// by one, and a move names the item, not its list (the engine moves it, Engine/tools/steps-check.ts).
     @Test(.timeLimit(.minutes(1))) func listItemsAreElementsOfTheirOwn() async throws {

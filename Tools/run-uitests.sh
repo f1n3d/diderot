@@ -250,6 +250,7 @@ export TEST_RUNNER_DOCMOST_UITEST_TEMPLATES="$TEMPLATES"
 # The page of the two-client test (EditorUITests test84), "Fixture: Zwei Clients" under "Fixtures"
 # (Tools/seed-fixtures.py): a PDF of two pages between two paragraphs, its content made anew each run.
 TWO_CLIENTS_PAGE=$(python3 - "$PAGE" <<'PY' || true
+import importlib.util
 import sys
 from dev_api import session
 api = session()
@@ -265,24 +266,10 @@ page = child("Fixture: Zwei Clients", root["id"]) or call("pages/create", {"spac
 content = call("pages/info", {"pageId": page["id"], "format": "json"}).get("content") or {}
 pdf = next((node for node in content.get("content", []) if node.get("type") == "pdf"), None)
 if pdf is None:
-    def pdf_of(texts):
-        objects = ["<< /Type /Catalog /Pages 2 0 R >>",
-                   f"<< /Type /Pages /Kids [{' '.join(f'{3 + 2 * i} 0 R' for i in range(len(texts)))}] /Count {len(texts)} >>"]
-        font = 3 + 2 * len(texts)
-        for i, text in enumerate(texts):
-            stream = f"BT /F1 36 Tf 72 700 Td ({text}) Tj ET"
-            objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {4 + 2 * i} 0 R "
-                           f"/Resources << /Font << /F1 {font} 0 R >> >> >>")
-            objects.append(f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream")
-        objects.append("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
-        out, offsets = "%PDF-1.4\n", []
-        for number, body in enumerate(objects, 1):
-            offsets.append(len(out))
-            out += f"{number} 0 obj\n{body}\nendobj\n"
-        start = len(out)
-        out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n" + "".join(f"{o:010d} 00000 n \n" for o in offsets)
-        return (out + f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n").encode()
-    file = api.upload(page["id"], "Zwei-Seiten.pdf", pdf_of(["Seite 1 von 2", "Seite 2 von 2"]), "application/pdf")
+    spec = importlib.util.spec_from_file_location("seed_fixtures", "Tools/seed-fixtures.py")
+    fixtures = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fixtures)
+    file = api.upload(page["id"], "Zwei-Seiten.pdf", fixtures.pdf_of(["Seite 1 von 2", "Seite 2 von 2"]), "application/pdf")
     pdf = {"type": "pdf", "attrs": {"src": f"/api/files/{file['id']}/{file['fileName']}", "attachmentId": file["id"],
                                     "name": file["fileName"], "size": file["fileSize"]}}
 paragraph = lambda text: {"type": "paragraph", "content": [{"type": "text", "text": text}]}
@@ -476,6 +463,62 @@ PY
 [ -n "$MEDIA_PAGE" ] || echo "No page for the video and diagram menu test"
 export TEST_RUNNER_DOCMOST_UITEST_MEDIA_PAGE="$MEDIA_PAGE"
 
+# The page of the file and embed menu test (EditorUITests test120), "Fixture: Dateimenü" under "Fixtures", its content
+# made anew each run: the lines "Über den Dateien", "Mitte" and "Unter den Dateien", and between them the PDF
+# "PDF<stamp>.pdf", the attachment "Anhang<stamp>.pdf" (a PDF too), the audio "Ton<stamp>", an embed of
+# https://example.com/karte<stamp>, one without a link and the PDF "Haengt<stamp>.pdf" whose upload stalled (its
+# placeholder without a file, as a closed uploader's tab leaves it). Their files are found by name on the page, as the test
+# converts the PDF and the attachment into each other, and uploaded once. The audio's file is no sound: the menu
+# doesn't play it.
+FILE_PAGE=$(python3 - "$PAGE" "$STAMP" <<'PY' || true
+import importlib.util
+import sys
+from dev_api import session
+api = session()
+call = api.call
+space, stamp = call("pages/info", {"pageId": sys.argv[1]})["spaceId"], sys.argv[2]
+def child(title, parent=None):
+    pages = call("pages/sidebar-pages", {"spaceId": space, **({"pageId": parent} if parent else {}), "limit": 100})["items"]
+    return next((page for page in pages if page["title"] == title), None)
+root = child("Fixtures")
+if root is None:
+    sys.exit("No page \"Fixtures\" (Tools/seed-fixtures.py)")
+title = "Fixture: Dateimenü"
+page = child(title, root["id"]) or call("pages/create", {"spaceId": space, "parentPageId": root["id"], "title": title})
+before = (call("pages/info", {"pageId": page["id"], "format": "json"}).get("content") or {}).get("content") or []
+files = {}
+for block in before:
+    attrs = block.get("attrs") or {}
+    path = attrs.get("src") or attrs.get("url") or ""
+    if attrs.get("attachmentId") and path:
+        files.setdefault(path.rsplit("/", 1)[-1], {"path": path, "attachmentId": attrs["attachmentId"], "size": attrs.get("size")})
+def stored(name, data, mime):
+    if name not in files:
+        upload = api.upload(page["id"], name, data, mime)
+        files[name] = {"path": f"/api/files/{upload['id']}/{upload['fileName']}", "attachmentId": upload["id"], "size": upload["fileSize"]}
+    return files[name]
+spec = importlib.util.spec_from_file_location("seed_fixtures", "Tools/seed-fixtures.py")
+fixtures = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(fixtures)
+first = stored("erstes.pdf", fixtures.pdf_of(["Erstes"]), "application/pdf")
+second = stored("zweites.pdf", fixtures.pdf_of(["Zweites"]), "application/pdf")
+sound = stored("ton.mp3", b"ID3" + bytes(64), "audio/mpeg")
+file = lambda stored, key: {key: stored["path"], "attachmentId": stored["attachmentId"], "size": stored["size"]}
+paragraph = lambda value: {"type": "paragraph", "content": [{"type": "text", "text": value}]}
+blocks = [paragraph("Über den Dateien"), {"type": "pdf", "attrs": {**file(first, "src"), "name": "PDF" + stamp + ".pdf"}}, paragraph("Mitte"),
+          {"type": "attachment", "attrs": {**file(second, "url"), "name": "Anhang" + stamp + ".pdf", "mime": "application/pdf"}},
+          {"type": "audio", "attrs": {**file(sound, "src"), "name": "Ton" + stamp}},
+          {"type": "embed", "attrs": {"src": "https://example.com/karte" + stamp, "provider": "iframe"}},
+          {"type": "embed", "attrs": {"src": "", "provider": "iframe"}},
+          {"type": "pdf", "attrs": {"src": "", "placeholder": {"id": "uitest" + stamp, "name": "Haengt" + stamp + ".pdf"}}},
+          paragraph("Unter den Dateien")]
+call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content": blocks}, "operation": "replace", "format": "json"})
+print(page["id"])
+PY
+)
+[ -n "$FILE_PAGE" ] || echo "No page for the file and embed menu test"
+export TEST_RUNNER_DOCMOST_UITEST_FILE_PAGE="$FILE_PAGE"
+
 # The pages of the rename tests (HomeUITests test47, test48, test51) under "Fixtures", one each, named back each run
 # (also after a run that renamed one to "Umbenennen47x<stamp>") and updated now, which keeps them near the top of
 # Recently Updated: first in a short run, below the pages the tests before them update in a whole run (the tests scroll
@@ -559,7 +602,7 @@ case "${AREA:-}" in
   "") ;;
   schnell) ONLY="$E/test1_TapParagraphTypeAndBold,$E/test5_ReturnAndBackspace,$E/test6_CreatePageFromSpace,$E/test8_TableInsertRow,$E/test9_SlashCommandQuote,$E/test42_EditAfterReturningToPage,HomeUITests/test19_SearchTabShowsHomeThenResults,HomeUITests/test50_TrashConfirmationAtRow,BaseUITests/test22_BasePageFromTree,BaseUITests/test25_BaseKanbanColumnsAndCard" ;;
   editor) ONLY="$E/test1_TapParagraphTypeAndBold,$E/test2_AddParagraphTypeAndBold,$E/test3_TapListItemAndType,$E/test4_NavigateAndEdit,$E/test5_ReturnAndBackspace,$E/test87_ReturnAtLineStartKeepsText,$E/test10_MentionPage,$E/test14_LongTypingKeepsCaretVisible,$E/test15_ToolbarActions,$E/test16_ExitListKeepsKeyboard,$E/test17_BackspaceAfterTableKeepsKeyboard,$E/test59_ReturnKeepsPagePosition,$E/test60_NewItemStartsWithCapital,$E/test61_VoiceOverEditsInTheBlock,$E/test42_EditAfterReturningToPage,$E/test44_BackspaceJoinsListItems,$E/test88_TrashDeletesListItem,$E/test90_BackspaceLeavesCodeAndList,$E/test92_IndentAndOutdentListItems,$E/test93_BackspaceLeavesQuoteCalloutAndToggle,$E/test117_BackspaceRemovesTheBlockBefore,$E/test94_MarkdownMarksTurnLines,$E/test95_FormatMenuOffersOnlyKeptFormats,$E/test96_EmptyLineShowsPlaceholder,$E/test97_AlignAndIndentParagraph,$E/test98_TextAndHighlightColors,$E/test99_HardwareKeysAsOnTheWeb,$E/test100_ArrowsMoveBetweenBlocks,$E/test101_SystemUndoThroughTheHistory,$E/test102_NestedReturnAndBackspaceAfterList,$E/test104_ToggleKeyWrapsTheLine,$E/test52_TapPlacesCaret,$E/test53_TableCellGrows,$E/test68_CalloutGrowsWithItsText,$E/test54_EmptyItemSplitsList,$E/test55_HeadingLeavesList,$E/test56_EmptyLineLeavesQuote,$E/test74_PastePageLink,$E/test83_PasteLines,$E/test75_LongPressWhileEditingBelongsToTheText,$E/test58_NewerServerOpensPagesReadOnly,$E/test106_PageShowsTheEngineAsAVisiblePage" ;;
-  bloecke) ONLY="$E/test7_DragBlock,$E/test91_ListItemsMoveAndDuplicateAlone,$E/test8_TableInsertRow,$E/test80_TableToolbar,$E/test9_SlashCommandQuote,$E/test13_TableRowsCentered,$E/test34_InsertMenuListsWebCommands,$E/test35_InlineCommands,$E/test36_BlockCommands,$E/test37_Columns,$E/test38_SyncedBlocks,$E/test39_PlusMenusAndDatabase,$E/test40_CodeBlockLanguage,$E/test63_SwitchBetweenTextAndCode,$E/test89_BlockMenuDeletesListAndCode,$E/test116_BlocksInACalloutDeleteOnTheirOwn,$E/test118_ImageMenu,$E/test119_VideoAndDiagramMenus,$E/test41_ToggleContent,$E/test43_ReturnInToggleTitle,$E/test45_CollapseToggle,$E/test46_EditAfterOpeningEmbed,$E/test69_Tabs,$E/test73_TabDrag,$E/test70_SubpagesSort,$E/test72_PasteIntegrationLink,$E/test84_PreviewStaysOpenWhenABlockComesInAbove,$E/test103_CalloutIcon,$E/test109_Dates,$E/test113_ColumnOrderOfDocmost0981" ;;
+  bloecke) ONLY="$E/test7_DragBlock,$E/test91_ListItemsMoveAndDuplicateAlone,$E/test8_TableInsertRow,$E/test80_TableToolbar,$E/test9_SlashCommandQuote,$E/test13_TableRowsCentered,$E/test34_InsertMenuListsWebCommands,$E/test35_InlineCommands,$E/test36_BlockCommands,$E/test37_Columns,$E/test38_SyncedBlocks,$E/test39_PlusMenusAndDatabase,$E/test40_CodeBlockLanguage,$E/test63_SwitchBetweenTextAndCode,$E/test89_BlockMenuDeletesListAndCode,$E/test116_BlocksInACalloutDeleteOnTheirOwn,$E/test118_ImageMenu,$E/test119_VideoAndDiagramMenus,$E/test120_FileAndEmbedMenus,$E/test41_ToggleContent,$E/test43_ReturnInToggleTitle,$E/test45_CollapseToggle,$E/test46_EditAfterOpeningEmbed,$E/test69_Tabs,$E/test73_TabDrag,$E/test70_SubpagesSort,$E/test72_PasteIntegrationLink,$E/test84_PreviewStaysOpenWhenABlockComesInAbove,$E/test103_CalloutIcon,$E/test109_Dates,$E/test113_ColumnOrderOfDocmost0981" ;;
   seiten) ONLY="$E/test6_CreatePageFromSpace,$E/test11_TreeDragToTop,$E/test79_TreeDropZones,$E/test32_FindOnPage,$E/test107_FindCentersAMatchDeepInALongList,$E/test108_FindAsksAgainForABlockThatWasntBuilt,$E/test33_Comments,$E/test105_ShowOnPageAboveTheKeyboard,$E/test64_LinksLeaveTheAppAsInABrowser,$E/test66_WebLayoutStaysOnThePage,$E/test67_WebEditorStaysOnTheServer,$E/test49_HistoryVersionShowsImage,$E/test81_ImageViewer,$E/test62_PageEditableWhenBackOnline,$E/test71_CommentLink,$E/test76_PresentationMode,$E/test77_PageAttachments,$E/test78_Templates,$E/test110_TemplateFields,$E/test111_PageCover,$E/test85_AppendNoteKeptAcrossLaunches,$E/test86_AppendNoteRefusedOnAPageWithFootnotes,HomeUITests" ;;
   datenbanken) ONLY="BaseUITests" ;;
   server) ONLY="ServerUITests" ;;
@@ -1314,6 +1357,34 @@ sys.exit(0 if report([
      attrs("video") == [{"alt": "Film" + stamp + " eins", "align": "left"}]),
     ("EditorUITests/test119_VideoAndDiagramMenus", "Diagram menu: Diagramm" + stamp + " aligned right, its copy deleted " + str(attrs("drawio")) + " (" + ", ".join(map(str, lines)) + ")",
      attrs("drawio") == [{"title": "Diagramm" + stamp, "align": "right"}] and lines == ["Über den Medien", "video", "Mitte", "drawio", "Unter den Medien"]),
+]) else 1)
+PY
+fi
+
+# File and embed menus (EditorUITests test120): on "Fixture: Dateimenü" the PDF became an attachment and the attachment a
+# PDF, each with its file and name; one audio is left of it and its copy, and the embed with its link, the one without
+# a link and the stalled upload deleted; in the order seeded.
+if [ -n "$FILE_PAGE" ]; then
+  python3 - "$STAMP" "$FILE_PAGE" <<'PY' || CHECKS_FAILED=1
+import sys
+from dev_api import session
+from uitest_checks import report
+stamp, page = sys.argv[1], sys.argv[2]
+blocks = (session().call("pages/info", {"pageId": page, "format": "json"}).get("content") or {}).get("content") or []
+lines = ["".join(t.get("text", "") for t in b.get("content") or []) if b.get("type") == "paragraph" else b.get("type") for b in blocks]
+while lines and lines[-1] == "":
+    lines.pop()
+def files(kind):
+    found = [b.get("attrs") or {} for b in blocks if b.get("type") == kind]
+    return [((a.get("src") or a.get("url") or "").rsplit("/", 1)[-1], a.get("name"), a.get("mime")) for a in found]
+embeds = [(b.get("attrs") or {}).get("src") for b in blocks if b.get("type") == "embed"]
+test = "EditorUITests/test120_FileAndEmbedMenus"
+sys.exit(0 if report([
+    (test, "File menus: the PDF is an attachment, the attachment a PDF, with their files " + str(files("attachment") + files("pdf")),
+     files("attachment") == [("erstes.pdf", "PDF" + stamp + ".pdf", "application/pdf")] and [f[:2] for f in files("pdf")] == [("zweites.pdf", "Anhang" + stamp + ".pdf")]),
+    (test, "File menus: one audio Ton" + stamp + " left, its copy deleted " + str(files("audio")), [f[1] for f in files("audio")] == ["Ton" + stamp]),
+    (test, "Embed menu: the embed with its link, the one without and the stalled upload deleted " + str(embeds) + " (" + ", ".join(map(str, lines)) + ")",
+     embeds == ["https://example.com/karte" + stamp] and lines == ["Über den Dateien", "attachment", "Mitte", "pdf", "audio", "embed", "Unter den Dateien"]),
 ]) else 1)
 PY
 fi
