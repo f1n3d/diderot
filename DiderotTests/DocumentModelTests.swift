@@ -2617,6 +2617,96 @@ struct DocumentModelTests {
         #expect(await until { model.markedBlockPath == nil })
     }
 
+    /// A tap on an image selects it, as the web's editor does: editing ends, so the keyboard goes, and the image is
+    /// marked for its menu. A change from its menu keeps it marked; another image in its place takes the mark away.
+    @Test(.timeLimit(.minutes(1))) func aTappedImageStaysSelectedThroughItsMenu() async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "a"])
+        func image(_ src: String, align: String) -> PMNode { PMNode(type: "image", attrs: ["src": .string(src), "align": .string(align)]) }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line, image("/api/files/1/a.png", align: "center")]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line), node: line)
+
+        model.selectBlock([1])
+
+        #expect(!model.hasActiveBlock)
+        #expect(model.markedBlockPath == [1])
+        await model.setAttributes(of: NodeRef(path: [1], node: image("/api/files/1/a.png", align: "center")), ["align": "left"])
+        engine.sendDocument(PMNode(type: "doc", content: [line, image("/api/files/1/a.png", align: "left")]))
+        #expect(await until { model.document.children.last?.string("align") == "left" })
+        #expect(model.markedBlockPath == [1])
+        // A second change while the document still shows the first, or one the engine refused: still selected.
+        await model.setAttributes(of: NodeRef(path: [1], node: image("/api/files/1/a.png", align: "left")), ["align": "right", "alt": "Neu"])
+        let typed = PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "x")])
+        engine.sendDocument(PMNode(type: "doc", content: [typed, image("/api/files/1/a.png", align: "left")]))
+        #expect(await until { !model.document.children[0].children.isEmpty })
+        #expect(model.markedBlockPath == [1])
+
+        engine.sendDocument(PMNode(type: "doc", content: [typed, image("/api/files/2/b.png", align: "left")]))
+        #expect(await until { model.markedBlockPath == nil })
+    }
+
+    /// "Replace" in an image's menu puts the uploaded photo's file in the image, found where it moved when a block came
+    /// in above it during the upload, and by its file when a collaborator changed it meanwhile. The image keeps its
+    /// place, alignment and link; the old picture's alt text, height and aspect ratio go. An image gone meanwhile changes
+    /// nothing.
+    @Test(.timeLimit(.minutes(1))) func replacingAnImageFindsItWhereItMoved() async throws {
+        let image = PMNode(type: "image", attrs: ["src": "/api/files/1/a.png", "align": "left", "alt": "Old", "href": "https://example.com"])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [image]))
+        let model = try Self.model(engine)
+        let upload = Attachment(id: "2", fileName: "b.png", fileSize: 7, mimeType: "image/png")
+
+        model.requestImageReplacement(of: NodeRef(path: [0], node: image))
+        #expect(model.pendingMedia?.replacing == ImageReplacement(path: [0], image: image))
+        let target = model.takeMediaTarget()
+        engine.sendDocument(PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "n"]), image]))
+        #expect(await until { model.document.children.count == 2 })
+
+        #expect(await model.insertUploads([upload], to: target) == .applied)
+        #expect(engine.attributeTargets == [.path([1], type: "image")])
+        #expect(engine.attributeValues == [["src": "/api/files/2/b.png", "attachmentId": "2", "size": 7, "alt": .null, "height": .null, "aspectRatio": .null]])
+        #expect(engine.inserted.isEmpty)
+
+        let described = PMNode(type: "image", attrs: ["src": "/api/files/1/a.png", "align": "left", "alt": "Neu", "href": "https://example.com"])
+        engine.sendDocument(PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "n"]), described]))
+        #expect(await until { model.document.children.last?.string("alt") == "Neu" })
+        #expect(await model.insertUploads([upload], to: target) == .applied)
+        #expect(engine.attributeTargets == [.path([1], type: "image"), .path([1], type: "image")])
+
+        engine.sendDocument(PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "n"])]))
+        #expect(await until { model.document.children.count == 1 })
+        #expect(await model.insertUploads([upload], to: target) == .refused)
+        #expect(engine.attributeValues.count == 2)
+    }
+
+    /// Of two copies of an image (Duplicate), the one at its place takes the photo. Where neither is there unchanged,
+    /// none does: the file doesn't tell which.
+    @Test(.timeLimit(.minutes(1))) func replacingADuplicatedImageTakesTheOneAtItsPlace() async throws {
+        let image = PMNode(type: "image", attrs: ["src": "/api/files/1/a.png", "align": "center"])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [image, image]))
+        let model = try Self.model(engine)
+        let upload = Attachment(id: "2", fileName: "b.png", fileSize: 7, mimeType: "image/png")
+
+        model.requestImageReplacement(of: NodeRef(path: [1], node: image))
+        #expect(await model.insertUploads([upload], to: model.takeMediaTarget()) == .applied)
+        #expect(engine.attributeTargets == [.path([1], type: "image")])
+
+        model.requestImageReplacement(of: NodeRef(path: [1], node: image))
+        let target = model.takeMediaTarget()
+        let left = PMNode(type: "image", attrs: ["src": "/api/files/1/a.png", "align": "left"])
+        engine.sendDocument(PMNode(type: "doc", content: [left, left]))
+        #expect(await until { model.document.children.first?.string("align") == "left" })
+        #expect(await model.insertUploads([upload], to: target) == .refused)
+        #expect(engine.attributeTargets.count == 1)
+    }
+
+    /// Alt text is saved as the web saves it: without backslashes, brackets and exclamation marks, every run of spaces
+    /// and line breaks one space, trimmed; nothing left takes the alt text away.
+    @Test func altTextIsCleanedAsOnTheWeb() {
+        #expect(ImageMenu.cleanAltText("  Ein\n\n[Bild]   mit\tLicht!  ") == "Ein Bild mit Licht")
+        #expect(ImageMenu.cleanAltText(#"a\b"#) == "ab")
+        #expect(ImageMenu.cleanAltText(" ! [] \n ") == nil)
+    }
+
     /// A list's items are elements of their own, as the web's handle takes each item: "Arrange Blocks" lists them one
     /// by one, and a move names the item, not its list (the engine moves it, Engine/tools/steps-check.ts).
     @Test(.timeLimit(.minutes(1))) func listItemsAreElementsOfTheirOwn() async throws {

@@ -1,13 +1,25 @@
 import SwiftUI
 import DocmostKit
 
+/// Selects the block a view shows, as a tap does in the web's editor: its menu shows. Nil where blocks aren't edited.
+struct SelectBlockAction {
+    let select: () -> Void
+
+    func callAsFunction() { select() }
+}
+
+extension EnvironmentValues {
+    @Entry var selectBlock: SelectBlockAction?
+}
+
 /// Image from page content: reserves space from its attributes, loads via `MediaLoader`.
 struct ContentImageView: View {
     let image: ImageBlock
     @Environment(\.renderContext) private var context
     @Environment(\.displayScale) private var displayScale
     @Environment(\.openURL) private var openURL
-    @Environment(\.showsBlockActions) private var showsBlockActions
+    @Environment(\.openMedia) private var openMedia
+    @Environment(\.selectBlock) private var selectBlock
     @State private var loaded: UIImage?
     @State private var standIn = MediaStandIn.loading
     @State private var gate = MediaGate()
@@ -32,6 +44,9 @@ struct ContentImageView: View {
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
         .task(id: TaskKey(url: url, width: targetWidth, gate: gate)) { await load() }
+        // While editing, a tap selects the image, also one that didn't load (its tap still loads it): its menu replaces
+        // or deletes it. Beside a narrow image the tap goes to the page.
+        .simultaneousGesture(TapGesture().onEnded { selectBlock?() }, including: selectBlock == nil ? .subviews : .all)
     }
 
     @ViewBuilder
@@ -41,15 +56,24 @@ struct ContentImageView: View {
                 .aspectRatio(contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .accessibilityLabel(image.alt ?? String(localized: "Image"))
-            // A linked image (Docmost 0.98.1) opens its link, as on the web, where it doesn't enlarge either; while editing
-            // (the blocks show their "…") it enlarges as any image, as the web's editor doesn't follow the link either.
-            if let link, !showsBlockActions {
+            let media = ViewerMedia(src: image.src, title: image.alt, isDiagram: false)
+            if let selectBlock {
+                // While editing, a tap selects it (`body`) and a double tap shows it full screen, as the web's editor
+                // has it, also for a linked image: its menu opens the link.
+                shown
+                    .onTapGesture(count: 2) { if let media { openMedia?(media) } }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(Text("Shows the image's actions"))
+                    .accessibilityAction { selectBlock() }
+                    .accessibilityAction(named: Text("Enlarge")) { if let media { openMedia?(media) } }
+            } else if let link {
+                // A linked image (Docmost 0.98.1) opens its link, as on the web, where it doesn't enlarge either.
                 Button { openURL(link) } label: { shown }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(.isLink)
                     .accessibilityIdentifier("linked-image")
             } else {
-                shown.opensFullScreen(ViewerMedia(src: image.src, title: image.alt, isDiagram: false))
+                shown.opensFullScreen(media)
             }
         } else {
             switch standIn {

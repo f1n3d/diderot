@@ -281,6 +281,7 @@ struct PageView: View {
         .linkSheet(item: Binding(get: { model?.editorSheet }, set: { model?.editorSheet = $0 }), onDismiss: { model?.editorSheetDismissed() }) { sheet in
             if let model { EditorSheetView(model: model, sheet: sheet) }
         }
+        .linkSheet(item: Binding(get: { model?.sharedFile }, set: { model?.sharedFile = $0 })) { ShareSheet(items: [$0]) }
         .linkFullScreenCover(isPresented: $showsWebEditor) {
             if let page = state.value, let serverURL = session.server?.url, let token = session.ready?.token {
                 WebEditorView(page: page, serverURL: serverURL, token: token) {
@@ -289,7 +290,8 @@ struct PageView: View {
                 }
             }
         }
-        .photosPicker(isPresented: $showsPhotoPicker, selection: $photoItems, maxSelectionCount: nil,
+        // One photo for an image's "Replace".
+        .photosPicker(isPresented: $showsPhotoPicker, selection: $photoItems, maxSelectionCount: model?.pendingMedia?.replacing == nil ? nil : 1,
                       matching: model?.pendingMedia?.action == .videos ? .videos : .images)
         .onChange(of: photoItems) { _, items in
             guard !items.isEmpty, let model else { return }
@@ -572,8 +574,9 @@ struct PageView: View {
         }
         .handlesLinks(handle)
         .onTapGesture {
-            // Tap on empty space: unfocus the title; an active block editor stays active.
+            // Tap on empty space: unfocus the title; an active block editor stays active, a selected image's menu goes.
             titleFocused = false
+            model?.deselectBlock()
         }
         .environment(\.pageFind, find)
         .background {

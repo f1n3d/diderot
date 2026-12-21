@@ -24,9 +24,9 @@ struct BlockActionsModifier: ViewModifier {
     let entry: NodeEntry
     @State private var showsActions = false
 
-    /// Text gets its actions from the keyboard toolbar, synced blocks from their menu; others from "…".
+    /// Text gets its actions from the keyboard toolbar, synced blocks and images from their menu; others from "…".
     private var showsMenuButton: Bool {
-        if ["paragraph", "heading", "transclusionSource", "transclusionReference"].contains(entry.node.type) { return false }
+        if ["paragraph", "heading", "transclusionSource", "transclusionReference", "image"].contains(entry.node.type) { return false }
         // A code block being edited shows its language bar on top; the button would cover it, and the toolbar deletes it.
         if entry.node.type == "codeBlock", model.active?.ref == entry.ref { return false }
         // A table shows its own "…" after its last column: on a wide one this corner would cover a cell.
@@ -44,17 +44,44 @@ struct BlockActionsModifier: ViewModifier {
     /// covered its lower half.
     private var corner: Alignment { entry.node.type == "horizontalRule" ? .trailing : .topTrailing }
 
+    /// An image is selected by a tap, as on the web, and shows its menu then (`ImageMenu`).
+    private var selects: Bool { model.isEditable && entry.node.type == "image" }
+
+    private var isMarked: Bool { model.markedBlockPath == entry.ref.path }
+
+    /// The image's menu over its side: the web's sits centered over the image, which is as wide as it is here or narrower.
+    private var menuAlignment: Alignment {
+        switch entry.node.string("align") {
+        case "left": .topLeading
+        case "right": .topTrailing
+        default: .top
+        }
+    }
+
     func body(content: Content) -> some View {
         // By `engine`, which the page keeps: `isEditable` turns true after the first sync, and switching branches
         // would rebuild every block (formulas re-render, media reload).
         if model.engine != nil {
             content
                 .environment(\.showsBlockActions, model.isEditable && showsMenuButton)
-                // Marked by Backspace in the empty line after it, as the web selects it: the next Backspace removes it.
+                .environment(\.selectBlock, selects ? SelectBlockAction { model.selectBlock(entry.ref.path) } : nil)
+                .accessibilityAddTraits(isMarked ? .isSelected : [])
+                // Marked by Backspace in the empty line after it, as the web selects it: the next Backspace removes it. An
+                // image is also marked by a tap.
                 .overlay {
-                    if model.markedBlockPath == entry.ref.path {
+                    if isMarked {
                         RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2).padding(-4)
                     }
+                }
+                // Above the image, 8 points above the frame, as the web's: it doesn't move below at the screen's top. The
+                // guide goes outside the `if`, where SwiftUI ignores it.
+                .overlay(alignment: menuAlignment) {
+                    Group {
+                        if selects, isMarked {
+                            ImageMenu(model: model, entry: entry)
+                        }
+                    }
+                    .alignmentGuide(.top) { $0[.bottom] + 12 }
                 }
                 .overlay(alignment: corner) {
                     if model.isEditable, showsMenuButton {

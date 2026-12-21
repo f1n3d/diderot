@@ -86,6 +86,155 @@ struct CodeLanguageBar: View {
     }
 }
 
+/// The menu over a selected image (`DocumentModel.selectBlock`), as the web's: alignment, alt text, the image's link,
+/// full screen (the web's "Expand"), download (the share sheet, as the full-screen view shares), replace and delete;
+/// and duplicate, which the "…" had. Its symbols are SF Symbols close to the web's Tabler icons.
+struct ImageMenu: View {
+    let model: DocumentModel
+    let entry: NodeEntry
+    @Environment(\.renderContext) private var context
+    @Environment(\.openURL) private var openURL
+    @Environment(\.openMedia) private var openMedia
+    /// The alt text being written, apart from the alert's state: whether the alert closes before "Save" runs is iOS's.
+    @State private var altText = ""
+    @State private var editsAltText = false
+
+    /// As long as the web's field takes it.
+    static let altTextLimit = 300
+
+    /// Alt text as the web saves it: without backslashes, brackets and exclamation marks, its runs of spaces and line
+    /// breaks one space, trimmed; nil when nothing is left.
+    static func cleanAltText(_ text: String) -> String? {
+        let words = text.filter { !"\\[]!".contains($0) }.split(whereSeparator: \.isWhitespace)
+        return words.isEmpty ? nil : words.joined(separator: " ")
+    }
+
+    /// By path and type: the engine changes nothing where another block took the image's place.
+    private var ref: NodeRef { entry.ref }
+    private var src: String? { entry.node.string("src") }
+    private var align: MediaAlign { entry.node.string("align").flatMap(MediaAlign.init(rawValue:)) ?? .center }
+    private var link: URL? {
+        entry.node.string("href").flatMap { $0.isEmpty ? nil : ContentLinkRouter.url(for: $0, baseURL: context.baseURL) }
+    }
+
+    var body: some View {
+        // As wide as its buttons where they fit, otherwise across the image, scrolling.
+        ViewThatFits(in: .horizontal) {
+            bar.fixedSize()
+            bar
+        }
+        .alert("Alt Text", isPresented: $editsAltText) {
+            TextField("Add a description", text: Binding { altText } set: { altText = String($0.prefix(Self.altTextLimit)) })
+            Button("Save") {
+                let alt = Self.cleanAltText(altText).map(JSONValue.string) ?? .null
+                Task { await model.setAttributes(of: ref, ["alt": alt]) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Describe this for accessibility.")
+        }
+    }
+
+    private var bar: some View {
+        FloatingBlockBar {
+            ForEach([MediaAlign.left, .center, .right], id: \.self) { option in
+                let selected = option == align
+                Button {
+                    Task { await model.setAttributes(of: ref, ["align": .string(option.rawValue)]) }
+                } label: {
+                    symbol(Self.symbol(option), selected: selected)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Self.title(option))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("image-align-\(option.rawValue)")
+            }
+            Divider().frame(height: 18)
+            Button {
+                altText = entry.node.string("alt") ?? ""
+                editsAltText = true
+            } label: {
+                Text(verbatim: "ALT")
+                    .font(.caption2.weight(.bold))
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Alt Text")
+            .accessibilityValue(entry.node.string("alt") ?? "")
+            .accessibilityIdentifier("image-alt")
+            Divider().frame(height: 18)
+            if let link {
+                action("arrow.up.right.square", "Open Link", id: "image-link") { openURL(link) }
+            }
+            action("plus.magnifyingglass", "Enlarge", id: "image-enlarge") {
+                if let media = ViewerMedia(src: src, title: entry.node.string("alt"), isDiagram: false) { openMedia?(media) }
+            }
+            action("square.and.arrow.down", "Download", id: "image-download") { download() }
+            action("arrow.triangle.2.circlepath", "Replace Image", id: "image-replace") { model.requestImageReplacement(of: ref) }
+            action("plus.square.on.square", "Duplicate", id: "image-duplicate") { Task { await model.duplicate(ref) } }
+            Button {
+                Task { await model.delete(ref) }
+            } label: {
+                symbol("trash", selected: false).foregroundStyle(.red)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Delete")
+            .accessibilityIdentifier("image-delete")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Image")
+        .accessibilityIdentifier("image-menu")
+    }
+
+    private func action(_ systemImage: String, _ title: LocalizedStringKey, id: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) { symbol(systemImage, selected: false) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityIdentifier(id)
+    }
+
+    private func symbol(_ name: String, selected: Bool) -> some View {
+        Image(systemName: name)
+            .font(.caption.weight(.medium))
+            .frame(width: 30, height: 30)
+            .background(selected ? Color.accentColor.opacity(0.18) : Color.clear, in: Circle())
+            .foregroundStyle(selected ? Color.accentColor : Color.primary)
+            .contentShape(Circle())
+    }
+
+    private static func symbol(_ align: MediaAlign) -> String {
+        switch align {
+        case .left: "align.horizontal.left"
+        case .center: "align.horizontal.center"
+        case .right: "align.horizontal.right"
+        }
+    }
+
+    private static func title(_ align: MediaAlign) -> LocalizedStringKey {
+        switch align {
+        case .left: "Align Left"
+        case .center: "Align Center"
+        case .right: "Align Right"
+        }
+    }
+
+    /// The file as the web downloads it, under its name, for the page's share sheet (Save Image, Save to Files …): also a
+    /// large one or one from another server, which the page loads only after a tap.
+    private func download() {
+        guard let url = context.mediaURL(src), let loader = context.mediaLoader, let server = context.baseURL else { return }
+        Task {
+            do {
+                let source = try await loader.file(for: url)
+                let folder = TempFile.folder(for: url), name = url.lastPathComponent
+                model.sharedFile = try await Task.detached { try TempFile.copy(source, server: server, folder: folder, name: name) }.value
+            } catch {
+                model.notice = String(localized: "Not downloaded: \(error.userMessage)")
+            }
+        }
+    }
+}
+
 extension EnvironmentValues {
     /// The page shows the block's "…" (`BlockActionsButton`) at its top right, over the block.
     @Entry var showsBlockActions = false

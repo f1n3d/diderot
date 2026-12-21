@@ -77,6 +77,12 @@ expect("embed link", "accepted", attributes({ type: "embed" }, { src: "https://w
 expect("formula", "accepted", attributes({ type: "mathBlock" }, { text: "a^2+b^2=c^2" }));
 for (const sortBy of ["default", "title-asc", "recent"]) expect(`sub-pages ${sortBy}`, "accepted", attributes({ type: "subpages" }, { sortBy }));
 expect("task checked", "accepted", attributes(task, { checked: true }));
+// The image menu's alignment, alt text and "Replace" (BlockBars, `DocumentModel.replaceImage`).
+const image: JSONContent = { type: "image", attrs: { src: "/api/files/a/alt.png", align: "center" } };
+for (const align of ["left", "center", "right"]) expect(`image aligned ${align}`, "accepted", attributes(image, { align }));
+expect("image alt text", "accepted", attributes(image, { alt: "A gradient" }));
+expect("image alt text removed", "accepted", attributes(image, { alt: null }));
+expect("image replaced", "accepted", attributes(image, { src: "/api/files/b/neu.png", attachmentId: "b", size: 2048, alt: null, height: null, aspectRatio: null }));
 // The toolbar's alignment and indentation of paragraphs and headings (Docmost's TextAlign and Indent).
 const heading: JSONContent = { type: "heading", attrs: { level: 2 }, content: [text("Title")] };
 for (const textAlign of ["left", "center", "right", "justify", null]) {
@@ -103,6 +109,13 @@ expect("a script as embed link", "invalid embed.src", attributes({ type: "embed"
 expect("formula as a number", "invalid mathBlock.text", attributes({ type: "mathBlock" }, { text: 2 }));
 expect("unknown sub-page order", "invalid subpages.sortBy", attributes({ type: "subpages" }, { sortBy: "title-desc" }));
 expect("task checked as a number", "invalid taskItem.checked", attributes(task, { checked: 1 }));
+expect("image justified", "invalid image.align", attributes(image, { align: "justify" }));
+expect("empty image alt text", "invalid image.alt", attributes(image, { alt: "" }));
+expect("a script as image file", "invalid image.src", attributes(image, { src: "javascript:alert(1)" }));
+expect("another server's image file", "invalid image.src", attributes(image, { src: "https://example.com/a.png" }));
+expect("negative image size", "invalid image.size", attributes(image, { size: -1 }));
+expect("an image's height", "invalid image.height", attributes(image, { height: 300 }));
+expect("an image's link", "invalid image.href", attributes(image, { href: "https://example.com" }));
 for (const icon of ["🔥", "👍🏽", "👨‍👩‍👧‍👦", "❤️", "🇩🇪", "1️⃣", null]) expect(`callout icon ${icon}`, "accepted", attributes(callout, { icon }));
 expect("a letter as a callout icon", "invalid callout.icon", attributes(callout, { icon: "A" }));
 expect("a digit as a callout icon", "invalid callout.icon", attributes(callout, { icon: "1" }));
