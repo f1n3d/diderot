@@ -75,7 +75,7 @@ struct NodeView: View {
         case "taskList":
             TaskListNodeView(model: model, node: node, ref: ref)
         case "blockquote":
-            BlockquoteView { NodeListView(model: model, nodes: node.children, parentPath: ref.path).clearOfBlockActions() }
+            BlockquoteView { NodeListView(model: model, nodes: node.children, parentPath: ref.path) }
         case "callout":
             CalloutNodeView(model: model, node: node, ref: ref)
         case "details":
@@ -327,8 +327,6 @@ struct ListNodeView: View {
                         .environment(\.listDepth, depth + 1)
                         .environment(\.orderedListDepth, orderedDepth + (node.type == "orderedList" ? 1 : 0))
                         .movesAsElement(item, of: ref, model: model)
-                        // The first item's text ends before the list's "…".
-                        .clearOfBlockActions(applies: item.ref.path.last == 0)
                 }
             }
         }
@@ -370,8 +368,6 @@ struct TaskListNodeView: View {
                         .environment(\.listDepth, depth + 1)
                         .foregroundStyle(checked ? .secondary : .primary)
                         .movesAsElement(item, of: ref, model: model)
-                        // The first item's text ends before the list's "…".
-                        .clearOfBlockActions(applies: item.ref.path.last == 0)
                 }
             }
         }
@@ -470,7 +466,6 @@ struct ToggleNodeView: View {
                 .accessibilityLabel(isExpanded ? "Collapse" : "Expand")
                 if let summary = node.children.first {
                     NodeView(model: model, node: summary, ref: NodeRef(path: ref.path + [0], node: summary))
-                        .clearOfBlockActions()
                 }
             }
             if showsContent {
@@ -479,8 +474,6 @@ struct ToggleNodeView: View {
                     NodeView(model: model, node: entry.node, ref: entry.ref)
                 }
                 .padding(.leading, 30)
-                // Below the title's row, where the toggle's "…" is: a list or code block there keeps no room for it.
-                .environment(\.showsBlockActions, false)
             }
         }
         // No card around it, as on the web: the arrow and the indented content show what belongs to it.
@@ -560,8 +553,6 @@ struct CodeNodeView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
             }
-            // "Copy" stays beside the block's "…", which a code block not being edited shows.
-            .clearOfBlockActions(inset: 12)
             .padding(.horizontal, 12)
             .padding(.top, 8)
             if isActive {
@@ -631,40 +622,25 @@ struct CodeNodeView: View {
 
 // MARK: - Table
 
+/// A table; while a cell is edited, the keyboard toolbar has its actions ("Table").
 struct TableNodeView: View {
     let model: DocumentModel
     let node: PMNode
     let ref: NodeRef
-    @State private var showsActions = false
-
-    private var isActive: Bool { model.activeTablePosition?.tablePath == ref.path }
 
     var body: some View {
         let grid = TableGrid(table: node)
         ScrollView(.horizontal, showsIndicators: true) {
-            HStack(alignment: .top, spacing: 4) {
-                TableGridLayout {
-                    ForEach(Array(NodeEntry.entries(node.children, parentPath: ref.path).enumerated()), id: \.element.id) { rowIndex, row in
-                        ForEach(Array(NodeEntry.entries(row.node.children, parentPath: row.ref.path).enumerated()), id: \.element.id) { cellIndex, cell in
-                            TableCellNodeView(model: model, cell: cell)
-                                .layoutValue(key: TableCellArea.self, value: grid.areas[rowIndex][cellIndex])
-                        }
-                    }
-                }
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(.separator)))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                // While a cell is edited, the keyboard toolbar has the table's actions.
-                if model.isEditable, !isActive {
-                    BlockActionsButton {
-                        model.deactivate()
-                        showsActions = true
-                    }
-                    .confirmationDialog("Block", isPresented: $showsActions, titleVisibility: .hidden) {
-                        Button("Duplicate") { Task { await model.duplicate(ref) } }
-                        Button("Delete", role: .destructive) { Task { await model.delete(ref) } }
+            TableGridLayout {
+                ForEach(Array(NodeEntry.entries(node.children, parentPath: ref.path).enumerated()), id: \.element.id) { rowIndex, row in
+                    ForEach(Array(NodeEntry.entries(row.node.children, parentPath: row.ref.path).enumerated()), id: \.element.id) { cellIndex, cell in
+                        TableCellNodeView(model: model, cell: cell)
+                            .layoutValue(key: TableCellArea.self, value: grid.areas[rowIndex][cellIndex])
                     }
                 }
             }
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(.separator)))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
         }
     }
 }

@@ -27,4 +27,22 @@ struct DocumentTreeTests {
         #expect(page.locate(NodeRef(path: [0], id: "b"))?.path == [1])
         #expect(page.locate(NodeRef(path: [0], id: "x")) == nil)
     }
+
+    /// The keyboard bar's blocks around the cursor, the nearest first: a list nested in a list is one list block, a list
+    /// in a toggle is that list and the toggle.
+    @Test func theBarOffersTheListsQuotesAndTogglesAroundTheCursor() {
+        let line = PMNode(type: "paragraph", content: [PMNode(type: "text", text: "x")])
+        func item(_ content: [PMNode]) -> PMNode { PMNode(type: "listItem", content: content) }
+        let lists = PMNode(type: "bulletList", content: [item([line, PMNode(type: "orderedList", content: [item([line])])])])
+        let toggle = PMNode(type: "details", content: [
+            PMNode(type: "detailsSummary", content: [PMNode(type: "text", text: "T")]),
+            PMNode(type: "detailsContent", content: [lists]),
+        ])
+        let page = PMNode(type: "doc", content: [toggle, PMNode(type: "blockquote", content: [line]), line])
+        // The nested item's line: toggle, its content, the list, its item, the nested list, its item, the line.
+        #expect(page.barContainers(of: [0, 1, 0, 0, 1, 0, 0]) == [[0, 1, 0], [0]])
+        #expect(page.barContainers(of: [0, 0]) == [[0]])
+        #expect(page.barContainers(of: [1, 0]) == [[1]])
+        #expect(page.barContainers(of: [2]).isEmpty)
+    }
 }

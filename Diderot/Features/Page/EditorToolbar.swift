@@ -2,14 +2,20 @@ import SwiftUI
 import DocmostKit
 
 /// Editor keyboard toolbar. No pop-up menus (on device they hide behind the keyboard): "Block type", "Alignment",
-/// "Color" and, in a table, "Table" swap in a row of buttons, "+" opens the insert menu below the block (as "/" does).
+/// "Color", in a table "Table" and in a list, quote or toggle its own button swap in a row of buttons, "+" opens the
+/// insert menu below the block (as "/" does).
 struct EditorToolbar: View {
-    private enum Mode { case main, blockType, alignment, color, table, tableFormat }
+    private enum Mode: Hashable {
+        case main, blockType, alignment, color, table, tableFormat
+        /// A list's, quote's or toggle's row, by its place in `DocumentModel.activeContainers`.
+        case container(Int)
+    }
 
     @Bindable var model: DocumentModel
     @State private var mode: Mode = .main
     @State private var confirmsDelete = false
     @State private var confirmsTableDelete = false
+    @State private var confirmsContainerDelete = false
     /// What the table format row's colors, alignments and "Clear" change.
     @State private var formatScope = DocumentModel.TableScope.cell
 
@@ -26,6 +32,7 @@ struct EditorToolbar: View {
                     case .color: colorRow
                     case .table: tableRow
                     case .tableFormat: tableFormatRow
+                    case .container(let index): containerRow(index)
                     }
                 }
                 .padding(.horizontal, 4)
@@ -37,8 +44,12 @@ struct EditorToolbar: View {
         }
         // The table rows stay while the cursor goes from cell to cell, as their actions move it to new rows and columns.
         .onChange(of: model.active) { _, _ in
+            if case .container = mode { mode = .main }
             if mode == .blockType || mode == .color || model.activeTablePosition == nil { mode = .main }
         }
+        // Editing anew, on the block it ended on too: the bar keeps its row while the keyboard is away, and sees no change
+        // of `active` then.
+        .onChange(of: model.editingStarts, initial: true) { mode = .main }
     }
 
     // MARK: - Rows
@@ -50,6 +61,11 @@ struct EditorToolbar: View {
         let inFootnote = model.active.map { model.insertLocation(of: $0) } == .footnote
         if !isFixedPart {
             modeButton(title: currentTypeTitle, id: "editor-block-type") { mode = .blockType }
+        }
+        // The lists, quotes and toggles around the cursor: their own actions, as "Table" has the table's.
+        ForEach(Array(model.activeContainers.enumerated()), id: \.offset) { index, ref in
+            let container = Container(ref.type)
+            iconButton(container.title, container.symbol, id: "editor-\(container.id)") { mode = .container(index) }
         }
         if model.activeTablePosition != nil {
             iconButton("Table", "tablecells", id: "editor-table") { mode = .table }
@@ -254,6 +270,11 @@ struct EditorToolbar: View {
         tableButton("Sort Z → A", "chart.bar.xaxis.descending", id: "table-sort-descending", .sort(descending: true))
             .disabled(!table.canSort)
         divider
+        iconButton("Duplicate table", "plus.square.on.square", id: "table-duplicate") {
+            guard let path = model.activeTablePosition?.tablePath, let table = model.node(at: path) else { return }
+            Task { await model.duplicate(NodeRef(path: path, node: table)) }
+        }
+        divider
         tableButton("Delete row", "minus.rectangle", id: "table-delete-row", .deleteRow)
         tableButton("Delete column", "minus.rectangle.portrait", id: "table-delete-column", .deleteColumn)
         iconButton("Delete table", "trash", id: "table-delete") { confirmsTableDelete = true }
@@ -283,6 +304,65 @@ struct EditorToolbar: View {
         tableButton("Align right", TextAlign.right.symbol, id: "table-align-right", .align(.right, formatScope), active: shows && table.align == .right)
         divider
         tableButton("Clear", "eraser", id: "table-clear", .clear(formatScope))
+    }
+
+    /// A list's, quote's or toggle's own actions, on the whole block: the table's row has the table's.
+    @ViewBuilder
+    private func containerRow(_ index: Int) -> some View {
+        let containers = model.activeContainers
+        iconButton("Back", "chevron.left", id: "editor-back") { mode = .main }
+        divider
+        if containers.indices.contains(index) {
+            let ref = containers[index]
+            let container = Container(ref.type)
+            iconButton(container.duplicate, "plus.square.on.square", id: "\(container.id)-duplicate") {
+                Task { await model.duplicate(ref) }
+            }
+            iconButton(container.delete, "trash", id: "\(container.id)-delete") { confirmsContainerDelete = true }
+                // On the button: iOS shows the confirmation as a popover from the view it's attached to.
+                .confirmationDialog(Text(container.question), isPresented: $confirmsContainerDelete, titleVisibility: .visible) {
+                    Button("Delete", role: .destructive) {
+                        model.deactivate()
+                        Task { await model.delete(ref) }
+                    }
+                }
+        }
+    }
+
+    /// What the bar calls a list, quote or toggle around the cursor, and its actions.
+    private struct Container {
+        let id: String
+        let title: LocalizedStringResource
+        let symbol: String
+        let duplicate: LocalizedStringResource
+        let delete: LocalizedStringResource
+        let question: LocalizedStringResource
+
+        init(_ type: String?) {
+            switch type {
+            case "blockquote":
+                id = "quote"
+                title = "Quote"
+                symbol = "text.quote"
+                duplicate = "Duplicate quote"
+                delete = "Delete quote"
+                question = "Delete this quote?"
+            case "details":
+                id = "toggle"
+                title = "Toggle"
+                symbol = "chevron.right.square"
+                duplicate = "Duplicate toggle"
+                delete = "Delete toggle"
+                question = "Delete this toggle?"
+            default:
+                id = "list"
+                title = "List"
+                symbol = type == "orderedList" ? "list.number" : type == "taskList" ? "checklist" : "list.bullet"
+                duplicate = "Duplicate list"
+                delete = "Delete list"
+                question = "Delete this list?"
+            }
+        }
     }
 
     private var divider: some View {

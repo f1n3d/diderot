@@ -556,6 +556,44 @@ PY
 [ -n "$BLOCK_PAGE" ] || echo "No page for the block menu test"
 export TEST_RUNNER_DOCMOST_UITEST_BLOCK_PAGE="$BLOCK_PAGE"
 
+# The page of the keyboard bar's block actions (EditorUITests test122), "Fixture: Blockleiste" under "Fixtures", its
+# content made anew each run: between the lines "Über der Leiste" and "Unter der Leiste" a list with "Listenpunkt<stamp>"
+# and a nested numbered list with "Verschachtelt<stamp>", a quote "Zitat<stamp>", an open toggle "Aufklappen<stamp>"
+# holding "Absatz<stamp>" and a list with "Innen<stamp>", and a table with the cell "Zelle<stamp>".
+BAR_PAGE=$(python3 - "$PAGE" "$STAMP" <<'PY' || true
+import sys
+from dev_api import session
+call = session().call
+space, stamp = call("pages/info", {"pageId": sys.argv[1]})["spaceId"], sys.argv[2]
+def child(title, parent=None):
+    pages = call("pages/sidebar-pages", {"spaceId": space, **({"pageId": parent} if parent else {}), "limit": 100})["items"]
+    return next((page for page in pages if page["title"] == title), None)
+root = child("Fixtures")
+if root is None:
+    sys.exit("No page \"Fixtures\" (Tools/seed-fixtures.py)")
+title = "Fixture: Blockleiste"
+page = child(title, root["id"]) or call("pages/create", {"spaceId": space, "parentPageId": root["id"], "title": title})
+text = lambda value: {"type": "text", "text": value}
+paragraph = lambda value: {"type": "paragraph", "content": [text(value)]}
+item = lambda *content: {"type": "listItem", "content": list(content)}
+cell = lambda *content: {"type": "tableCell", "attrs": {"colspan": 1, "rowspan": 1}, "content": list(content)}
+blocks = [paragraph("Über der Leiste"),
+          {"type": "bulletList", "content": [item(paragraph("Listenpunkt" + stamp),
+                                                  {"type": "orderedList", "content": [item(paragraph("Verschachtelt" + stamp))]})]},
+          {"type": "blockquote", "content": [paragraph("Zitat" + stamp)]},
+          {"type": "details", "attrs": {"open": True}, "content": [
+              {"type": "detailsSummary", "content": [text("Aufklappen" + stamp)]},
+              {"type": "detailsContent", "content": [paragraph("Absatz" + stamp),
+                                                     {"type": "bulletList", "content": [item(paragraph("Innen" + stamp))]}]}]},
+          {"type": "table", "content": [{"type": "tableRow", "content": [cell(paragraph("Zelle" + stamp)), cell({"type": "paragraph"})]}]},
+          paragraph("Unter der Leiste")]
+call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content": blocks}, "operation": "replace", "format": "json"})
+print(page["id"])
+PY
+)
+[ -n "$BAR_PAGE" ] || echo "No page for the keyboard bar test"
+export TEST_RUNNER_DOCMOST_UITEST_BAR_PAGE="$BAR_PAGE"
+
 # The pages of the rename tests (HomeUITests test47, test48, test51) under "Fixtures", one each, named back each run
 # (also after a run that renamed one to "Umbenennen47x<stamp>") and updated now, which keeps them near the top of
 # Recently Updated: first in a short run, below the pages the tests before them update in a whole run (the tests scroll
@@ -639,7 +677,7 @@ case "${AREA:-}" in
   "") ;;
   schnell) ONLY="$E/test1_TapParagraphTypeAndBold,$E/test5_ReturnAndBackspace,$E/test6_CreatePageFromSpace,$E/test8_TableInsertRow,$E/test9_SlashCommandQuote,$E/test42_EditAfterReturningToPage,HomeUITests/test19_SearchTabShowsHomeThenResults,HomeUITests/test50_TrashConfirmationAtRow,BaseUITests/test22_BasePageFromTree,BaseUITests/test25_BaseKanbanColumnsAndCard" ;;
   editor) ONLY="$E/test1_TapParagraphTypeAndBold,$E/test2_AddParagraphTypeAndBold,$E/test3_TapListItemAndType,$E/test4_NavigateAndEdit,$E/test5_ReturnAndBackspace,$E/test87_ReturnAtLineStartKeepsText,$E/test10_MentionPage,$E/test14_LongTypingKeepsCaretVisible,$E/test15_ToolbarActions,$E/test16_ExitListKeepsKeyboard,$E/test17_BackspaceAfterTableKeepsKeyboard,$E/test59_ReturnKeepsPagePosition,$E/test60_NewItemStartsWithCapital,$E/test61_VoiceOverEditsInTheBlock,$E/test42_EditAfterReturningToPage,$E/test44_BackspaceJoinsListItems,$E/test88_TrashDeletesListItem,$E/test90_BackspaceLeavesCodeAndList,$E/test92_IndentAndOutdentListItems,$E/test93_BackspaceLeavesQuoteCalloutAndToggle,$E/test117_BackspaceRemovesTheBlockBefore,$E/test94_MarkdownMarksTurnLines,$E/test95_FormatMenuOffersOnlyKeptFormats,$E/test96_EmptyLineShowsPlaceholder,$E/test97_AlignAndIndentParagraph,$E/test98_TextAndHighlightColors,$E/test99_HardwareKeysAsOnTheWeb,$E/test100_ArrowsMoveBetweenBlocks,$E/test101_SystemUndoThroughTheHistory,$E/test102_NestedReturnAndBackspaceAfterList,$E/test104_ToggleKeyWrapsTheLine,$E/test52_TapPlacesCaret,$E/test53_TableCellGrows,$E/test68_CalloutGrowsWithItsText,$E/test54_EmptyItemSplitsList,$E/test55_HeadingLeavesList,$E/test56_EmptyLineLeavesQuote,$E/test74_PastePageLink,$E/test83_PasteLines,$E/test75_LongPressWhileEditingBelongsToTheText,$E/test58_NewerServerOpensPagesReadOnly,$E/test106_PageShowsTheEngineAsAVisiblePage" ;;
-  bloecke) ONLY="$E/test7_DragBlock,$E/test91_ListItemsMoveAndDuplicateAlone,$E/test8_TableInsertRow,$E/test80_TableToolbar,$E/test9_SlashCommandQuote,$E/test13_TableRowsCentered,$E/test34_InsertMenuListsWebCommands,$E/test35_InlineCommands,$E/test36_BlockCommands,$E/test37_Columns,$E/test38_SyncedBlocks,$E/test39_PlusMenusAndDatabase,$E/test40_CodeBlockLanguage,$E/test63_SwitchBetweenTextAndCode,$E/test89_BlockMenuDeletesListAndCode,$E/test116_BlocksInACalloutDeleteOnTheirOwn,$E/test118_ImageMenu,$E/test119_VideoAndDiagramMenus,$E/test120_FileAndEmbedMenus,$E/test121_LineListAndCardMenus,$E/test41_ToggleContent,$E/test43_ReturnInToggleTitle,$E/test45_CollapseToggle,$E/test46_EditAfterOpeningEmbed,$E/test69_Tabs,$E/test73_TabDrag,$E/test70_SubpagesSort,$E/test72_PasteIntegrationLink,$E/test84_PreviewStaysOpenWhenABlockComesInAbove,$E/test103_CalloutIcon,$E/test109_Dates,$E/test113_ColumnOrderOfDocmost0981" ;;
+  bloecke) ONLY="$E/test7_DragBlock,$E/test91_ListItemsMoveAndDuplicateAlone,$E/test8_TableInsertRow,$E/test80_TableToolbar,$E/test9_SlashCommandQuote,$E/test13_TableRowsCentered,$E/test34_InsertMenuListsWebCommands,$E/test35_InlineCommands,$E/test36_BlockCommands,$E/test37_Columns,$E/test38_SyncedBlocks,$E/test39_PlusMenusAndDatabase,$E/test40_CodeBlockLanguage,$E/test63_SwitchBetweenTextAndCode,$E/test89_KeyboardBarDeletesListAndCode,$E/test116_BlocksInACalloutDeleteOnTheirOwn,$E/test118_ImageMenu,$E/test119_VideoAndDiagramMenus,$E/test120_FileAndEmbedMenus,$E/test121_LineListAndCardMenus,$E/test122_ContainerActionsInTheKeyboardBar,$E/test41_ToggleContent,$E/test43_ReturnInToggleTitle,$E/test45_CollapseToggle,$E/test46_EditAfterOpeningEmbed,$E/test69_Tabs,$E/test73_TabDrag,$E/test70_SubpagesSort,$E/test72_PasteIntegrationLink,$E/test84_PreviewStaysOpenWhenABlockComesInAbove,$E/test103_CalloutIcon,$E/test109_Dates,$E/test113_ColumnOrderOfDocmost0981" ;;
   seiten) ONLY="$E/test6_CreatePageFromSpace,$E/test11_TreeDragToTop,$E/test79_TreeDropZones,$E/test32_FindOnPage,$E/test107_FindCentersAMatchDeepInALongList,$E/test108_FindAsksAgainForABlockThatWasntBuilt,$E/test33_Comments,$E/test105_ShowOnPageAboveTheKeyboard,$E/test64_LinksLeaveTheAppAsInABrowser,$E/test66_WebLayoutStaysOnThePage,$E/test67_WebEditorStaysOnTheServer,$E/test49_HistoryVersionShowsImage,$E/test81_ImageViewer,$E/test62_PageEditableWhenBackOnline,$E/test71_CommentLink,$E/test76_PresentationMode,$E/test77_PageAttachments,$E/test78_Templates,$E/test110_TemplateFields,$E/test111_PageCover,$E/test85_AppendNoteKeptAcrossLaunches,$E/test86_AppendNoteRefusedOnAPageWithFootnotes,HomeUITests" ;;
   datenbanken) ONLY="BaseUITests" ;;
   server) ONLY="ServerUITests" ;;
@@ -822,7 +860,7 @@ checks = [
     (E + "test44_BackspaceJoinsListItems", "List: Backspace at the start of Unten" + stamp + " joins it into Oben" + stamp + ", one item left", [block_text_of(i) for i in bullet_items if ("Oben" + stamp) in block_text_of(i) or ("Unten" + stamp) in block_text_of(i)] == ["Oben" + stamp + "Unten" + stamp]),
     (E + "test88_TrashDeletesListItem", "Trash in a checklist item: Weg" + stamp + " went with its item, Bleibt" + stamp + " alone in the list",
      [[block_text_of(c) for c in b.get("content", [])] for b in doc.get("content", []) if b.get("type") == "taskList" and ("Bleibt" + stamp) in block_text_of(b)] == [["Bleibt" + stamp]]),
-    (E + "test89_BlockMenuDeletesListAndCode", "Block menu: the checklist with Ganz" + stamp + " and the code block Code" + stamp + " are gone, and Nach89" + stamp + " typed after them is there",
+    (E + "test89_KeyboardBarDeletesListAndCode", "Keyboard bar: the checklist with Ganz" + stamp + " and the code block Code" + stamp + " are gone, and Nach89" + stamp + " typed after them is there",
      not has("Ganz" + stamp) and not has("Auch" + stamp) and not has("Code" + stamp) and has("Nach89" + stamp)),
     (E + "test116_BlocksInACalloutDeleteOnTheirOwn", "Blocks in a callout: the callout with Kasten" + stamp + " stays, without the Draw.io block and the divider deleted through their own menus",
      [[c.get("type") for c in b.get("content", []) if c.get("type") != "paragraph"] for b in doc.get("content", []) if b.get("type") == "callout" and ("Kasten" + stamp) in block_text_of(b)] == [[]]),
@@ -1448,6 +1486,33 @@ sys.exit(0 if report([
      lines == ["Über den Blöcken", "horizontalRule", "Mitte", url, "microsoftFolder", "microsoftFolder", "base", "Unter den Blöcken"]),
     (test, "Block menus: the integration card's link keeps its address and service " + str(links),
      [(a.get("href"), a.get("integrationProvider")) for a in links] == [(url, "github")]),
+]) else 1)
+PY
+fi
+
+# The keyboard bar's block actions (EditorUITests test122): on "Fixture: Blockleiste" the list with its copy joined to it
+# (bullet lists next to each other become one), each item with its nested list, the toggle and its copy, one of them
+# without its list, and the table and its copy are left, the quote is deleted.
+if [ -n "$BAR_PAGE" ]; then
+  python3 - "$STAMP" "$BAR_PAGE" <<'PY' || CHECKS_FAILED=1
+import sys
+from dev_api import session
+from uitest_checks import report
+stamp, page = sys.argv[1], sys.argv[2]
+blocks = (session().call("pages/info", {"pageId": page, "format": "json"}).get("content") or {}).get("content") or []
+lines = ["".join(t.get("text", "") for t in b.get("content") or []) if b.get("type") == "paragraph" else b.get("type") for b in blocks]
+while lines and lines[-1] == "":
+    lines.pop()
+kinds = lambda nodes: [n.get("type") for n in nodes or []]
+lists = [[kinds(item.get("content")) for item in b.get("content") or []] for b in blocks if b.get("type") == "bulletList"]
+toggles = sorted(kinds(b["content"][1].get("content")) for b in blocks if b.get("type") == "details" and len(b.get("content") or []) > 1)
+test = "EditorUITests/test122_ContainerActionsInTheKeyboardBar"
+sys.exit(0 if report([
+    (test, "Keyboard bar: the toggle and the table duplicated, the list's copy joined to it, the quote deleted (" + ", ".join(map(str, lines)) + ")",
+     lines == ["Über der Leiste", "bulletList", "details", "details", "table", "table", "Unter der Leiste"]),
+    (test, "Keyboard bar: the list's items, the copy's included, keep their nested list " + str(lists), lists == [[["paragraph", "orderedList"]] * 2]),
+    (test, "Keyboard bar: the list in one toggle deleted, the toggle left " + str(toggles),
+     toggles == [["paragraph"], ["paragraph", "bulletList"]]),
 ]) else 1)
 PY
 fi
