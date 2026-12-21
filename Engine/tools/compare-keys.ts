@@ -35,6 +35,7 @@ const toggle = (open: boolean, title: string, ...content: JSONContent[]): JSONCo
 const code = (value = ""): JSONContent => ({ type: "codeBlock", ...(value ? { content: text(value) } : {}) });
 const image: JSONContent = { type: "image", attrs: { src: "/a.png" } };
 const divider: JSONContent = { type: "horizontalRule" };
+const formula: JSONContent = { type: "mathBlock", attrs: { text: "x^2" } };
 const columns = (...each: JSONContent[][]): JSONContent => ({ type: "columns", content: each.map((content) => ({ type: "column", content })) });
 const table = (...cells: JSONContent[]): JSONContent => ({ type: "table", content: [{ type: "tableRow", content: cells.map((cell) => ({ type: "tableCell", content: [cell] })) }] });
 // A page ends with a paragraph, so Docmost's trailing paragraph doesn't show in its result.
@@ -114,7 +115,7 @@ const split = "open (BACKLOG): Return in an item with a nested list takes the li
 const movesIn = "open (BACKLOG): the web moves the line into the block before, whose last block is no text line";
 const meet = "kept: the cursor stays where the texts meet, as for any join (and after Tiptap's quote since 3.35); Docmost's callout puts it at the end";
 const unselected = "kept: the web selects the block before; the app has no block selection";
-const atoms = "kept: Backspace never removes an image or a divider (src/keys.ts)";
+const marks = "kept: the app marks the block and keeps the line, which holds the keyboard; the next Backspace removes the block (src/keys.ts)";
 
 type Case = { name: string; page: JSONContent[]; at: number[]; offset?: number; key: "Enter" | "Backspace"; why?: string };
 const E = "Enter", B = "Backspace";
@@ -176,9 +177,12 @@ const cases: Case[] = [
   { name: "a list's only item", page: [list(item(p("Eins"))), end()], at: [0, 0, 0], key: B },
   { name: "a checklist's first item", page: [p("Vor"), tasks(task(p("Eins")), task(p("Zwei"))), end()], at: [1, 0, 0], key: B },
   { name: "an item's second line", page: [list(item(p("Eins"), p("Zwei"))), end()], at: [0, 0, 1], key: B },
-  { name: "an empty line after an image", page: [image, p(), end()], at: [1], key: B },
-  { name: "a line after an image", page: [image, p("Eins"), end()], at: [1], key: B, why: atoms },
-  { name: "a line after a divider", page: [divider, p("Eins"), end()], at: [1], key: B, why: atoms },
+  { name: "an empty line after an image", page: [image, p(), end()], at: [1], key: B, why: marks },
+  { name: "an empty line after a divider", page: [divider, p(), end()], at: [1], key: B, why: marks },
+  { name: "a line after an image", page: [image, p("Eins"), end()], at: [1], key: B },
+  { name: "a line after a divider", page: [divider, p("Eins"), end()], at: [1], key: B },
+  { name: "a line after a formula", page: [formula, p("Eins"), end()], at: [1], key: B },
+  { name: "a line after an image in a callout", page: [callout(p("A"), image, p("Nach")), end()], at: [0, 2], key: B },
   { name: "an empty line after a closed toggle", page: [toggle(false, "Titel", p("Inhalt")), p(), end()], at: [1], key: B },
   { name: "a line after a toggle", page: [toggle(true, "T", p("Inhalt")), p("Nach"), end()], at: [1], key: B, why: unselected },
   { name: "a line after a table", page: [table(p("a")), p("Nach"), end()], at: [1], key: B },

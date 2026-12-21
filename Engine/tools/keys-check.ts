@@ -35,6 +35,7 @@ const toggle = (open: boolean, title: string, ...content: JSONContent[]): JSONCo
 });
 const code = (value = ""): JSONContent => ({ type: "codeBlock", ...(value ? { content: text(value) } : {}) });
 const image: JSONContent = { type: "image", attrs: { src: "/a.png" } };
+const divider: JSONContent = { type: "horizontalRule" };
 const page = (...content: JSONContent[]) => PMNode.fromJSON(schema, { type: "doc", content });
 
 function describe(node: PMNode): string {
@@ -113,10 +114,10 @@ function keyed(doc: PMNode, path: number[], before: number, pasted: string): str
   return describe(page) + (cursor ? ` @${cursor.path.join(".")}:${cursor.offset}` : "");
 }
 
-function backspace(doc: PMNode, path: number[]): string {
+function backspace(doc: PMNode, path: number[], marked?: number[]): string {
   let node: PMNode = doc;
   for (const index of path) node = node.child(index);
-  const result = backspaceEdit(schema, doc, { path, type: node.type.name }, node.toJSON());
+  const result = backspaceEdit(schema, doc, { path, type: node.type.name }, node.toJSON(), undefined, marked);
   return run(doc, result === null ? null : result?.edit);
 }
 
@@ -222,8 +223,20 @@ expect("…as the line it was, with its id", "a",
 expect("a nested list's first item with text: a line of the item around it", "bulletList(Eins/Unter/bulletList(Zwei)) @0.0.1:0",
   backspace(page(list(item(paragraph("a", "Eins"), list(item(paragraph("u", "Unter")), item(paragraph("z", "Zwei")))))), [0, 0, 1, 0, 0]));
 expect("a first item holding more", "nothing", backspace(page(list(item(paragraph("a", "Eins"), paragraph("m", "mehr")))), [0, 0, 0]));
-expect("an empty line after an image", "image", backspace(page(image, paragraph("a")), [1]));
-expect("a line after an image", "nothing", backspace(page(image, paragraph("a", "Eins")), [1]));
+// An image, a divider or another block without content right before the line goes, as on the web, and the line stays
+// with the cursor at its start. From an empty line it is marked first (the web selects it and takes the line away), and
+// the next Backspace, naming it, removes it.
+expect("an empty line after an image: marked first", "nothing", backspace(page(image, paragraph("a")), [1]));
+expect("…and removed by the next", "∅ @0:0", backspace(page(image, paragraph("a")), [1], [0]));
+expect("…unless another block is there by now", "nothing", backspace(page(paragraph("v", "Vor"), image, paragraph("a")), [2], [0]));
+expect("the plans after an image", [{ kind: "select", path: [0] }, { kind: "removeBefore", path: [0] }],
+  [true, false].map((empty) => backspacePlan(page(image, paragraph("a")), { path: [1] }, empty)));
+expect("a line after an image", "Eins @0:0", backspace(page(image, paragraph("a", "Eins")), [1]));
+expect("a line after a divider", "Vor Eins @1:0", backspace(page(paragraph("v", "Vor"), divider, paragraph("a", "Eins")), [2]));
+expect("a line after an image in a callout", "callout(A, Nach) @0.1:0", backspace(page(callout(paragraph("h", "A"), image, paragraph("n", "Nach"))), [0, 2]));
+const typedAfterImage = page(image, paragraph("a", "Eins"));
+expect("…with what was typed", "Eins! @0:0",
+  run(typedAfterImage, backspaceEdit(schema, typedAfterImage, { id: "a" }, paragraph("a", "Eins!"), paragraph("a", "Eins"))?.edit));
 expect("an empty line after a closed toggle", "details(>Titel, detailsContent(Inhalt))",
   backspace(page(toggle(false, "Titel", paragraph("i", "Inhalt")), paragraph("a")), [1]));
 expect("an empty item after a nested list", "bulletList(Eins/bulletList(y))",
@@ -292,7 +305,7 @@ expect("…with the app's own input", "EinsZwei! und mehr @0:4",
   backspaced(page(paragraph("a", "Eins"), paragraph("b", "Zwei und mehr")), paragraph("b", "Zwei!"), paragraph("b", "Zwei")));
 expect("a line a collaborator typed into joins, not as empty", "Einsneu @0:4",
   backspaced(page(paragraph("a", "Eins"), paragraph("b", "neu")), paragraph("b"), paragraph("b")));
-expect("…and isn't removed after an image", "nothing", backspaced(page(image, paragraph("b", "neu")), paragraph("b"), paragraph("b")));
+expect("…and stays after an image, which goes", "neu @0:0", backspaced(page(image, paragraph("b", "neu")), paragraph("b"), paragraph("b")));
 expect("…and leaves the list with their words, as a first item with text does", "neu bulletList(Zwei) @0:0",
   backspaced(page(list(item(paragraph("b", "neu")), item(paragraph("c", "Zwei")))), paragraph("b"), paragraph("b")));
 const typedCode = page(paragraph("a", "Eins"), code("neu"));
@@ -318,7 +331,7 @@ expect("…before the cursor: their change stays in the line", "Vorher Eins Zwei
 
 // What the app shows at once, before the engine has done it.
 const plans = page(paragraph("a", "Eins"), paragraph("e", "Zwei"), list(item(paragraph("b")), item(paragraph("c", "Drei"))), image, paragraph("d"), code());
-expect("plans", [["join", [0]], ["leave", "leave"], ["join", [2, 0, 0]], ["remove", "none"], ["plain", "none"]], [[1], [2, 0, 0], [2, 1, 0], [4], [5]].map((path) => {
+expect("plans", [["join", [0]], ["leave", "leave"], ["join", [2, 0, 0]], ["select", "removeBefore"], ["plain", "none"]], [[1], [2, 0, 0], [2, 1, 0], [4], [5]].map((path) => {
   const empty = backspacePlan(plans, { path }, true)!, typed = backspacePlan(plans, { path }, false)!;
   return empty.kind === "join" ? [empty.kind, empty.path] : [empty.kind, typed.kind];
 }));

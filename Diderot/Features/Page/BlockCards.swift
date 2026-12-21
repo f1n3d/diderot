@@ -50,7 +50,8 @@ struct NodeListView: View {
 
     /// Blocks in a container that Backspace takes away, which need no "…" of their own: text, a list item by item, a
     /// quote line by line, a toggle from its title, an emptied callout or code block (`backspacePlan`, keys.ts). Every
-    /// other block has one; containers hand on only blocks, never a column or a toggle's content.
+    /// other block has one; containers hand on only blocks, never a column or a toggle's content. An image, a divider or
+    /// a formula goes by Backspace only from a line right after it, which it may not have: it keeps its "…".
     private static let goByBackspace = PMNode.editableTextTypes.union(PMNode.listTypes).union(["callout", "blockquote", "details", "codeBlock"])
 }
 

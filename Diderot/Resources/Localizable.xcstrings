@@ -957,6 +957,16 @@
         }
       }
     },
+    "Block selected. Press Backspace again to delete it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Block markiert. Rücktaste erneut drücken, um ihn zu löschen."
+          }
+        }
+      }
+    },
     "Block type": {
       "localizations": {
         "de": {
