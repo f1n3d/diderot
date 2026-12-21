@@ -145,7 +145,7 @@ struct VideoBlockView: View {
                                 detail: String(localized: "Media unavailable."))
             }
         }
-        // While editing, a tap selects the video or the audio, as on the web, and its menu shows (`MediaMenu`); once it is
+        // While editing, a tap selects the video or the audio, as on the web, and its menu shows (`BlockMenu`); once it is
         // selected its player takes the taps, and so does the button of one from another server.
         .overlay {
             if let selectBlock, !isSelected {
@@ -484,6 +484,9 @@ struct SubpagesBlockView: View {
     var hidesHeading = false
     var sort: ((SubpagesSort) -> Void)?
     @Environment(\.renderContext) private var context
+    /// While editing, a tap beside the pages and the sort menu selects the list, as on the web, and its menu shows
+    /// (`BlockMenu`); VoiceOver gets there from the heading, or from the pages without one.
+    @Environment(\.selectBlock) private var selectBlock
     @State private var subpages = RemoteValue<[SidebarPage]>()
 
     var body: some View {
@@ -511,10 +514,12 @@ struct SubpagesBlockView: View {
             }
             // Without the heading's row the first page is at the top right, where the block's "…" shows while editing.
             .clearOfBlockActions(inset: 12, applies: !showsHeader)
+            .selectableByVoiceOver(hidesHeading ? selectBlock : nil)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+        .selectsBlockAround(selectBlock)
         .task(id: context.pageId) { await load() }
     }
 
@@ -522,6 +527,7 @@ struct SubpagesBlockView: View {
         HStack(spacing: 6) {
             if !hidesHeading {
                 Text(heading.isEmpty ? String(localized: "Subpages") : heading).font(.subheadline.weight(.semibold))
+                    .selectableByVoiceOver(selectBlock)
             }
             if !hidesHeading, let count, count > 0 {
                 Text(count, format: .number)

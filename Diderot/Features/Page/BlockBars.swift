@@ -86,19 +86,22 @@ struct CodeLanguageBar: View {
     }
 }
 
-/// The menu over a selected image, video, diagram, PDF, attachment, audio or embed (`DocumentModel.selectBlock`), as the
-/// web's: a picture's alignment and alt text, an image's link, full screen (the web's "Expand"; a video's player has its
-/// own, a PDF its "Open"), a diagram's editor (in the web editor), a PDF converted to an attachment and an attachment
-/// embedded as a PDF or audio, an embed's page, link and its change, download (the share sheet, as the full-screen view
-/// shares), an image's "Replace" and delete; and duplicate, which the "…" had. Delete also where the web has none
-/// (audio, attachments, an embed without a link): the app has no keyboard for a selected block. Without its file (an
-/// upload, a diagram never drawn) only what needs none. Its symbols are SF Symbols close to the web's Tabler icons.
-struct MediaMenu: View {
+/// The menu over a selected block without a cursor (`DocumentModel.selectBlock`), as the web's: a picture's alignment
+/// and alt text, an image's link, full screen (the web's "Expand"; a video's player has its own, a PDF its "Open"), a
+/// diagram's editor (in the web editor), a PDF converted to an attachment and an attachment embedded as a PDF or audio,
+/// an embed's page, link and its change, a card's page, a SharePoint file or folder, a database and its link (as a
+/// double tap opens them), an integration card shown as a mention or link, download (the share sheet, as the
+/// full-screen view shares), an image's "Replace" and delete; and duplicate, which the "…" had. Delete also where the web
+/// has none (audio, attachments, an embed without a link, a divider, a page break, a card): the app has no keyboard for
+/// a selected block. Without its file (an upload, a diagram never drawn) only what needs none. Its symbols are SF
+/// Symbols close to the web's Tabler icons.
+struct BlockMenu: View {
     let model: DocumentModel
     let entry: NodeEntry
     @Environment(\.renderContext) private var context
     @Environment(\.openURL) private var openURL
     @Environment(\.openMedia) private var openMedia
+    @Environment(ReaderNavigation.self) private var navigation
     /// The alt text being written, apart from the alert's state: whether the alert closes before "Save" runs is iOS's.
     @State private var altText = ""
     @State private var editsAltText = false
@@ -122,7 +125,16 @@ struct MediaMenu: View {
     private var kind: String {
         switch entry.node.type {
         case "drawio", "excalidraw": "diagram"
-        case "video", "pdf", "attachment", "audio", "embed": entry.node.type
+        case "video", "pdf", "attachment", "audio", "embed", "subpages": entry.node.type
+        case "horizontalRule": "divider"
+        case "pageBreak": "page-break"
+        case "recentlyUpdated": "recently-updated"
+        case "itemsByLabel": "pages-by-label"
+        case "linkCard": "link-card"
+        case "integrationCard": "integration-card"
+        case "microsoftFile": "microsoft-file"
+        case "microsoftFolder": "microsoft-folder"
+        case "base": "database"
         default: "image"
         }
     }
@@ -134,6 +146,15 @@ struct MediaMenu: View {
         case "attachment": "Attachment"
         case "audio": "Audio"
         case "embed": "Embed"
+        case "divider": "Divider"
+        case "page-break": "Page break"
+        case "subpages": "Subpages"
+        case "recently-updated": "Recently Updated"
+        case "pages-by-label": "Pages by Label"
+        case "link-card", "integration-card": "Card"
+        case "microsoft-file": "SharePoint"
+        case "microsoft-folder": "SharePoint Folder"
+        case "database": "Database"
         default: "Image"
         }
     }
@@ -210,6 +231,7 @@ struct MediaMenu: View {
             if kind == "embed" {
                 embedActions
             }
+            openActions
             if hasFile, kind == "pdf" {
                 action("paperclip", "Convert to Attachment", id: "pdf-convert") { Task { await model.convertFile(ref, to: "attachment") } }
             }
@@ -258,6 +280,47 @@ struct MediaMenu: View {
             action("pencil", "Change Link", id: "embed-edit", perform: editLink)
         } else {
             action("pencil", "Add Link", id: "embed-edit", perform: editLink)
+        }
+    }
+
+    /// What a double tap opens: a card's page, a SharePoint file or folder (when the block holds one), a database.
+    private var open: (() -> Void)? {
+        let node = entry.node
+        switch kind {
+        case "link-card":
+            guard let url = LinkCardView.webURL(ContentParser.linkPreview(node).url) else { return nil }
+            return { openURL(url) }
+        case "integration-card":
+            guard let url = ContentLinkRouter.contentURL(node.string("url") ?? "") else { return nil }
+            return { openURL(url) }
+        case "microsoft-file", "microsoft-folder":
+            let links = (kind == "microsoft-folder" ? [node.string("webUrl")] : (node.attr("items")?.arrayValue ?? []).map { $0["webUrl"]?.stringValue })
+                .compactMap { MicrosoftItem(name: "", webUrl: $0).webURL }
+            guard links.count == 1, let url = ContentLinkRouter.contentURL(links[0].absoluteString) else { return nil }
+            return { openURL(url) }
+        case "database":
+            guard let pageId = node.string("pageId") else { return nil }
+            return { navigation.open(PageSelection(pageId: pageId)) }
+        default:
+            return nil
+        }
+    }
+
+    /// A card's, a SharePoint block's and a database's: open it; an integration card shown as a mention or link, as its
+    /// "…" did; a database's link, as the web's "…" copies it.
+    @ViewBuilder private var openActions: some View {
+        if let open {
+            action("arrow.up.right.square", kind.hasSuffix("card") ? "Open Link" : "Open", id: "\(kind)-open", perform: open)
+        }
+        if kind == "integration-card" {
+            action("at", "Show as Mention", id: "integration-card-mention") { Task { await model.showIntegrationCard(ref, as: .mention) } }
+            action("link", "Show as URL", id: "integration-card-url") { Task { await model.showIntegrationCard(ref, as: .link) } }
+        }
+        if kind == "database", let pageId = entry.node.string("pageId"), let server = context.baseURL {
+            action("link", "Copy Link", id: "database-copy") {
+                UIPasteboard.general.url = ContentLinkRouter.webPageURL(server: server, slugId: pageId)
+                model.notice = String(localized: "Link copied")
+            }
         }
     }
 

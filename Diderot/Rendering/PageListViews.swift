@@ -6,55 +6,69 @@ import DocmostKit
 /// A web page's preview as the server read it when the link was added: title, two lines of description and the address,
 /// with the page's icon and image on the right, as the web's card shows them. Without a title only the address. The icon
 /// and image load by themselves only where content from other servers does (`RemoteThumbnail`); otherwise a globe and
-/// no image. A tap opens the address.
+/// no image. A tap opens the address; while editing it selects the card, as on the web, and its menu shows
+/// (`BlockMenu`), and a double tap opens it.
 struct LinkCardView: View {
     let preview: WebPagePreview
     @Environment(\.renderContext) private var context
     @Environment(\.openURL) private var openURL
+    @Environment(\.selectBlock) private var selectBlock
 
     /// Only a web address, as the web's card links only those.
-    private var url: URL? {
-        ContentLinkRouter.contentURL(preview.url).flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+    static func webURL(_ link: String) -> URL? {
+        ContentLinkRouter.contentURL(link).flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
     }
 
+    private var url: URL? { Self.webURL(preview.url) }
+
     var body: some View {
-        Button {
-            if let url { openURL(url) }
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let title = preview.title {
-                        Text(title).font(.headline).lineLimit(1)
-                        if let description = preview.description {
-                            Text(description).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                        }
-                    }
-                    HStack(spacing: 6) {
-                        RemoteThumbnail(url: preview.title == nil ? nil : preview.icon, server: context.baseURL, size: 14,
-                                        shape: RoundedRectangle(cornerRadius: 3)) {
-                            Image(systemName: "globe").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Text(preview.location).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        Group {
+            if let selectBlock {
+                card.selectsBlock(selectBlock, hint: Text("Shows the card's actions"), open: Text("Open Link"), open)
+            } else {
+                Button(action: open) { card }
+                    .buttonStyle(.plain)
+                    .disabled(url == nil)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isLink)
+            }
+        }
+        .accessibilityIdentifier("link-card")
+    }
+
+    private func open() {
+        if let url { openURL(url) }
+    }
+
+    private var card: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                if let title = preview.title {
+                    Text(title).font(.headline).lineLimit(1)
+                    if let description = preview.description {
+                        Text(description).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if let image = preview.image, context.loadsByItself(image) {
-                    RemoteThumbnail(url: image, server: context.baseURL, size: 64, shape: RoundedRectangle(cornerRadius: 8)) {
-                        RoundedRectangle(cornerRadius: 8).fill(Color(.tertiarySystemFill))
+                HStack(spacing: 6) {
+                    RemoteThumbnail(url: preview.title == nil ? nil : preview.icon, server: context.baseURL, size: 14,
+                                    shape: RoundedRectangle(cornerRadius: 3)) {
+                        Image(systemName: "globe").font(.caption).foregroundStyle(.secondary)
                     }
-                    .accessibilityHidden(true)
+                    Text(preview.location).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .padding(12)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(Rectangle())
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let image = preview.image, context.loadsByItself(image) {
+                RemoteThumbnail(url: image, server: context.baseURL, size: 64, shape: RoundedRectangle(cornerRadius: 8)) {
+                    RoundedRectangle(cornerRadius: 8).fill(Color(.tertiarySystemFill))
+                }
+                .accessibilityHidden(true)
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(url == nil)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isLink)
-        .accessibilityIdentifier("link-card")
+        .padding(12)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
 
@@ -102,18 +116,21 @@ private struct PageListRow: View {
     }
 }
 
-/// The frame of a page list: its heading, then a spinner, the rows, a message or the error with "Try Again".
+/// The frame of a page list: its heading, then a spinner, the rows, a message or the error with "Try Again". While
+/// editing, a tap beside the rows selects the list, as on the web, and its menu shows (`BlockMenu`); VoiceOver gets there
+/// from the heading, or from the rows without one.
 private struct PageListFrame<Item: Sendable, Rows: View>: View {
     let heading: String?
     let state: LoadState<[Item]>
     let message: String?
     let retry: () -> Void
     @ViewBuilder let rows: ([Item]) -> Rows
+    @Environment(\.selectBlock) private var selectBlock
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let heading {
-                Text(heading).font(.subheadline.weight(.semibold)).clearOfBlockActions(inset: 12)
+                Text(heading).font(.subheadline.weight(.semibold)).clearOfBlockActions(inset: 12).selectableByVoiceOver(selectBlock)
             }
             Group {
             if let message {
@@ -138,10 +155,12 @@ private struct PageListFrame<Item: Sendable, Rows: View>: View {
             }
             // Without a heading the first row is at the top right, where the block's "…" shows while editing.
             .clearOfBlockActions(inset: 12, applies: heading == nil)
+            .selectableByVoiceOver(heading == nil ? selectBlock : nil)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+        .selectsBlockAround(selectBlock)
     }
 }
 

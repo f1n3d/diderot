@@ -519,6 +519,43 @@ PY
 [ -n "$FILE_PAGE" ] || echo "No page for the file and embed menu test"
 export TEST_RUNNER_DOCMOST_UITEST_FILE_PAGE="$FILE_PAGE"
 
+# The page of the menus of dividers, page breaks, page lists, cards and databases (EditorUITests test121), "Fixture:
+# Blockmenü" under "Fixtures", its content made anew each run: the lines "Über den Blöcken", "Mitte" and "Unter den
+# Blöcken", and between them a divider, a page break, a link card "Linkkarte<stamp>", an integration card, the subpages
+# "Kinder<stamp>", the pages by label "Etiketten<stamp>", the SharePoint folder "Ordner<stamp>", the SharePoint file
+# "Datei<stamp>.docx" and the database "Kanban-Test" (Tools/seed-bases.py).
+BLOCK_PAGE=$(python3 - "$PAGE" "$STAMP" "${TEST_RUNNER_DOCMOST_UITEST_BASE:-}" <<'PY' || true
+import sys
+from dev_api import session
+call = session().call
+space, stamp, base = call("pages/info", {"pageId": sys.argv[1]})["spaceId"], sys.argv[2], sys.argv[3]
+if not base:
+    sys.exit("No database (Tools/seed-bases.py)")
+def child(title, parent=None):
+    pages = call("pages/sidebar-pages", {"spaceId": space, **({"pageId": parent} if parent else {}), "limit": 100})["items"]
+    return next((page for page in pages if page["title"] == title), None)
+root = child("Fixtures")
+if root is None:
+    sys.exit("No page \"Fixtures\" (Tools/seed-fixtures.py)")
+title = "Fixture: Blockmenü"
+page = child(title, root["id"]) or call("pages/create", {"spaceId": space, "parentPageId": root["id"], "title": title})
+sharepoint = "https://contoso.sharepoint.com/sites/uitest/"
+paragraph = lambda value: {"type": "paragraph", "content": [{"type": "text", "text": value}]}
+blocks = [paragraph("Über den Blöcken"), {"type": "horizontalRule"}, {"type": "pageBreak"}, paragraph("Mitte"),
+          {"type": "linkCard", "attrs": {"url": "https://example.com/link" + stamp, "title": "Linkkarte" + stamp}},
+          {"type": "integrationCard", "attrs": {"url": "https://github.com/docmost/docmost/issues/" + stamp, "provider": "github"}},
+          {"type": "subpages", "attrs": {"heading": "Kinder" + stamp}},
+          {"type": "itemsByLabel", "attrs": {"heading": "Etiketten" + stamp}},
+          {"type": "microsoftFolder", "attrs": {"name": "Ordner" + stamp, "webUrl": sharepoint + "Ordner" + stamp}},
+          {"type": "microsoftFile", "attrs": {"items": [{"name": "Datei" + stamp + ".docx", "webUrl": sharepoint + "Datei" + stamp + ".docx"}]}},
+          {"type": "base", "attrs": {"pageId": base}}, paragraph("Unter den Blöcken")]
+call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content": blocks}, "operation": "replace", "format": "json"})
+print(page["id"])
+PY
+)
+[ -n "$BLOCK_PAGE" ] || echo "No page for the block menu test"
+export TEST_RUNNER_DOCMOST_UITEST_BLOCK_PAGE="$BLOCK_PAGE"
+
 # The pages of the rename tests (HomeUITests test47, test48, test51) under "Fixtures", one each, named back each run
 # (also after a run that renamed one to "Umbenennen47x<stamp>") and updated now, which keeps them near the top of
 # Recently Updated: first in a short run, below the pages the tests before them update in a whole run (the tests scroll
@@ -602,7 +639,7 @@ case "${AREA:-}" in
   "") ;;
   schnell) ONLY="$E/test1_TapParagraphTypeAndBold,$E/test5_ReturnAndBackspace,$E/test6_CreatePageFromSpace,$E/test8_TableInsertRow,$E/test9_SlashCommandQuote,$E/test42_EditAfterReturningToPage,HomeUITests/test19_SearchTabShowsHomeThenResults,HomeUITests/test50_TrashConfirmationAtRow,BaseUITests/test22_BasePageFromTree,BaseUITests/test25_BaseKanbanColumnsAndCard" ;;
   editor) ONLY="$E/test1_TapParagraphTypeAndBold,$E/test2_AddParagraphTypeAndBold,$E/test3_TapListItemAndType,$E/test4_NavigateAndEdit,$E/test5_ReturnAndBackspace,$E/test87_ReturnAtLineStartKeepsText,$E/test10_MentionPage,$E/test14_LongTypingKeepsCaretVisible,$E/test15_ToolbarActions,$E/test16_ExitListKeepsKeyboard,$E/test17_BackspaceAfterTableKeepsKeyboard,$E/test59_ReturnKeepsPagePosition,$E/test60_NewItemStartsWithCapital,$E/test61_VoiceOverEditsInTheBlock,$E/test42_EditAfterReturningToPage,$E/test44_BackspaceJoinsListItems,$E/test88_TrashDeletesListItem,$E/test90_BackspaceLeavesCodeAndList,$E/test92_IndentAndOutdentListItems,$E/test93_BackspaceLeavesQuoteCalloutAndToggle,$E/test117_BackspaceRemovesTheBlockBefore,$E/test94_MarkdownMarksTurnLines,$E/test95_FormatMenuOffersOnlyKeptFormats,$E/test96_EmptyLineShowsPlaceholder,$E/test97_AlignAndIndentParagraph,$E/test98_TextAndHighlightColors,$E/test99_HardwareKeysAsOnTheWeb,$E/test100_ArrowsMoveBetweenBlocks,$E/test101_SystemUndoThroughTheHistory,$E/test102_NestedReturnAndBackspaceAfterList,$E/test104_ToggleKeyWrapsTheLine,$E/test52_TapPlacesCaret,$E/test53_TableCellGrows,$E/test68_CalloutGrowsWithItsText,$E/test54_EmptyItemSplitsList,$E/test55_HeadingLeavesList,$E/test56_EmptyLineLeavesQuote,$E/test74_PastePageLink,$E/test83_PasteLines,$E/test75_LongPressWhileEditingBelongsToTheText,$E/test58_NewerServerOpensPagesReadOnly,$E/test106_PageShowsTheEngineAsAVisiblePage" ;;
-  bloecke) ONLY="$E/test7_DragBlock,$E/test91_ListItemsMoveAndDuplicateAlone,$E/test8_TableInsertRow,$E/test80_TableToolbar,$E/test9_SlashCommandQuote,$E/test13_TableRowsCentered,$E/test34_InsertMenuListsWebCommands,$E/test35_InlineCommands,$E/test36_BlockCommands,$E/test37_Columns,$E/test38_SyncedBlocks,$E/test39_PlusMenusAndDatabase,$E/test40_CodeBlockLanguage,$E/test63_SwitchBetweenTextAndCode,$E/test89_BlockMenuDeletesListAndCode,$E/test116_BlocksInACalloutDeleteOnTheirOwn,$E/test118_ImageMenu,$E/test119_VideoAndDiagramMenus,$E/test120_FileAndEmbedMenus,$E/test41_ToggleContent,$E/test43_ReturnInToggleTitle,$E/test45_CollapseToggle,$E/test46_EditAfterOpeningEmbed,$E/test69_Tabs,$E/test73_TabDrag,$E/test70_SubpagesSort,$E/test72_PasteIntegrationLink,$E/test84_PreviewStaysOpenWhenABlockComesInAbove,$E/test103_CalloutIcon,$E/test109_Dates,$E/test113_ColumnOrderOfDocmost0981" ;;
+  bloecke) ONLY="$E/test7_DragBlock,$E/test91_ListItemsMoveAndDuplicateAlone,$E/test8_TableInsertRow,$E/test80_TableToolbar,$E/test9_SlashCommandQuote,$E/test13_TableRowsCentered,$E/test34_InsertMenuListsWebCommands,$E/test35_InlineCommands,$E/test36_BlockCommands,$E/test37_Columns,$E/test38_SyncedBlocks,$E/test39_PlusMenusAndDatabase,$E/test40_CodeBlockLanguage,$E/test63_SwitchBetweenTextAndCode,$E/test89_BlockMenuDeletesListAndCode,$E/test116_BlocksInACalloutDeleteOnTheirOwn,$E/test118_ImageMenu,$E/test119_VideoAndDiagramMenus,$E/test120_FileAndEmbedMenus,$E/test121_LineListAndCardMenus,$E/test41_ToggleContent,$E/test43_ReturnInToggleTitle,$E/test45_CollapseToggle,$E/test46_EditAfterOpeningEmbed,$E/test69_Tabs,$E/test73_TabDrag,$E/test70_SubpagesSort,$E/test72_PasteIntegrationLink,$E/test84_PreviewStaysOpenWhenABlockComesInAbove,$E/test103_CalloutIcon,$E/test109_Dates,$E/test113_ColumnOrderOfDocmost0981" ;;
   seiten) ONLY="$E/test6_CreatePageFromSpace,$E/test11_TreeDragToTop,$E/test79_TreeDropZones,$E/test32_FindOnPage,$E/test107_FindCentersAMatchDeepInALongList,$E/test108_FindAsksAgainForABlockThatWasntBuilt,$E/test33_Comments,$E/test105_ShowOnPageAboveTheKeyboard,$E/test64_LinksLeaveTheAppAsInABrowser,$E/test66_WebLayoutStaysOnThePage,$E/test67_WebEditorStaysOnTheServer,$E/test49_HistoryVersionShowsImage,$E/test81_ImageViewer,$E/test62_PageEditableWhenBackOnline,$E/test71_CommentLink,$E/test76_PresentationMode,$E/test77_PageAttachments,$E/test78_Templates,$E/test110_TemplateFields,$E/test111_PageCover,$E/test85_AppendNoteKeptAcrossLaunches,$E/test86_AppendNoteRefusedOnAPageWithFootnotes,HomeUITests" ;;
   datenbanken) ONLY="BaseUITests" ;;
   server) ONLY="ServerUITests" ;;
@@ -1385,6 +1422,32 @@ sys.exit(0 if report([
     (test, "File menus: one audio Ton" + stamp + " left, its copy deleted " + str(files("audio")), [f[1] for f in files("audio")] == ["Ton" + stamp]),
     (test, "Embed menu: the embed with its link, the one without and the stalled upload deleted " + str(embeds) + " (" + ", ".join(map(str, lines)) + ")",
      embeds == ["https://example.com/karte" + stamp] and lines == ["Über den Dateien", "attachment", "Mitte", "pdf", "audio", "embed", "Unter den Dateien"]),
+]) else 1)
+PY
+fi
+
+# Menus of dividers, page breaks, page lists, cards and databases (EditorUITests test121): on "Fixture: Blockmenü" one
+# divider is left of it and its copy, the SharePoint folder and its copy and the database are there, the integration card
+# is its link, and the page break, the link card, the page lists and the SharePoint file are deleted; in the order seeded.
+if [ -n "$BLOCK_PAGE" ]; then
+  python3 - "$STAMP" "$BLOCK_PAGE" <<'PY' || CHECKS_FAILED=1
+import sys
+from dev_api import session
+from uitest_checks import report
+stamp, page = sys.argv[1], sys.argv[2]
+blocks = (session().call("pages/info", {"pageId": page, "format": "json"}).get("content") or {}).get("content") or []
+lines = ["".join(t.get("text", "") for t in b.get("content") or []) if b.get("type") == "paragraph" else b.get("type") for b in blocks]
+while lines and lines[-1] == "":
+    lines.pop()
+url = "https://github.com/docmost/docmost/issues/" + stamp
+links = [m.get("attrs") or {} for b in blocks if b.get("type") == "paragraph" for t in b.get("content") or [] for m in t.get("marks") or []
+         if m.get("type") == "link"]
+test = "EditorUITests/test121_LineListAndCardMenus"
+sys.exit(0 if report([
+    (test, "Block menus: one divider, the folder and its copy, the database and the card as its link left, the rest deleted (" + ", ".join(map(str, lines)) + ")",
+     lines == ["Über den Blöcken", "horizontalRule", "Mitte", url, "microsoftFolder", "microsoftFolder", "base", "Unter den Blöcken"]),
+    (test, "Block menus: the integration card's link keeps its address and service " + str(links),
+     [(a.get("href"), a.get("integrationProvider")) for a in links] == [(url, "github")]),
 ]) else 1)
 PY
 fi

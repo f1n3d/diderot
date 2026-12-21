@@ -2225,10 +2225,10 @@ import XCTest
         waitForSync(app)
     }
 
-    /// A Draw.io block and a divider put into a callout with "/" go on their own: the divider from its "…", the diagram
-    /// from its menu, which a tap shows, as on the web (test119). Only the callout had a "…", and a PDF inserted into it
-    /// could only go with the callout. The script checks that the callout with "Kasten<stamp>" is on the page, without
-    /// the diagram and the divider.
+    /// A Draw.io block and a divider put into a callout with "/" go on their own, each from its menu, which a tap shows,
+    /// as on the web (test119, test121). Only the callout had a "…", and a PDF inserted into it could only go with the
+    /// callout. The script checks that the callout with "Kasten<stamp>" is on the page, without the diagram and the
+    /// divider.
     func test116_BlocksInACalloutDeleteOnTheirOwn() {
         let app = launchPage()
         _ = appendParagraph(app)
@@ -2247,19 +2247,25 @@ import XCTest
         finishEditing(app)
         Thread.sleep(forTimeInterval: 1.0)
         // The page's last diagram, this test's: test36's can be on the page too. The callout's "…" sits above it, the
-        // divider's centered on its line below.
+        // divider below it.
         let menus = app.buttons.matching(identifier: "block-actions")
         guard let diagram = placeholders.allElementsBoundByIndex.max(by: { $0.frame.minY < $1.frame.minY }) else { return XCTFail("No diagram") }
         XCTAssertFalse(menus.allElementsBoundByIndex.contains { abs($0.frame.minY - diagram.frame.minY) < 2 && $0.frame.intersects(diagram.frame) },
                        "The diagram in the callout has a “…”")
-        guard let rule = menus.allElementsBoundByIndex.filter({ $0.frame.midY > diagram.frame.maxY }).min(by: { $0.frame.midY < $1.frame.midY })
-        else { return XCTFail("The divider in the callout has no “…” of its own") }
+        // Looked up when needed: the page moves when its end gets shorter.
+        func belowDiagram(_ query: XCUIElementQuery) -> [XCUIElement] {
+            query.allElementsBoundByIndex.filter { $0.frame.midY > diagram.frame.maxY }
+        }
+        let rules = app.descendants(matching: .any).matching(identifier: "divider")
+        XCTAssertTrue(belowDiagram(menus).isEmpty, "The divider in the callout has a “…”")
+        guard let rule = belowDiagram(rules).min(by: { $0.frame.midY < $1.frame.midY }) else { return XCTFail("No divider below the diagram in the callout") }
         snapshot(app, "116-blocks-in-callout")
-        let delete = button(app, labels: ["Delete", "Löschen"])
         rule.tap()
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "The divider's “…” doesn't offer Delete")
-        delete.tap()
-        XCTAssertTrue(delete.waitForNonExistence(timeout: 5), "The divider's actions don't close")
+        let removeRule = app.buttons["divider-delete"]
+        XCTAssertTrue(removeRule.waitForExistence(timeout: 5), "A tap on the divider shows no menu with Delete")
+        removeRule.tap()
+        let gone = expectation(for: NSPredicate { _, _ in belowDiagram(rules).isEmpty }, evaluatedWith: nil)
+        wait(for: [gone], timeout: 5)
         Thread.sleep(forTimeInterval: 1.0)
         diagram.tap()
         let remove = app.buttons["diagram-delete"]
@@ -2273,7 +2279,8 @@ import XCTest
 
     /// Backspace at the start of a line right after a divider removes the divider, as on the web, and the line keeps its
     /// text. In an empty line the first Backspace marks the divider (the web selects it) and the line keeps the keyboard;
-    /// the second removes it. The script checks that Linie<stamp> follows Vor<stamp> right after it.
+    /// the second removes it. The divider has no "…". The script checks that Linie<stamp> follows Vor<stamp> right after
+    /// it.
     func test117_BackspaceRemovesTheBlockBefore() {
         let app = launchPage()
         var editor = appendParagraph(app)
@@ -2282,13 +2289,14 @@ import XCTest
         slash(app, "trenn", pick: "block-divider")
         editor = activeEditor(app, "No line after the divider")
         Thread.sleep(forTimeInterval: 1.0)
-        // A divider shows as its "…", centered on its line: between Vor<stamp> and the line being edited.
-        let menus = app.buttons.matching(identifier: "block-actions")
-        func dividers() -> Int {
+        // What lies between Vor<stamp> and the line being edited.
+        func between(_ query: XCUIElementQuery) -> [XCUIElement] {
             let above = app.staticTexts["Vor\(stamp)"].firstMatch.frame, below = activeEditor(app).frame
-            return menus.allElementsBoundByIndex.filter { $0.frame.midY > above.maxY && $0.frame.midY < below.minY }.count
+            return query.allElementsBoundByIndex.filter { $0.frame.midY > above.maxY && $0.frame.midY < below.minY }
         }
+        func dividers() -> Int { between(app.descendants(matching: .any).matching(identifier: "divider")).count }
         XCTAssertEqual(dividers(), 1, "No divider between Vor\(stamp) and the new line")
+        XCTAssertTrue(between(app.buttons.matching(identifier: "block-actions")).isEmpty, "The divider has a “…”")
         editor.typeText(XCUIKeyboardKey.delete.rawValue)
         Thread.sleep(forTimeInterval: 1.0)
         snapshot(app, "117-marked")
@@ -2574,6 +2582,112 @@ import XCTest
                       "The page's last line isn't there")
         XCTAssertEqual(menus.count, 0, "A file has a “…”")
         snapshot(app, "120-done")
+        waitForSync(app)
+    }
+
+    /// A divider, a page break, page lists, link and integration cards, SharePoint blocks and an embedded database have
+    /// the web's menus instead of a "…", as files and embeds (test120): a tap selects one (a page list by a tap beside its
+    /// pages) and ends editing, and the menu shows over it. The divider's duplicates it, and the copy's deletes the copy;
+    /// the page break's, the link card's (which opens its page), the subpages', the pages by label's and the SharePoint
+    /// file's delete them; the integration card's shows it as its link; the SharePoint folder's opens and duplicates it;
+    /// the database's opens it and copies its link ("Fixture: Blockmenü", made anew each run by Tools/run-uitests.sh). The
+    /// script checks the blocks left and their order.
+    func test121_LineListAndCardMenus() throws {
+        let page = environment["DOCMOST_UITEST_BLOCK_PAGE"] ?? ""
+        try XCTSkipIf(page.isEmpty, "No page for the block menus (Tools/run-uitests.sh)")
+        let app = launchScriptPage(page)
+        let middle = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Mitte'")).firstMatch
+        XCTAssertTrue(middle.waitForExistence(timeout: 20), "The page doesn't load")
+        let menus = app.buttons.matching(identifier: "block-actions")
+        XCTAssertEqual(menus.count, 0, "A block has a “…”")
+        _ = edit(app, blockContaining: "Über den Blöcken")
+
+        let dividers = app.descendants(matching: .any).matching(identifier: "divider")
+        XCTAssertEqual(dividers.count, 1, "The divider isn't on the page")
+        dividers.firstMatch.tap()
+        let dividerMenu = element(app, "divider-menu")
+        XCTAssertTrue(dividerMenu.waitForExistence(timeout: 5), "A tap on the divider shows no menu")
+        XCTAssertTrue(app.textViews["active-editor"].waitForNonExistence(timeout: 5), "Editing goes on with the divider selected")
+        snapshot(app, "121-divider-menu")
+        app.buttons["divider-duplicate"].tap()
+        let copied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: dividers)
+        XCTAssertEqual(XCTWaiter().wait(for: [copied], timeout: 10), .completed, "“Duplicate” doesn't copy the divider")
+        // The copy, below the divider, whose menu stays above it.
+        dividers.allElementsBoundByIndex.max { $0.frame.minY < $1.frame.minY }?.tap()
+        app.buttons["divider-delete"].tap()
+        let deleted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"), object: dividers)
+        XCTAssertEqual(XCTWaiter().wait(for: [deleted], timeout: 10), .completed, "“Delete” leaves the divider's copy")
+
+        let pageBreak = element(app, "page-break-line")
+        XCTAssertTrue(pageBreak.exists, "The page break isn't on the page")
+        pageBreak.tap()
+        let removeBreak = app.buttons["page-break-delete"]
+        XCTAssertTrue(removeBreak.waitForExistence(timeout: 5), "A tap on the page break shows no menu with “Delete”")
+        removeBreak.tap()
+        XCTAssertTrue(pageBreak.waitForNonExistence(timeout: 5), "“Delete” leaves the page break")
+
+        let linkCard = element(app, "link-card")
+        XCTAssertTrue(scrollTo(linkCard, in: app), "The link card isn't on the page")
+        linkCard.tap()
+        XCTAssertTrue(element(app, "link-card-menu").waitForExistence(timeout: 5), "A tap on the link card shows no menu")
+        XCTAssertTrue(app.buttons["link-card-open"].exists, "The link card's menu has no “Open Link”")
+        snapshot(app, "121-link-card-menu")
+        app.buttons["link-card-delete"].tap()
+        XCTAssertTrue(linkCard.waitForNonExistence(timeout: 5), "“Delete” leaves the link card")
+
+        let integration = element(app, "integration-card")
+        XCTAssertTrue(scrollTo(integration, in: app), "The integration card isn't on the page")
+        integration.tap()
+        XCTAssertTrue(element(app, "integration-card-menu").waitForExistence(timeout: 5), "A tap on the integration card shows no menu")
+        XCTAssertTrue(app.buttons["integration-card-open"].exists && app.buttons["integration-card-mention"].exists,
+                      "The integration card's menu has no “Open Link” or “Show as Mention”")
+        app.buttons["integration-card-url"].tap()
+        XCTAssertTrue(integration.waitForNonExistence(timeout: 8), "“Show as URL” leaves the card")
+        let url = app.links.matching(NSPredicate(format: "label CONTAINS %@", "issues/\(stamp)")).firstMatch
+        XCTAssertTrue(url.waitForExistence(timeout: 8), "The card doesn't turn into its link")
+
+        // A tap beside the pages of a page list, on its heading.
+        for (heading, kind) in [("Kinder\(stamp)", "subpages"), ("Etiketten\(stamp)", "pages-by-label")] {
+            let list = app.staticTexts[heading]
+            XCTAssertTrue(scrollTo(list, in: app), "The page list “\(heading)” isn't on the page")
+            list.tap()
+            let remove = app.buttons["\(kind)-delete"]
+            XCTAssertTrue(remove.waitForExistence(timeout: 5), "A tap on the heading of “\(heading)” shows no menu with “Delete”")
+            snapshot(app, "121-\(kind)-menu")
+            remove.tap()
+            XCTAssertTrue(list.waitForNonExistence(timeout: 5), "“Delete” leaves the page list “\(heading)”")
+        }
+
+        let folders = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Ordner\(stamp)"))
+        XCTAssertTrue(scrollTo(folders.firstMatch, in: app), "The SharePoint folder isn't on the page")
+        folders.firstMatch.tap()
+        XCTAssertTrue(element(app, "microsoft-folder-menu").waitForExistence(timeout: 5), "A tap on the SharePoint folder shows no menu")
+        XCTAssertTrue(app.buttons["microsoft-folder-open"].exists, "The SharePoint folder's menu has no “Open”")
+        app.buttons["microsoft-folder-duplicate"].tap()
+        let twoFolders = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: folders)
+        XCTAssertEqual(XCTWaiter().wait(for: [twoFolders], timeout: 10), .completed, "“Duplicate” doesn't copy the SharePoint folder")
+        let file = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Datei\(stamp)")).firstMatch
+        XCTAssertTrue(scrollTo(file, in: app), "The SharePoint file isn't on the page")
+        file.tap()
+        let removeFile = app.buttons["microsoft-file-delete"]
+        XCTAssertTrue(removeFile.waitForExistence(timeout: 5), "A tap on the SharePoint file shows no menu with “Delete”")
+        removeFile.tap()
+        XCTAssertTrue(file.waitForNonExistence(timeout: 5), "“Delete” leaves the SharePoint file")
+
+        let database = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'base-embed-' AND identifier != 'base-embed-'")).firstMatch
+        XCTAssertTrue(scrollTo(database, in: app), "The database isn't on the page")
+        database.tap()
+        XCTAssertTrue(element(app, "database-menu").waitForExistence(timeout: 5), "A tap on the database shows no menu")
+        XCTAssertTrue(app.buttons["database-open"].exists, "The database's menu has no “Open”")
+        snapshot(app, "121-database-menu")
+        app.buttons["database-copy"].tap()
+        // The toast is a button: with VoiceOver it stays until a double-tap dismisses it.
+        let toast = app.buttons.matching(NSPredicate(format: "label IN %@", ["Link copied", "Link kopiert"])).firstMatch
+        XCTAssertTrue(toast.waitForExistence(timeout: 5), "“Copy Link” says nothing")
+        XCTAssertTrue(scrollTo(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Unter den Blöcken'")).firstMatch, in: app),
+                      "The page's last line isn't there")
+        XCTAssertEqual(menus.count, 0, "A block has a “…”")
+        snapshot(app, "121-done")
         waitForSync(app)
     }
 

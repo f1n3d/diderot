@@ -39,8 +39,8 @@ struct NodeListView: View {
                 if Self.goByBackspace.contains(entry.node.type) {
                     NodeView(model: model, node: entry.node, ref: entry.ref)
                 } else {
-                    // As on the top level: a PDF put into a callout with "/" could only go with the callout, a divider or
-                    // formula there not at all.
+                    // As on the top level: a PDF put into a callout with "/" could only go with the callout, a formula there
+                    // not at all.
                     NodeView(model: model, node: entry.node, ref: entry.ref)
                         .modifier(BlockActionsModifier(model: model, entry: entry))
                 }
@@ -48,10 +48,11 @@ struct NodeListView: View {
         }
     }
 
-    /// Blocks in a container that Backspace takes away, which need no "…" of their own: text, a list item by item, a
-    /// quote line by line, a toggle from its title, an emptied callout or code block (`backspacePlan`, keys.ts). Every
-    /// other block has one; containers hand on only blocks, never a column or a toggle's content. An image, a divider or
-    /// a formula goes by Backspace only from a line right after it, which it may not have: it keeps its "…".
+    /// Blocks in a container that Backspace takes away, which need no "…" or menu of their own: text, a list item by
+    /// item, a quote line by line, a toggle from its title, an emptied callout or code block (`backspacePlan`, keys.ts).
+    /// Every other block has one; containers hand on only blocks, never a column or a toggle's content. An image, a
+    /// divider or a formula goes by Backspace only from a line right after it, which it may not have: a tap shows its
+    /// menu, or its "…".
     private static let goByBackspace = PMNode.editableTextTypes.union(PMNode.listTypes).union(["callout", "blockquote", "details", "codeBlock"])
 }
 
@@ -89,9 +90,13 @@ struct NodeView: View {
         case "table":
             TableNodeView(model: model, node: node, ref: ref)
         case "horizontalRule":
-            Divider().padding(.vertical, 6)
+            LineNodeView(label: Text("Divider"), hint: Text("Shows the divider's actions"), id: "divider") {
+                Divider().padding(.vertical, 6)
+            }
         case "pageBreak":
-            PageBreakView()
+            LineNodeView(label: Text("Page break"), hint: Text("Shows the page break's actions"), id: "page-break-line") {
+                PageBreakView()
+            }
         case "columns":
             ColumnsNodeView(model: model, node: node, ref: ref)
         case "transclusionSource":
@@ -110,6 +115,25 @@ struct NodeView: View {
             SubpagesNodeView(model: model, node: node, ref: ref)
         default:
             ReaderNodeView(node: node)
+        }
+    }
+}
+
+/// A divider or a page break while editing: a tap selects it, as the web's, and its menu shows (`BlockMenu`). To VoiceOver
+/// it is an element, as the web's line is a separator.
+private struct LineNodeView<Line: View>: View {
+    let label: Text
+    let hint: Text
+    let id: String
+    @ViewBuilder let line: Line
+    @Environment(\.selectBlock) private var selectBlock
+
+    var body: some View {
+        let element = line.accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityIdentifier(id)
+        if let selectBlock {
+            element.selectsBlock(selectBlock, hint: hint)
+        } else {
+            element
         }
     }
 }
