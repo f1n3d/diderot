@@ -365,13 +365,14 @@ class DocmostEngine {
 
   /**
    * Backspace at the start of a text block that holds `json` by now, made from `base`: joins it with the text block
-   * before, removes it, leaves the list or turns from an empty code block into a paragraph (`backspaceEdit`). Says
-   * which, with the cursor (none after a removal); "none" when it does nothing there.
+   * before, removes it, leaves the list, turns from an empty code block into a paragraph or removes the block without
+   * content before it, also from an empty line once the app marked that block (`marked`, its path; `backspaceEdit`).
+   * Says which, with the cursor (none after a removal); "none" when it does nothing there.
    */
-  backspace(target: Target, json: JSONContent, base?: JSONContent | null): { kind: BackspacePlan["kind"]; cursor: Cursor | null } | false | null {
+  backspace(target: Target, json: JSONContent, base?: JSONContent | null, marked?: number[] | null): { kind: BackspacePlan["kind"]; cursor: Cursor | null } | false | null {
     let outcome: { kind: BackspacePlan["kind"]; cursor: Cursor | null } | undefined;
     const applied = this.transact((editor) => {
-      const found = backspaceEdit(editor.schema, editor.state.doc, target, json, base);
+      const found = backspaceEdit(editor.schema, editor.state.doc, target, json, base, marked);
       if (found === null) outcome = { kind: "none", cursor: null };
       if (!found) return false;
       const tr = editor.state.tr;

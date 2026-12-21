@@ -50,6 +50,12 @@ struct BlockActionsModifier: ViewModifier {
         if model.engine != nil {
             content
                 .environment(\.showsBlockActions, model.isEditable && showsMenuButton)
+                // Marked by Backspace in the empty line after it, as the web selects it: the next Backspace removes it.
+                .overlay {
+                    if model.markedBlockPath == entry.ref.path {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2).padding(-4)
+                    }
+                }
                 .overlay(alignment: corner) {
                     if model.isEditable, showsMenuButton {
                         BlockActionsButton {

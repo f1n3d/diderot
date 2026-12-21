@@ -6,9 +6,10 @@
 // The rules are the app's, which follow the web where it lifts a line out of a list, quote, callout or toggle, and in
 // what Backspace does at a block's start: it takes a first item's line out of its list and a quote's first line out of
 // the quote, joins a line right after a list, quote or callout with their last line, turns an empty code block into a
-// paragraph, removes an empty callout and dissolves a toggle from its title. Where the app differs from the web, it
-// keeps its own: a heading split mid-text continues in a paragraph, a new line takes no attributes, Backspace after an
-// image or a divider never removes it. `pnpm run compare-keys` puts the rules beside Docmost's editor, case by case.
+// paragraph, removes an empty callout, dissolves a toggle from its title and removes an image, a divider or another
+// block without content right before the line (from an empty line, the first Backspace selects it on the web; the app
+// marks it). Where the app differs from the web, it keeps its own: a heading split mid-text continues in a paragraph, a
+// new line takes no attributes. `pnpm run compare-keys` puts the rules beside Docmost's editor, case by case.
 import type { JSONContent } from "@tiptap/core";
 import { Fragment, Node as PMNode, type ResolvedPos, type Schema } from "@tiptap/pm/model";
 import { EditorState } from "@tiptap/pm/state";
@@ -23,12 +24,20 @@ export type KeyEdit = { steps: Step[]; cursor: Cursor };
 
 /**
  * What Backspace at a block's start does: joins it with the text block at `path` (the one before it, or the last line of
- * a list, quote or callout right before it), removes it (an empty line after an image, a table, a divider …, or an empty
+ * a list, quote or callout right before it), removes it (an empty line after a table or a closed toggle, or an empty
  * callout with its line; the app puts the cursor in the text before, which it knows), leaves the list or quote (a first
  * item's only line or a quote's first line, with its text), becomes a plain paragraph (an empty code block, or a
- * toggle's title, whose toggle goes) or nothing.
+ * toggle's title, whose toggle goes), removes the block without content at `path` right before it (an image, a divider,
+ * a formula …), selects that block from an empty line, or nothing.
  */
-export type BackspacePlan = { kind: "join"; path: number[] } | { kind: "remove" } | { kind: "leave" } | { kind: "plain" } | { kind: "none" };
+export type BackspacePlan =
+  | { kind: "join"; path: number[] }
+  | { kind: "remove" }
+  | { kind: "leave" }
+  | { kind: "plain" }
+  | { kind: "removeBefore"; path: number[] }
+  | { kind: "select"; path: number[] }
+  | { kind: "none" };
 
 /** Text blocks the app edits as text, which Backspace joins (`DocumentModel.editableTextTypes`). */
 const joinable = new Set(["paragraph", "heading", "detailsSummary"]);
@@ -178,8 +187,12 @@ export function enterLinesEdit(schema: Schema, doc: PMNode, target: Target, json
   return cursor ? { steps, cursor } : undefined;
 }
 
-/** What Backspace at the start of the block at `target` does, empty or not (`BackspacePlan`); undefined when it's gone. */
-export function backspacePlan(doc: PMNode, target: Target, empty: boolean): BackspacePlan | undefined {
+/**
+ * What Backspace at the start of the block at `target` does, empty or not (`BackspacePlan`); undefined when it's gone.
+ * `marked`: the block the Backspace before marked from the empty line (`select`), which goes now if it is still the one
+ * right before it.
+ */
+export function backspacePlan(doc: PMNode, target: Target, empty: boolean, marked?: number[] | null): BackspacePlan | undefined {
   const found = locate(doc, target);
   if (!found) return undefined;
   // An empty code block becomes a paragraph, as on the web; Backspace had no way to get rid of one. With code, the key
@@ -191,7 +204,7 @@ export function backspacePlan(doc: PMNode, target: Target, empty: boolean): Back
   const path = pathOf(doc, found.pos);
   const $pos = doc.resolve(found.pos);
   const parent = $pos.parent, index = $pos.index();
-  let previousPath: number[];
+  let previousPath: number[], sibling = false;
   if (items.has(parent.type.name) && index === 0) {
     // An item's first line joins the previous item's last block. With further blocks, the item would go with them, or
     // they would stay without the line an item starts with.
@@ -210,31 +223,50 @@ export function backspacePlan(doc: PMNode, target: Target, empty: boolean): Back
       if (parent.type.name === "callout" && parent.childCount === 1 && empty) return { kind: "remove" };
       return { kind: "none" };
     }
-    previousPath = lastLineIn(doc, previous(path), $pos) ?? previous(path);
+    const inside = lastLineIn(doc, previous(path), $pos);
+    previousPath = inside ?? previous(path);
+    sibling = !inside;
   }
-  if (joinable.has(nodeAt(doc, previousPath)?.type.name ?? "")) return { kind: "join", path: previousPath };
+  const before = nodeAt(doc, previousPath);
+  if (joinable.has(before?.type.name ?? "")) return { kind: "join", path: previousPath };
+  // A block without content right before the line, in the same parent (an image, a divider, a formula, an attachment …):
+  // the web removes it from a line with text (ProseMirror's `joinBackward`); from an empty line it takes the line away and
+  // selects the block, which the next Backspace removes. The app has no selected block, and the keyboard goes with the
+  // line: the line stays and the app marks the block, which the next Backspace names (`marked`).
+  if (sibling && before?.isAtom) {
+    const isMarked = marked?.length === previousPath.length && marked.every((index, depth) => index === previousPath[depth]);
+    return empty && !isMarked ? { kind: "select", path: previousPath } : { kind: "removeBefore", path: previousPath };
+  }
   return { kind: empty ? "remove" : "none" };
 }
 
 /**
  * Backspace at the start of the text block at `target`, which holds `json` by now (its input goes with it): joins it with
- * the text block before, removes it, leaves the list, or turns from an empty code block into a paragraph
- * (`backspacePlan`). Decided and joined with the line as the engine holds it (`lineNow`, from `base`): a collaborator's
- * words in it go along, and a line or code block they typed into isn't removed or turned. Null when it does nothing
- * there, undefined when the block is gone or another type, or both changed the same text. The cursor goes where the
- * texts meet, into the line that leaves the list, or into the new paragraph; after a removal (cursor null) the app puts
- * it into the text before.
+ * the text block before, removes it, leaves the list, turns from an empty code block into a paragraph, or removes the
+ * block without content before it (`backspacePlan`, with `marked` as there). Decided and joined with the line as
+ * the engine holds it (`lineNow`, from `base`): a collaborator's words in it go along, and a line or code block they
+ * typed into isn't removed or turned. Null when it does nothing there (also where it would select the block before),
+ * undefined when the block is gone or another type, or both changed the same text. The cursor goes where the texts meet,
+ * into the line that leaves the list, into the new paragraph, or stays at the start of the line whose block before went;
+ * after a removal (cursor null) the app puts it into the text before.
  */
-export function backspaceEdit(schema: Schema, doc: PMNode, target: Target, json: JSONContent, base?: JSONContent | null):
+export function backspaceEdit(schema: Schema, doc: PMNode, target: Target, json: JSONContent, base?: JSONContent | null, marked?: number[] | null):
   { edit: { steps: Step[]; cursor: Cursor | null }; plan: BackspacePlan } | null | undefined {
   const found = locate(doc, target);
   if (!found || found.node.type.name !== json.type) return undefined;
   const typed = lineNow(schema, found.node, json, base);
   if (!typed) return undefined;
-  const plan = backspacePlan(doc, target, typed.content.size === 0);
-  if (!plan || plan.kind === "none") return null;
+  const plan = backspacePlan(doc, target, typed.content.size === 0, marked);
+  if (!plan || plan.kind === "none" || plan.kind === "select") return null;
   const path = pathOf(doc, found.pos);
   const $pos = doc.resolve(found.pos);
+  if (plan.kind === "removeBefore") {
+    // The line stays, with what was typed, and moves up into the place of the block that goes.
+    const before = nodeAt(doc, plan.path)!;
+    const steps: Step[] = typed.eq(found.node) ? [] : [{ op: "replace", target: { path, type: found.node.type.name }, json: [typed.toJSON()] }];
+    steps.push({ op: "delete", target: { path: plan.path, type: before.type.name } });
+    return { edit: { steps, cursor: { path: plan.path, offset: 0 } }, plan };
+  }
   if (plan.kind === "plain") {
     if (found.node.type.name !== "detailsSummary") {
       return { edit: { steps: [{ op: "replace", target: { path, type: found.node.type.name }, json: [paragraph] }], cursor: { path, offset: 0 } }, plan };

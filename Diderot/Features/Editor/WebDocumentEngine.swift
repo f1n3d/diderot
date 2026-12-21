@@ -90,7 +90,9 @@ protocol DocumentEngine: AnyObject, Observable {
     func enterLines(_ target: BlockTarget, keeping node: PMNode, lines: [[PMNode]], base: PMNode?) async -> KeyResult
     /// Backspace at the start of a text block that holds `node` by now, its input made from `base` (`backspace` in
     /// Engine/src/keys.ts): the engine decides and joins with the line as it holds it, a collaborator's words included.
-    func backspace(_ target: BlockTarget, holding node: PMNode, base: PMNode?) async -> BackspaceResult
+    /// `marked`: the block without content before the empty line that the Backspace before marked (`BackspacePlan.select`),
+    /// which goes now if it is still the one there.
+    func backspace(_ target: BlockTarget, holding node: PMNode, base: PMNode?, marked: [Int]?) async -> BackspaceResult
     /// What Backspace at the start of the block does, empty and with text; nil without an engine or the block.
     func backspacePlans(_ target: BlockTarget) async -> BackspacePlans?
     /// Turns the line at `target` into `kind` (a `BlockTemplate`'s raw value, or "syncedBlock") where it is, from the
@@ -263,11 +265,17 @@ enum KeyResult: Equatable {
 }
 
 /// What Backspace at a block's start does (`BackspacePlan` in Engine/src/keys.ts): joins it with the text block at a
-/// path, removes it (an empty line after an image, a table …), leaves the list (a first item's only line, with its
-/// text), becomes a plain paragraph (an empty code block), or nothing.
+/// path, removes it (an empty line after a table …), leaves the list (a first item's only line, with its text), becomes
+/// a plain paragraph (an empty code block), removes the block without content at a path right before it (an image, a
+/// divider …), marks that block from an empty line, or nothing.
 enum BackspacePlan: Equatable, Sendable, Decodable {
     case join([Int])
+    case removeBefore([Int]), select([Int])
     case remove, leave, plain, nothing
+
+    var isRemovalBefore: Bool {
+        if case .removeBefore = self { true } else { false }
+    }
 
     private enum CodingKeys: String, CodingKey {
         case kind, path
@@ -277,6 +285,8 @@ enum BackspacePlan: Equatable, Sendable, Decodable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         switch try container.decode(String.self, forKey: .kind) {
         case "join": self = .join(try container.decode([Int].self, forKey: .path))
+        case "removeBefore": self = .removeBefore(try container.decode([Int].self, forKey: .path))
+        case "select": self = .select(try container.decode([Int].self, forKey: .path))
         case "remove": self = .remove
         case "leave": self = .leave
         case "plain": self = .plain
@@ -604,18 +614,20 @@ final class WebDocumentEngine: DocumentEngine {
         return Self.moved(result)
     }
 
-    func backspace(_ target: BlockTarget, holding node: PMNode, base: PMNode?) async -> BackspaceResult {
+    func backspace(_ target: BlockTarget, holding node: PMNode, base: PMNode?, marked: [Int]?) async -> BackspaceResult {
         struct Outcome: Decodable {
             var kind: String
             var cursor: EngineCursor?
         }
-        let result: KeyAnswer<Outcome> = await key("return JSON.stringify(window.DocmostEngine.backspace(target, json, base));",
+        let result: KeyAnswer<Outcome> = await key("return JSON.stringify(window.DocmostEngine.backspace(target, json, base, marked));",
                                                    ["target": target.jsObject, "json": Self.jsObject(node),
-                                                    "base": base.map { Self.jsObject($0) } ?? NSNull()])
+                                                    "base": base.map { Self.jsObject($0) } ?? NSNull(), "marked": marked ?? NSNull()])
         switch result {
         case .value(let outcome):
             let plan: BackspacePlan = switch outcome.kind {
             case "join": .join(outcome.cursor?.path ?? [])
+            // The line moved up into the place of the block that went.
+            case "removeBefore": .removeBefore(outcome.cursor?.path ?? [])
             case "remove": .remove
             case "leave": .leave
             case "plain": .plain

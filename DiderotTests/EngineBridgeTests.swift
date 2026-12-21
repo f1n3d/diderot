@@ -138,7 +138,7 @@ extension AppSessionRaceTests {
             let next = try #require(await block(at: line.path, in: engine))
             let lineTarget = BlockTarget.path(line.path, type: "paragraph")
             #expect(await engine.backspacePlans(lineTarget)?.text == .join(aPath))
-            #expect(await engine.backspace(lineTarget, holding: next, base: next) == .done(.join(aPath), cursor: EngineCursor(path: aPath, offset: 2)))
+            #expect(await engine.backspace(lineTarget, holding: next, base: next, marked: nil) == .done(.join(aPath), cursor: EngineCursor(path: aPath, offset: 2)))
 
             reached("blocks, Return and Backspace done")
             // Conversions.
@@ -224,9 +224,17 @@ extension AppSessionRaceTests {
             let codePath = try #require(await engine.placeBlocks([PMNode(type: "codeBlock")], at: nil, position: .after, expected: nil).path)
             let codeTarget = BlockTarget.path(codePath, type: "codeBlock")
             #expect(await engine.backspacePlans(codeTarget) == BackspacePlans(empty: .plain, text: .nothing))
-            #expect(await engine.backspace(codeTarget, holding: PMNode(type: "codeBlock"), base: nil)
+            #expect(await engine.backspace(codeTarget, holding: PMNode(type: "codeBlock"), base: nil, marked: nil)
                     == .done(.plain, cursor: EngineCursor(path: codePath, offset: 0)))
             #expect(await block(at: codePath, in: engine)?.type == "paragraph")
+            // In an empty line after a divider, Backspace marks it first, and the next, naming it, removes it.
+            let rulePath = try #require(await engine.placeBlocks([PMNode(type: "horizontalRule"), paragraph("r", "")], at: nil, position: .after, expected: nil).path)
+            let afterRule = BlockTarget.id("r", path: Array(rulePath.dropLast()) + [rulePath[rulePath.count - 1] + 1])
+            #expect(await engine.backspacePlans(afterRule) == BackspacePlans(empty: .select(rulePath), text: .removeBefore(rulePath)))
+            #expect(await engine.backspace(afterRule, holding: paragraph("r", ""), base: nil, marked: nil) == .done(.nothing, cursor: nil))
+            #expect(await engine.backspace(afterRule, holding: paragraph("r", ""), base: nil, marked: rulePath)
+                    == .done(.removeBefore(rulePath), cursor: EngineCursor(path: rulePath, offset: 0)))
+            #expect(await block(at: rulePath, in: engine)?.string("id") == "r")
 
             reached("tables, columns and lists done")
             // A synced block, an embedded one and a comment's mark: each call's arguments find what they name.

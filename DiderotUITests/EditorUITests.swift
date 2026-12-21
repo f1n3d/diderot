@@ -2274,6 +2274,52 @@ import XCTest
         waitForSync(app)
     }
 
+    /// Backspace at the start of a line right after a divider removes the divider, as on the web, and the line keeps its
+    /// text. In an empty line the first Backspace marks the divider (the web selects it) and the line keeps the keyboard;
+    /// the second removes it. The script checks that Linie<stamp> follows Vor<stamp> right after it.
+    func test117_BackspaceRemovesTheBlockBefore() {
+        let app = launchPage()
+        var editor = appendParagraph(app)
+        editor.typeText("Vor\(stamp)\n")
+        Thread.sleep(forTimeInterval: 1.2)
+        slash(app, "trenn", pick: "block-divider")
+        editor = activeEditor(app, "No line after the divider")
+        Thread.sleep(forTimeInterval: 1.0)
+        // A divider shows as its "…", centered on its line: between Vor<stamp> and the line being edited.
+        let menus = app.buttons.matching(identifier: "block-actions")
+        func dividers() -> Int {
+            let above = app.staticTexts["Vor\(stamp)"].firstMatch.frame, below = activeEditor(app).frame
+            return menus.allElementsBoundByIndex.filter { $0.frame.midY > above.maxY && $0.frame.midY < below.minY }.count
+        }
+        XCTAssertEqual(dividers(), 1, "No divider between Vor\(stamp) and the new line")
+        editor.typeText(XCUIKeyboardKey.delete.rawValue)
+        Thread.sleep(forTimeInterval: 1.0)
+        snapshot(app, "117-marked")
+        editor = activeEditor(app, "No editor after the first Backspace")
+        // Without the mark, the empty line went and the cursor jumped to the end of Vor<stamp>.
+        guard !((editor.value as? String) ?? "").contains("Vor\(stamp)") else {
+            return XCTFail("The first Backspace in the empty line took the line away instead of marking the divider")
+        }
+        XCTAssertEqual(dividers(), 1, "The first Backspace in the empty line took the divider away at once")
+        editor.typeText(XCUIKeyboardKey.delete.rawValue)
+        Thread.sleep(forTimeInterval: 1.0)
+        XCTAssertEqual(dividers(), 0, "The second Backspace leaves the divider")
+        // With text, one Backspace at the line's start.
+        slash(app, "trenn", pick: "block-divider")
+        editor = activeEditor(app, "No line after the second divider")
+        Thread.sleep(forTimeInterval: 1.0)
+        editor.typeText("Linie\(stamp)")
+        Thread.sleep(forTimeInterval: 0.8)
+        for _ in "Linie\(stamp)" { editor.typeKey(.leftArrow, modifierFlags: []) }
+        editor.typeText(XCUIKeyboardKey.delete.rawValue)
+        Thread.sleep(forTimeInterval: 1.0)
+        XCTAssertEqual(dividers(), 0, "Backspace at the start of Linie\(stamp) leaves the divider before it")
+        XCTAssertTrue(waitForText(activeEditor(app), contains: "Linie\(stamp)"), "The line lost its text")
+        snapshot(app, "117-removed")
+        finishEditing(app)
+        waitForSync(app)
+    }
+
     /// A list's items are elements of their own, as on the web: holding and dragging moves one item, not the list, and
     /// "Duplicate" in an item copies the item (it used to add a second line to it). The script checks that the checklist
     /// holds "Zweiter<stamp>", "Erster<stamp>" and its copy, in that order, and the numbered list "Zwei<stamp>" before

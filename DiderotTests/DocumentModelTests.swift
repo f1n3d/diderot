@@ -2558,6 +2558,65 @@ struct DocumentModelTests {
         #expect(model.active?.ref == NodeRef(path: [0], id: "n"))
     }
 
+    /// Backspace in an empty line after a divider marks the divider first, as the web selects it, and the line stays with
+    /// the keyboard: nothing goes to the engine. The next Backspace names it, the engine removes it, and the line, moved up
+    /// into its place, stays the block being edited (Engine/tools/keys-check.ts).
+    @Test(.timeLimit(.minutes(1))) func backspaceAfterADividerMarksItFirst() async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "b"])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "horizontalRule"), line]))
+        let model = try Self.model(engine)
+        engine.plans = BackspacePlans(empty: .select([0]), text: .removeBefore([0]))
+        model.activate(NodeRef(path: [1], node: line), node: line)
+        while model.answers?.backspace == nil { try await Task.sleep(for: .milliseconds(10)) }
+
+        #expect(model.backspaceAtStart())
+        while model.markedBlockPath == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.markedBlockPath == [0])
+        #expect(engine.backspaces.isEmpty)
+
+        engine.backspaceResult = .done(.removeBefore([0]), cursor: EngineCursor(path: [0], offset: 0))
+        engine.whileInserting = { engine.document = PMNode(type: "doc", content: [line]) }
+        #expect(model.backspaceAtStart())
+        while model.active?.ref.path != [0] { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(engine.backspaceMarks == [[0]])
+        #expect(model.markedBlockPath == nil)
+        #expect(model.active?.ref == NodeRef(path: [0], id: "b"))
+    }
+
+    /// Typing takes the mark away: the next Backspace after the text has nothing marked to remove.
+    @Test(.timeLimit(.minutes(1))) func typingUnmarksTheBlockBefore() async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "b"])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "horizontalRule"), line]))
+        let model = try Self.model(engine)
+        engine.plans = BackspacePlans(empty: .select([0]), text: .removeBefore([0]))
+        model.activate(NodeRef(path: [1], node: line), node: line)
+        while model.answers?.backspace == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.backspaceAtStart())
+        while model.markedBlockPath == nil { try await Task.sleep(for: .milliseconds(10)) }
+
+        model.activeText.append(AttributedString("x"))
+        model.activeTextChanged()
+
+        #expect(model.markedBlockPath == nil)
+    }
+
+    /// A collaborator's block in place of the marked one takes the mark away: the next Backspace marks anew instead of
+    /// removing a block the user never marked.
+    @Test(.timeLimit(.minutes(1))) func aBlockInPlaceOfTheMarkedOneUnmarks() async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "b"])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "horizontalRule"), line]))
+        let model = try Self.model(engine)
+        engine.plans = BackspacePlans(empty: .select([0]), text: .removeBefore([0]))
+        model.activate(NodeRef(path: [1], node: line), node: line)
+        while model.answers?.backspace == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.backspaceAtStart())
+        while model.markedBlockPath == nil { try await Task.sleep(for: .milliseconds(10)) }
+
+        engine.sendDocument(PMNode(type: "doc", content: [PMNode(type: "image", attrs: ["src": "/a.png"]), line]))
+
+        #expect(await until { model.markedBlockPath == nil })
+    }
+
     /// A list's items are elements of their own, as the web's handle takes each item: "Arrange Blocks" lists them one
     /// by one, and a move names the item, not its list (the engine moves it, Engine/tools/steps-check.ts).
     @Test(.timeLimit(.minutes(1))) func listItemsAreElementsOfTheirOwn() async throws {
@@ -3367,9 +3426,12 @@ final class FakeDocumentEngine: DocumentEngine {
     var backspaceResult = BackspaceResult.done(.nothing, cursor: nil)
     /// The base each Backspace passed.
     private(set) var backspaceBases: [PMNode?] = []
-    func backspace(_ target: BlockTarget, holding node: PMNode, base: PMNode?) async -> BackspaceResult {
+    /// The marked block each Backspace named.
+    private(set) var backspaceMarks: [[Int]?] = []
+    func backspace(_ target: BlockTarget, holding node: PMNode, base: PMNode?, marked: [Int]?) async -> BackspaceResult {
         backspaces.append((target, node))
         backspaceBases.append(base)
+        backspaceMarks.append(marked)
         whileInserting?()
         return backspaceResult
     }

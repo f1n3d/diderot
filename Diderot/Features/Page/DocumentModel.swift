@@ -434,6 +434,8 @@ final class DocumentModel {
             // Not where it was: found by its id, if that is the only block with it (`locate`).
             if let path = document.locate(active.ref)?.path {
                 self.active = Active(ref: NodeRef(path: path, id: id), type: active.type, attrs: active.attrs, itemPath: enclosingItemPath(path))
+                // The blocks before it changed: the mark may be on another block now.
+                unmark()
             } else if !editsTable && typingSwitches == 0 {
                 // A collaborator deleted it. Its editor used to vanish with it; the page's one editor stays, so end here.
                 session.overrides[active.ref.identity] = nil
@@ -445,6 +447,7 @@ final class DocumentModel {
         // added or removed a block before it; its input would replace that block, so editing ends unsaved. Not while
         // a key is on its way: Backspace turns an empty code block into a paragraph, which takes the cursor next
         // (ending here hid the keyboard in between); the key's end asks again (`typingSwitchEnded`).
+        if let marked = markedBlockPath, node(at: marked) != markedBlock { unmark() }
         if let active, active.ref.id == nil, node(at: active.ref.path)?.type != active.type, !editsTable, typingSwitches == 0 {
             session.overrides[active.ref.identity] = nil
             session.cancelCommit()
@@ -459,6 +462,7 @@ final class DocumentModel {
         guard isEditable, PMNode.editableTextTypes.contains(node.type) || node.type == "codeBlock" else { return }
         if active?.ref == ref { return }
         if active != nil { session.commitPendingNow() }
+        unmark()
         // Another block before the command's had focus: it goes nowhere.
         if commandAfterFocus?.ref != ref { commandAfterFocus = nil }
         let itemPath = enclosingItemPath(ref.path)
@@ -505,6 +509,7 @@ final class DocumentModel {
     func deactivate() {
         guard active != nil else { return }
         session.commitPendingNow()
+        unmark()
         commandAfterFocus = nil
         active = nil
         session.base = nil
@@ -626,6 +631,7 @@ final class DocumentModel {
 
     /// Called after every `activeText` change: Return or typing.
     func activeTextChanged() {
+        unmark()
         guard let active, active.type != "codeBlock" else { return }
         let characters = activeText.characters
         let typedBefore = typedText
@@ -931,6 +937,25 @@ final class DocumentModel {
     }
 
     private(set) var answers: EngineAnswers?
+
+    /// The block without content (an image, a divider, a formula …) right before the empty line being edited, which
+    /// Backspace there marked, as the web selects it: the next Backspace removes it, anything else leaves it.
+    private(set) var markedBlockPath: [Int]?
+    /// The marked block as it was: changed or gone (a collaborator, an undo), the mark goes, so that the next Backspace
+    /// doesn't remove what took its place.
+    @ObservationIgnored private var markedBlock: PMNode?
+
+    private func mark(_ path: [Int]) {
+        markedBlockPath = path
+        markedBlock = node(at: path)
+        AccessibilityNotification.Announcement(String(localized: "Block selected. Press Backspace again to delete it.")).post()
+    }
+
+    /// Every block with a "…" watches the mark: set only when it changes, not on each key.
+    private func unmark() {
+        if markedBlockPath != nil { markedBlockPath = nil }
+        markedBlock = nil
+    }
     @ObservationIgnored private var answersTask: Task<Void, Never>?
 
     /// The block types the menus put on the page.
@@ -2420,15 +2445,25 @@ final class DocumentModel {
         ["\n", "\r", "\r\n", "\u{2029}"].contains(character)
     }
 
-    /// Backspace at a block's start: joins it with the text block before, removes it (an empty line after an image, a
-    /// table …), leaves the list (a first item), turns from an empty code block into a paragraph or does nothing, as the
-    /// engine decides (`backspace`). A join or a removal shows at once where the engine said it goes (`answers`), so text
-    /// typed right after the key lands there.
+    /// Backspace at a block's start: joins it with the text block before, removes it (an empty line after a table …),
+    /// leaves the list (a first item), turns from an empty code block into a paragraph, removes an image, a divider or
+    /// another block without content right before it (from an empty line, the first Backspace marks that block) or does
+    /// nothing, as the engine decides (`backspace`). A join or a removal shows at once where the engine said it goes
+    /// (`answers`), so text typed right after the key lands there.
     private func joinBackward(_ active: Active) async {
         guard let engine else { return }
         // A code block comes here only empty (`backspaceAtStart`).
         let typed = active.type == "codeBlock" ? [] : Self.inlines(from: activeText, base: activeFont)
         let plan = activeAnswers?.backspace.map { typed.isEmpty ? $0.empty : $0.text }
+        // From an empty line, the block without content before it is marked first, where the web takes the line away and
+        // selects the block: the line stays here, and the keyboard with it. The next Backspace removes the block.
+        if case .select(let path)? = plan, markedBlockPath != path {
+            // Only the block right before the line: answers from before a change above it can name another one there.
+            if path == Self.sibling(of: active.ref.path, offset: -1) { mark(path) }
+            return
+        }
+        let marked = markedBlockPath
+        unmark()
         if plan == .nothing { return }
         // Its input goes with it: into the text before, or away with the line. With the base it began from, so the engine
         // decides with the line as it holds it: a collaborator's words in it since go along instead of away. Read before
@@ -2438,13 +2473,14 @@ final class DocumentModel {
         session.overrides[active.ref.identity] = nil
         let shown = plan.map { show($0, leaving: active, typed: typed) } ?? false
         let held = PMNode(type: active.type, attrs: active.attrs, content: typed.isEmpty ? nil : typed)
-        let result = await engine.backspace(active.ref.target, holding: held, base: base)
+        let result = await engine.backspace(active.ref.target, holding: held, base: base, marked: marked)
         switch result {
         case .done(let done, let cursor):
             // A line that leaves its list with text stays the block being edited (its id goes along): what went with
             // the key is its base now, as after a save. With the base from before that input, the next save took the
             // input for a collaborator's and could write it twice.
-            if done == .leave, !typed.isEmpty, self.active?.ref.id == active.ref.id, active.ref.id != nil { session.base = held }
+            // So does a line whose block before went: the page follows it up by its id.
+            if (done == .leave && !typed.isEmpty) || done.isRemovalBefore, self.active?.ref.id == active.ref.id, active.ref.id != nil { session.base = held }
             if shown {
                 // Otherwise than shown (the page changed meanwhile): its document shows what happened.
                 if case .join? = plan, done != plan { endEditingShownJoin() }
@@ -2453,9 +2489,9 @@ final class DocumentModel {
             switch done {
             case .join, .remove:
                 if let cursor { await focusAfterOperation(cursor) } else { show(done, leaving: active, typed: typed) }
-            case .leave, .plain:
+            case .leave, .plain, .removeBefore:
                 if let cursor { await focusAfterOperation(cursor) }
-            case .nothing:
+            case .select, .nothing:
                 session.scheduleCommit()
             }
         case .refused, .unavailable:
@@ -2493,7 +2529,7 @@ final class DocumentModel {
                 deactivate()
             }
             return true
-        case .leave, .plain, .nothing:
+        case .leave, .plain, .removeBefore, .select, .nothing:
             return false
         }
     }
