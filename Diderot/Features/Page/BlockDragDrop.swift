@@ -17,8 +17,9 @@ struct BlockDragModifier: ViewModifier {
 }
 
 /// Where shown, a block's "…" button offers Duplicate, Delete and edit actions. Lists and code blocks have one too: the
-/// keyboard toolbar's trash deletes the line with the cursor, and a whole list could only go item by item.
-private struct BlockActionsModifier: ViewModifier {
+/// keyboard toolbar's trash deletes the line with the cursor, and a whole list could only go item by item. Blocks in a
+/// container have one where Backspace can't take them away (`NodeListView`).
+struct BlockActionsModifier: ViewModifier {
     let model: DocumentModel
     let entry: NodeEntry
     @State private var showsActions = false
@@ -39,13 +40,17 @@ private struct BlockActionsModifier: ViewModifier {
     /// button's padding.
     private var lift: CGFloat { PMNode.listTypes.contains(entry.node.type) || entry.node.type == "details" ? -6 : 0 }
 
+    /// A divider is thinner than its "…": centered on the line, the button keeps out of the blocks around it, which
+    /// covered its lower half.
+    private var corner: Alignment { entry.node.type == "horizontalRule" ? .trailing : .topTrailing }
+
     func body(content: Content) -> some View {
         // By `engine`, which the page keeps: `isEditable` turns true after the first sync, and switching branches
         // would rebuild every block (formulas re-render, media reload).
         if model.engine != nil {
             content
                 .environment(\.showsBlockActions, model.isEditable && showsMenuButton)
-                .overlay(alignment: .topTrailing) {
+                .overlay(alignment: corner) {
                     if model.isEditable, showsMenuButton {
                         BlockActionsButton {
                             model.deactivate()

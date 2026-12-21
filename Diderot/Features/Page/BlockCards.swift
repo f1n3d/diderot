@@ -36,10 +36,22 @@ struct NodeListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(NodeEntry.entries(nodes, parentPath: parentPath)) { entry in
-                NodeView(model: model, node: entry.node, ref: entry.ref)
+                if Self.goByBackspace.contains(entry.node.type) {
+                    NodeView(model: model, node: entry.node, ref: entry.ref)
+                } else {
+                    // As on the top level: a PDF put into a callout with "/" could only go with the callout, a divider or
+                    // formula there not at all.
+                    NodeView(model: model, node: entry.node, ref: entry.ref)
+                        .modifier(BlockActionsModifier(model: model, entry: entry))
+                }
             }
         }
     }
+
+    /// Blocks in a container that Backspace takes away, which need no "…" of their own: text, a list item by item, a
+    /// quote line by line, a toggle from its title, an emptied callout or code block (`backspacePlan`, keys.ts). Every
+    /// other block has one; containers hand on only blocks, never a column or a toggle's content.
+    private static let goByBackspace = PMNode.editableTextTypes.union(PMNode.listTypes).union(["callout", "blockquote", "details", "codeBlock"])
 }
 
 struct NodeView: View {
