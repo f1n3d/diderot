@@ -1,7 +1,7 @@
 import SwiftUI
 import DocmostKit
 
-/// Floating capsule bar above the active block (callout type, code language, column actions).
+/// Floating capsule bar over a selected block (`BlockMenu`).
 struct FloatingBlockBar<Content: View>: View {
     var verticalPadding: CGFloat = 3
     @ViewBuilder let content: Content
@@ -16,72 +16,66 @@ struct FloatingBlockBar<Content: View>: View {
     }
 }
 
-private extension Text {
-    /// Option in the callout and code bars.
-    func barOption(selected: Bool) -> some View {
-        font(.caption.weight(.medium))
-            .padding(.horizontal, 10)
-            .frame(height: 28)
-            .background(selected ? Color.accentColor.opacity(0.18) : Color.clear, in: Capsule())
-            .foregroundStyle(selected ? Color.accentColor : Color.primary)
-            .contentShape(Capsule())
-    }
-}
+/// What the keyboard bar, and a selected block's menu, call a block around the cursor or that block, and its actions.
+struct BlockContainer {
+    let id: String
+    let title: LocalizedStringResource
+    let symbol: String
+    let duplicate: LocalizedStringResource
+    let delete: LocalizedStringResource
+    let question: LocalizedStringResource
 
-/// Sets the active callout's emoji and switches its type, as the web's callout menu does. The emoji comes first, above
-/// the callout's own icon, where it shows without scrolling; the web has it last.
-struct CalloutTypeBar: View {
-    let model: DocumentModel
-    let path: [Int]
-    let current: CalloutKind
-    let icon: String?
-
-    var body: some View {
-        FloatingBlockBar {
-            // The emoji keyboard: an emoji becomes the icon, its delete key takes the icon away (`pickCalloutIcon`).
-            Button {
-                model.pickCalloutIcon(path: path)
-            } label: {
-                (icon.map { Text(verbatim: $0) } ?? Text(Image(systemName: "face.smiling"))).barOption(selected: false)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Emoji")
-            .accessibilityValue(icon ?? "")
-            .accessibilityIdentifier("callout-icon")
-            ForEach(CalloutKind.allCases, id: \.self) { kind in
-                Button {
-                    Task { await model.setAttributes(of: NodeRef(path: path, id: nil), ["type": .string(kind.rawValue)]) }
-                } label: {
-                    Text(kind.title).barOption(selected: kind == current)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("callout-\(kind.rawValue)")
-            }
-        }
-    }
-}
-
-/// Picks the language of the active code block.
-struct CodeLanguageBar: View {
-    let model: DocumentModel
-    let path: [Int]
-    let current: String?
-
-    private static let languages = [
-        "plaintext", "swift", "javascript", "typescript", "python", "json", "bash", "shell", "html", "css", "sql",
-        "yaml", "markdown", "java", "kotlin", "go", "rust", "c", "cpp", "csharp", "php", "ruby", "xml", "mermaid",
-    ]
-
-    var body: some View {
-        FloatingBlockBar {
-            ForEach(Self.languages, id: \.self) { language in
-                Button {
-                    Task { await model.setAttributes(of: NodeRef(path: path, id: nil), ["language": language == "plaintext" ? .null : .string(language)]) }
-                } label: {
-                    Text(language).barOption(selected: (current ?? "plaintext") == language)
-                }
-                .buttonStyle(.plain)
-            }
+    init(_ type: String?) {
+        switch type {
+        case "blockquote":
+            id = "quote"
+            title = "Quote"
+            symbol = "text.quote"
+            duplicate = "Duplicate quote"
+            delete = "Delete quote"
+            question = "Delete this quote?"
+        case "details":
+            id = "toggle"
+            title = "Toggle"
+            symbol = "chevron.right.square"
+            duplicate = "Duplicate toggle"
+            delete = "Delete toggle"
+            question = "Delete this toggle?"
+        case "callout":
+            id = "callout"
+            title = "Callout"
+            symbol = "info.bubble"
+            duplicate = "Duplicate callout"
+            delete = "Delete callout"
+            question = "Delete this callout?"
+        case "columns":
+            id = "columns"
+            title = "Columns"
+            symbol = "rectangle.split.2x1"
+            duplicate = "Duplicate columns"
+            delete = "Delete columns"
+            question = "Delete these columns and their content?"
+        case "table":
+            id = "table"
+            title = "Table"
+            symbol = "tablecells"
+            duplicate = "Duplicate table"
+            delete = "Delete table"
+            question = "Delete this table?"
+        case "tabs":
+            id = "tabs"
+            title = "Tabs"
+            symbol = "rectangle.topthird.inset.filled"
+            duplicate = "Duplicate tabs"
+            delete = "Delete tabs"
+            question = "Delete these tabs and their content?"
+        default:
+            id = "list"
+            title = "List"
+            symbol = type == "orderedList" ? "list.number" : type == "taskList" ? "checklist" : "list.bullet"
+            duplicate = "Duplicate list"
+            delete = "Delete list"
+            question = "Delete this list?"
         }
     }
 }
@@ -105,6 +99,8 @@ struct BlockMenu: View {
     /// The alt text being written, apart from the alert's state: whether the alert closes before "Save" runs is iOS's.
     @State private var altText = ""
     @State private var editsAltText = false
+    /// The block around this one whose actions show (`containerActions`).
+    @State private var shownContainer: [Int]?
 
     /// As long as the web's field takes it.
     static let altTextLimit = 300
@@ -257,10 +253,32 @@ struct BlockMenu: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Delete")
             .accessibilityIdentifier("\(kind)-delete")
+            containerActions
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
         .accessibilityIdentifier("\(kind)-menu")
+    }
+
+    /// The actions of the blocks around this one that have no line for the cursor, such as columns with only images: the
+    /// keyboard bar has them for the others (`EditorToolbar`).
+    @ViewBuilder private var containerActions: some View {
+        let containers = model.containers(around: ref.path).filter { model.node(at: $0.path)?.holdsCursor == false }
+        if !containers.isEmpty { Divider().frame(height: 18) }
+        ForEach(containers, id: \.path) { around in
+            let container = BlockContainer(around.type)
+            Button { shownContainer = around.path } label: { symbol(container.symbol, selected: false) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(container.title))
+                .accessibilityIdentifier("\(kind)-\(container.id)")
+                // On the button: iOS shows the actions as a popover from the view they're attached to.
+                .confirmationDialog(Text(container.title), isPresented: Binding { shownContainer == around.path } set: {
+                    if !$0 { shownContainer = nil }
+                }, titleVisibility: .visible) {
+                    Button { Task { await model.duplicate(around) } } label: { Text(container.duplicate) }
+                    Button(role: .destructive) { Task { await model.delete(around) } } label: { Text(container.delete) }
+                }
+        }
     }
 
     /// The web's: open the page, copy its link, and change it ("…", Edit link); one without a link only gets it.

@@ -156,7 +156,7 @@ struct PageView: View {
             }
             ToolbarItemGroup(placement: .keyboard) {
                 if let model, model.active != nil {
-                    EditorToolbar(model: model)
+                    EditorToolbar(model: model, sideBySide: horizontalSizeClass == .regular)
                 }
             }
         }

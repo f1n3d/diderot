@@ -515,6 +515,9 @@ final class DocumentModel {
         guard active != nil else { return }
         session.commitPendingNow()
         unmark()
+        // Its emoji keyboard goes with it: for a callout a collaborator deleted, the pick went to the one in its place.
+        emojiTarget = nil
+        editsEmoji = false
         commandAfterFocus = nil
         active = nil
         session.base = nil
@@ -608,11 +611,13 @@ final class DocumentModel {
         active.flatMap { document.ancestorPath(of: $0.ref.path, types: [type]) }
     }
 
-    /// The lists, quotes and toggles around the active block, the nearest first: the keyboard bar offers their actions.
-    var activeContainers: [NodeRef] {
-        guard let active else { return [] }
-        return document.barContainers(of: active.ref.path).compactMap { path in node(at: path).map { NodeRef(path: path, node: $0) } }
+    /// The lists, boxes and tables around the block at `path`, the nearest first.
+    func containers(around path: [Int]) -> [NodeRef] {
+        document.barContainers(of: path).compactMap { path in node(at: path).map { NodeRef(path: path, node: $0) } }
     }
+
+    /// Those around the active block: the keyboard bar offers their actions.
+    var activeContainers: [NodeRef] { active.map { containers(around: $0.ref.path) } ?? [] }
 
     /// Sets attributes of a block (`NodeRef(path:id: nil)` targets it by position).
     @discardableResult

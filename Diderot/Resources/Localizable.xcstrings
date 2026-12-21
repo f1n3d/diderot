@@ -1875,6 +1875,16 @@
         }
       }
     },
+    "Delete callout": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinweis löschen"
+          }
+        }
+      }
+    },
     "Delete Entry": {
       "localizations": {
         "de": {
@@ -2005,6 +2015,16 @@
         }
       }
     },
+    "Delete tabs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registerkarten löschen"
+          }
+        }
+      }
+    },
     "Delete these columns and their content?": {
       "localizations": {
         "de": {
@@ -2015,12 +2035,32 @@
         }
       }
     },
+    "Delete these tabs and their content?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Registerkarten samt Inhalt löschen?"
+          }
+        }
+      }
+    },
     "Delete this block?": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Diesen Block löschen?"
+          }
+        }
+      }
+    },
+    "Delete this callout?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Hinweis löschen?"
           }
         }
       }
@@ -2364,6 +2404,26 @@
         }
       }
     },
+    "Duplicate callout": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinweis duplizieren"
+          }
+        }
+      }
+    },
+    "Duplicate columns": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spalten duplizieren"
+          }
+        }
+      }
+    },
     "Duplicate list": {
       "localizations": {
         "de": {
@@ -2390,6 +2450,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tabelle duplizieren"
+          }
+        }
+      }
+    },
+    "Duplicate tabs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registerkarten duplizieren"
           }
         }
       }
@@ -3568,6 +3638,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kanban"
+          }
+        }
+      }
+    },
+    "Language": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprache"
           }
         }
       }

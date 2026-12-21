@@ -49,12 +49,22 @@ struct MathBlockView: View {
 
 struct MermaidView: View {
     let code: String
+    @Environment(\.selectBlock) private var selectBlock
     @State private var showsSource = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             WebIslandView(html: IslandHTML.mermaid(code), minHeight: 80)
                 .accessibilityLabel("Mermaid diagram")
+                .accessibilityActions {
+                    if let selectBlock { Button("Edit") { selectBlock() } }
+                }
+                // While editing, a tap opens the code: above the web view, which would otherwise take it.
+                .overlay {
+                    if let selectBlock {
+                        Color.clear.contentShape(Rectangle()).onTapGesture { selectBlock() }.accessibilityHidden(true)
+                    }
+                }
             Button(showsSource ? "Hide source" : "Show source") { showsSource.toggle() }
                 .font(.caption)
                 .buttonStyle(.plain)

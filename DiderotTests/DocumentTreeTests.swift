@@ -30,7 +30,7 @@ struct DocumentTreeTests {
 
     /// The keyboard bar's blocks around the cursor, the nearest first: a list nested in a list is one list block, a list
     /// in a toggle is that list and the toggle.
-    @Test func theBarOffersTheListsQuotesAndTogglesAroundTheCursor() {
+    @Test func theBarOffersTheBlocksAroundTheCursor() {
         let line = PMNode(type: "paragraph", content: [PMNode(type: "text", text: "x")])
         func item(_ content: [PMNode]) -> PMNode { PMNode(type: "listItem", content: content) }
         let lists = PMNode(type: "bulletList", content: [item([line, PMNode(type: "orderedList", content: [item([line])])])])
@@ -38,11 +38,25 @@ struct DocumentTreeTests {
             PMNode(type: "detailsSummary", content: [PMNode(type: "text", text: "T")]),
             PMNode(type: "detailsContent", content: [lists]),
         ])
-        let page = PMNode(type: "doc", content: [toggle, PMNode(type: "blockquote", content: [line]), line])
+        let table = PMNode(type: "table", content: [PMNode(type: "tableRow", content: [PMNode(type: "tableCell", content: [line])])])
+        let tab = PMNode(type: "tab", content: [PMNode(type: "tabLabel"), PMNode(type: "tabPanel", content: [table])])
+        let page = PMNode(type: "doc", content: [
+            toggle, PMNode(type: "blockquote", content: [line]), line, PMNode(type: "callout", content: [line]),
+            PMNode(type: "columns", content: [PMNode(type: "column", content: [PMNode(type: "tabs", content: [tab])])]),
+        ])
         // The nested item's line: toggle, its content, the list, its item, the nested list, its item, the line.
         #expect(page.barContainers(of: [0, 1, 0, 0, 1, 0, 0]) == [[0, 1, 0], [0]])
         #expect(page.barContainers(of: [0, 0]) == [[0]])
         #expect(page.barContainers(of: [1, 0]) == [[1]])
         #expect(page.barContainers(of: [2]).isEmpty)
+        #expect(page.barContainers(of: [3, 0]) == [[3]])
+        // A cell's line in a tab in a column: the table, the tabs, the columns.
+        #expect(page.barContainers(of: [4, 0, 0, 0, 1, 0, 0, 0, 0]) == [[4, 0, 0, 0, 1, 0], [4, 0, 0], [4]])
+
+        // Without a line for the cursor their actions are in the menu of a block in them: columns with only images.
+        let images = PMNode(type: "columns", content: [PMNode(type: "column", content: [PMNode(type: "image")])])
+        #expect(!images.holdsCursor)
+        #expect(page.node(at: [4])?.holdsCursor == true)
+        #expect(PMNode(type: "callout", content: [PMNode(type: "image"), PMNode(type: "codeBlock")]).holdsCursor)
     }
 }

@@ -95,14 +95,21 @@ extension PMNode {
         return nil
     }
 
-    /// The paths of the lists, quotes and toggles around a path, the nearest first: the blocks whose actions the keyboard
-    /// bar offers while the cursor is in them (`EditorToolbar`). A list stands for the list it is nested in, as a list
+    /// The blocks whose actions the keyboard bar offers while the cursor is in them (`EditorToolbar`).
+    static let barContainerTypes = listTypes.union(["blockquote", "details", "callout", "columns", "tabs", "table"])
+
+    /// Whether it has a line for the cursor, text or code, so that the keyboard bar can offer its actions.
+    var holdsCursor: Bool {
+        Self.editableTextTypes.contains(type) || type == "codeBlock" || children.contains(where: \.holdsCursor)
+    }
+
+    /// The paths of these blocks around a path, the nearest first. A list stands for the list it is nested in, as a list
     /// and its nested ones show as one block.
     func barContainers(of path: [Int]) -> [[Int]] {
         var found: [[Int]] = []
         for length in stride(from: path.count - 1, through: 1, by: -1) {
             let prefix = Array(path.prefix(length))
-            guard let type = node(at: prefix)?.type, Self.listTypes.union(["blockquote", "details"]).contains(type) else { continue }
+            guard let type = node(at: prefix)?.type, Self.barContainerTypes.contains(type) else { continue }
             // Right around the list found last (list, item, list): the same list block.
             if Self.listTypes.contains(type), let last = found.last, last.count == length + 2,
                let inner = node(at: last)?.type, Self.listTypes.contains(inner) {
