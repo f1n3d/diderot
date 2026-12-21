@@ -616,6 +616,12 @@ final class DocumentModel {
         document.barContainers(of: path).compactMap { path in node(at: path).map { NodeRef(path: path, node: $0) } }
     }
 
+    /// Those around it with no line for the cursor, such as columns with only images: the keyboard bar can't offer their
+    /// actions, so the blocks in them do (`ContainerActions`).
+    func containersWithoutCursor(around path: [Int]) -> [NodeRef] {
+        containers(around: path).filter { node(at: $0.path)?.holdsCursor == false }
+    }
+
     /// Those around the active block: the keyboard bar offers their actions.
     var activeContainers: [NodeRef] { active.map { containers(around: $0.ref.path) } ?? [] }
 
@@ -987,7 +993,7 @@ final class DocumentModel {
         AccessibilityNotification.Announcement(String(localized: "Block selected. Press Backspace again to delete it.")).post()
     }
 
-    /// Every block with a "…" watches the mark: set only when it changes, not on each key.
+    /// Every block watches the mark: set only when it changes, not on each key.
     private func unmark() {
         if markedBlockPath != nil { markedBlockPath = nil }
         markedBlock = nil
@@ -1981,9 +1987,24 @@ final class DocumentModel {
         case .insert(let placement):
             guard let latex, !latex.isEmpty else { return }
             blockAfterSheet = (PMNode(type: "mathBlock", attrs: ["text": .string(latex)]), placement)
-        case .edit(let ref):
+        case .edit(let ref, let was):
+            guard isStill(was, at: ref) else { return }
             Task { if let latex { await setAttributes(of: ref, ["text": .string(latex)]) } else { await delete(ref) } }
         }
+    }
+
+    /// The math block sheet's "Duplicate Equation".
+    func duplicateMathBlock(_ ref: NodeRef, was: PMNode) {
+        guard isStill(was, at: ref) else { return }
+        Task { await duplicate(ref) }
+    }
+
+    /// Whether a sheet's block is still where the sheet found it; says so if not. Formulas and embeds have no id, the engine
+    /// finds them by path and type: a block a collaborator put above meanwhile moves another one there.
+    private func isStill(_ was: PMNode, at ref: NodeRef) -> Bool {
+        if node(at: ref.path) == was { return true }
+        report(.refused)
+        return false
     }
 
     /// Result of the embed sheet: a new embed as in the web client (`setEmbed`) or a changed link.
@@ -1994,7 +2015,8 @@ final class DocumentModel {
                 "src": .string(link), "provider": .string(provider.rawValue), "align": "center", "width": 800, "height": 600,
             ])
             blockAfterSheet = (node, placement)
-        case .edit(let ref):
+        case .edit(let ref, let was):
+            guard isStill(was, at: ref) else { return }
             Task { await setAttributes(of: ref, ["src": .string(link)]) }
         }
     }

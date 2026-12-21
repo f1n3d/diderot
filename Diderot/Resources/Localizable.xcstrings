@@ -2424,6 +2424,16 @@
         }
       }
     },
+    "Duplicate Equation": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gleichung duplizieren"
+          }
+        }
+      }
+    },
     "Duplicate list": {
       "localizations": {
         "de": {
@@ -2510,16 +2520,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Freigegebene Seite bearbeiten?"
-          }
-        }
-      }
-    },
-    "Edit Equation": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gleichung bearbeiten"
           }
         }
       }

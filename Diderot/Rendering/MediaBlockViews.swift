@@ -522,8 +522,6 @@ struct SubpagesBlockView: View {
                 }
             }
             }
-            // Without the heading's row the first page is at the top right, where the block's "…" shows while editing.
-            .clearOfBlockActions(inset: 12, applies: !showsHeader)
             .selectableByVoiceOver(hidesHeading ? selectBlock : nil)
         }
         .padding(12)
@@ -562,7 +560,6 @@ struct SubpagesBlockView: View {
                 .accessibilityIdentifier("subpages-sort")
             }
         }
-        .clearOfBlockActions(inset: 12)
     }
 
     private func load() async {

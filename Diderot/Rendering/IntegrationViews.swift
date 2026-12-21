@@ -216,7 +216,6 @@ struct IntegrationCardView: View {
             Image(systemName: "arrow.up.right.square").foregroundStyle(.secondary)
         }
         .font(.caption)
-        .clearOfBlockActions(inset: 12)
     }
 
     @ViewBuilder

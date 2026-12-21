@@ -1423,6 +1423,29 @@ struct DocumentModelTests {
         #expect(places.contains(BlockPlace(target: .id("s"), position: .after)) && places.contains(BlockPlace(target: .id("t"), position: .after)))
     }
 
+    /// A formula's and an embed's sheet find their block by its place, as it has no id. Where a collaborator put another one
+    /// there meanwhile, the sheet changes, copies and deletes nothing, and the page says so; it took the other one.
+    @Test(arguments: [false, true]) func sheetLeavesABlockThatTookItsPlace(moved: Bool) async throws {
+        func formula(_ text: String) -> PMNode { PMNode(type: "mathBlock", attrs: ["text": .string(text)]) }
+        let embed = PMNode(type: "embed", attrs: ["src": "https://example.com/a", "provider": "iframe"])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [formula("a"), formula("b"), embed]))
+        let model = try Self.model(engine)
+        let ref = NodeRef(path: [1], node: formula("b")), embedRef = NodeRef(path: [2], node: embed)
+        if moved {
+            engine.sendDocument(PMNode(type: "doc", content: [formula("neu"), formula("a"), formula("b"), embed]))
+            await until { model.node(at: [3]) != nil }
+        }
+        model.applyMathBlock("c", slot: .edit(ref, was: formula("b")))
+        model.duplicateMathBlock(ref, was: formula("b"))
+        model.applyMathBlock(nil, slot: .edit(ref, was: formula("b")))
+        model.applyEmbed(provider: .iframe, link: "https://example.com/b", slot: .edit(embedRef, was: embed))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(engine.attributeValues == (moved ? [] : [["text": "c"], ["src": "https://example.com/b"]]))
+        #expect(engine.inserted.map(\.node) == (moved ? [] : [formula("b")]))
+        #expect(engine.deleted == (moved ? [] : [.path([1], type: "mathBlock")]))
+        #expect(moved == (model.errorMessage != nil))
+    }
+
     /// "/Database" where a database doesn't fit creates no database page on the server (it did, before its block
     /// failed to go in) and says why.
     @Test(.timeLimit(.minutes(1))) func databaseIsCreatedOnlyWhereItFits() async throws {

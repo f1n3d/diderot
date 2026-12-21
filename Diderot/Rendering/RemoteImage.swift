@@ -18,7 +18,7 @@ extension EnvironmentValues {
 
 extension View {
     /// VoiceOver's way to the menu of a media block that shows a stand-in, whose own action loads it: without it, one
-    /// that didn't load couldn't be deleted, as the "…" is gone. Nothing where blocks aren't edited.
+    /// that didn't load couldn't be deleted. Nothing where blocks aren't edited.
     func selectableByVoiceOver(_ select: SelectBlockAction?) -> some View {
         accessibilityActions {
             if let select { Button("Block actions") { select() } }

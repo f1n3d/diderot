@@ -1,7 +1,7 @@
 import SwiftUI
 import DocmostKit
 
-/// A top-level block's "…" and its moving by long-press and drag. A list's items move one by one (`ListNodeView`,
+/// A top-level block's selection and its moving by long-press and drag. A list's items move one by one (`ListNodeView`,
 /// `TaskListNodeView`), as the web's handle takes each item of a list.
 struct BlockDragModifier: ViewModifier {
     let model: DocumentModel
@@ -9,33 +9,24 @@ struct BlockDragModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if PMNode.listTypes.contains(entry.node.type) {
-            content.modifier(BlockActionsModifier(model: model, entry: entry))
+            content
         } else {
-            content.modifier(BlockActionsModifier(model: model, entry: entry)).modifier(BlockMoveModifier(model: model, entry: entry))
+            content.modifier(BlockSelectionModifier(model: model, entry: entry)).modifier(BlockMoveModifier(model: model, entry: entry))
         }
     }
 }
 
-/// Where shown, a block's "…" button offers Duplicate, Delete and edit actions: a formula's and an unknown block's, until
-/// they get theirs elsewhere (BACKLOG.md).
-struct BlockActionsModifier: ViewModifier {
+/// Shows a block selected, with a frame: by a tap, as on the web, with the block's menu over it (`BlockMenu`), or by
+/// Backspace in the line after it. Blocks with a cursor have their actions in the keyboard bar while it is in them
+/// (`EditorToolbar`), a formula has them in its editor and a synced block in its own menu.
+struct BlockSelectionModifier: ViewModifier {
     let model: DocumentModel
     let entry: NodeEntry
-    @State private var showsActions = false
 
-    /// Text gets its actions from the keyboard toolbar, synced blocks from their menu and the blocks a tap selects from
-    /// theirs (`BlockMenu`); others from "…".
-    private var showsMenuButton: Bool {
-        if ["paragraph", "heading", "transclusionSource", "transclusionReference"].contains(entry.node.type) { return false }
-        // In the keyboard bar while the cursor is in them, a code block's in its main row (`EditorToolbar`).
-        if entry.node.type == "codeBlock" || PMNode.barContainerTypes.contains(entry.node.type) { return false }
-        return !Self.selectable.contains(entry.node.type)
-    }
-
-    /// Selected by a tap, as on the web, they show their menu then (`BlockMenu`).
+    /// Selected by a tap.
     private static let selectable: Set<String> = [
-        "image", "video", "drawio", "excalidraw", "pdf", "attachment", "audio", "embed", "horizontalRule", "pageBreak", "subpages",
-        "recentlyUpdated", "itemsByLabel", "linkCard", "integrationCard", "microsoftFile", "microsoftFolder", "base",
+        "image", "video", "drawio", "excalidraw", "pdf", "attachment", "audio", "embed", "youtube", "horizontalRule", "pageBreak",
+        "subpages", "recentlyUpdated", "itemsByLabel", "linkCard", "integrationCard", "microsoftFile", "microsoftFolder", "base",
     ]
 
     private var selects: Bool { model.isEditable && Self.selectable.contains(entry.node.type) }
@@ -57,7 +48,6 @@ struct BlockActionsModifier: ViewModifier {
         // would rebuild every block (formulas re-render, media reload).
         if model.engine != nil {
             content
-                .environment(\.showsBlockActions, model.isEditable && showsMenuButton)
                 .environment(\.selectBlock, selects ? SelectBlockAction { model.selectBlock(entry.ref.path) } : nil)
                 .environment(\.isSelectedBlock, isMarked)
                 .accessibilityAddTraits(isMarked ? .isSelected : [])
@@ -78,25 +68,6 @@ struct BlockActionsModifier: ViewModifier {
                     }
                     .alignmentGuide(.top) { $0[.bottom] + 12 }
                 }
-                .overlay(alignment: .topTrailing) {
-                    if model.isEditable, showsMenuButton {
-                        BlockActionsButton {
-                            model.deactivate()
-                            showsActions = true
-                        }
-                        // On the button: iOS shows the actions as a popover from the view they're attached to.
-                        .confirmationDialog("Block", isPresented: $showsActions, titleVisibility: .hidden) {
-                            switch entry.node.type {
-                            case "mathBlock":
-                                Button("Edit Equation") { model.editorSheet = .mathBlock(.edit(entry.ref), latex: entry.node.string("text") ?? "") }
-                            default:
-                                EmptyView()
-                            }
-                            Button("Duplicate") { Task { await model.duplicate(entry.ref) } }
-                            Button("Delete", role: .destructive) { Task { await model.delete(entry.ref) } }
-                        }
-                    }
-                }
         } else {
             content
         }
@@ -113,7 +84,7 @@ struct BlockMoveModifier: ViewModifier {
     @State private var insertBefore = true
 
     func body(content: Content) -> some View {
-        // By `engine`, as the "…" (`BlockActionsModifier`).
+        // By `engine`, as the selection (`BlockSelectionModifier`).
         if model.engine != nil {
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }

@@ -222,10 +222,10 @@ enum EditorSheet: Identifiable, Equatable {
         case edit(ref: NodeRef, index: Int, atom: PMNode)
     }
 
-    /// Block target: insert a new one or change an existing one.
+    /// Block target: insert a new one or change an existing one, as it was when the sheet opened.
     enum BlockSlot: Equatable {
         case insert(BlockPlacement)
-        case edit(NodeRef)
+        case edit(NodeRef, was: PMNode)
     }
 
     case status(AtomTarget, text: String, color: String)

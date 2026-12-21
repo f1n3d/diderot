@@ -2231,9 +2231,8 @@ import XCTest
     }
 
     /// A Draw.io block and a divider put into a callout with "/" go on their own, each from its menu, which a tap shows,
-    /// as on the web (test119, test121). Only the callout had a "…", and a PDF inserted into it could only go with the
-    /// callout. The script checks that the callout with "Kasten<stamp>" is on the page, without the diagram and the
-    /// divider.
+    /// as on the web (test119, test121). A PDF inserted into a callout could once only go with the callout. The script
+    /// checks that the callout with "Kasten<stamp>" is on the page, without the diagram and the divider.
     func test116_BlocksInACalloutDeleteOnTheirOwn() {
         let app = launchPage()
         _ = appendParagraph(app)
@@ -2251,18 +2250,13 @@ import XCTest
         _ = activeEditor(app)
         finishEditing(app)
         Thread.sleep(forTimeInterval: 1.0)
-        // The page's last diagram, this test's: test36's can be on the page too. The callout's "…" sits above it, the
-        // divider below it.
-        let menus = app.buttons.matching(identifier: "block-actions")
+        // The page's last diagram, this test's: test36's can be on the page too. The divider is below it.
         guard let diagram = placeholders.allElementsBoundByIndex.max(by: { $0.frame.minY < $1.frame.minY }) else { return XCTFail("No diagram") }
-        XCTAssertFalse(menus.allElementsBoundByIndex.contains { abs($0.frame.minY - diagram.frame.minY) < 2 && $0.frame.intersects(diagram.frame) },
-                       "The diagram in the callout has a “…”")
         // Looked up when needed: the page moves when its end gets shorter.
         func belowDiagram(_ query: XCUIElementQuery) -> [XCUIElement] {
             query.allElementsBoundByIndex.filter { $0.frame.midY > diagram.frame.maxY }
         }
         let rules = app.descendants(matching: .any).matching(identifier: "divider")
-        XCTAssertTrue(belowDiagram(menus).isEmpty, "The divider in the callout has a “…”")
         guard let rule = belowDiagram(rules).min(by: { $0.frame.midY < $1.frame.midY }) else { return XCTFail("No divider below the diagram in the callout") }
         snapshot(app, "116-blocks-in-callout")
         rule.tap()
@@ -2285,8 +2279,7 @@ import XCTest
 
     /// Backspace at the start of a line right after a divider removes the divider, as on the web, and the line keeps its
     /// text. In an empty line the first Backspace marks the divider (the web selects it) and the line keeps the keyboard;
-    /// the second removes it. The divider has no "…". The script checks that Linie<stamp> follows Vor<stamp> right after
-    /// it.
+    /// the second removes it. The script checks that Linie<stamp> follows Vor<stamp> right after it.
     func test117_BackspaceRemovesTheBlockBefore() {
         let app = launchPage()
         var editor = appendParagraph(app)
@@ -2303,7 +2296,6 @@ import XCTest
         }
         func dividers() -> Int { between(app.descendants(matching: .any).matching(identifier: "divider")).count }
         XCTAssertEqual(dividers(), 1, "No divider between Vor\(stamp) and the new line")
-        XCTAssertTrue(between(app.buttons.matching(identifier: "block-actions")).isEmpty, "The divider has a “…”")
         editor.typeText(XCUIKeyboardKey.delete.rawValue)
         Thread.sleep(forTimeInterval: 1.0)
         snapshot(app, "117-marked")
@@ -2332,7 +2324,7 @@ import XCTest
         waitForSync(app)
     }
 
-    /// An image has the web's menu instead of a "…": a tap selects it and ends editing, so the keyboard goes, and the menu
+    /// An image has the web's menu: a tap selects it and ends editing, so the keyboard goes, and the menu
     /// shows over it. It aligns the image, saves alt text as the web cleans it, duplicates the image, shows it full
     /// screen, as a double tap does, and deletes it ("Fixture: Bildmenü", made anew each run by Tools/run-uitests.sh).
     /// The script checks that the page holds the image and its copy, aligned left with the alt text "Erstes<stamp> mit
@@ -2343,8 +2335,6 @@ import XCTest
         let app = launchScriptPage(page)
         let first = app.buttons["Erstes\(stamp)"]
         XCTAssertTrue(first.waitForExistence(timeout: 20), "The first image doesn't load")
-        XCTAssertFalse(app.buttons.matching(identifier: "block-actions").allElementsBoundByIndex.contains { $0.frame.intersects(first.frame) },
-                       "The image has a “…”")
         _ = edit(app, blockContaining: "Über den Bildern")
         first.tap()
         let menu = element(app, "image-menu")
@@ -2402,7 +2392,7 @@ import XCTest
         waitForSync(app)
     }
 
-    /// A video and a diagram have the web's menus instead of a "…", as the image (test118): a tap selects them and ends
+    /// A video and a diagram have the web's menus, as the image (test118): a tap selects them and ends
     /// editing, and the menu shows over them. The video's aligns it and saves alt text; the diagram's aligns it,
     /// duplicates it, shows it full screen, as a double tap does, and deletes the copy ("Fixture: Medienmenü", made anew
     /// each run by Tools/run-uitests.sh). The script checks that the page holds the video, aligned left with the alt text
@@ -2415,9 +2405,6 @@ import XCTest
         let top = line("Über den Medien"), middle = line("Mitte"), bottom = line("Unter den Medien")
         let diagrams = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Diagramm\(stamp)"))
         XCTAssertTrue(diagrams.firstMatch.waitForExistence(timeout: 20), "The diagram doesn't load")
-        XCTAssertFalse(app.buttons.matching(identifier: "block-actions").allElementsBoundByIndex.contains {
-            $0.frame.midY > top.frame.maxY && $0.frame.midY < bottom.frame.minY
-        }, "The video or the diagram has a “…”")
         // Between the lines around it: the video is no element of its own for the test, a player is in it.
         func tap(between upper: XCUIElement, and lower: XCUIElement) {
             let y = (upper.frame.maxY + lower.frame.minY) / 2
@@ -2484,8 +2471,8 @@ import XCTest
         waitForSync(app)
     }
 
-    /// A PDF, an attachment, an audio and an embed have the web's menus instead of a "…", as images (test118), videos
-    /// and diagrams (test119): a tap selects them and ends editing, and the menu shows over them. The PDF's converts it
+    /// A PDF, an attachment, an audio and an embed have the web's menus, as images (test118), videos and diagrams
+    /// (test119): a tap selects them and ends editing, and the menu shows over them. The PDF's converts it
     /// to an attachment; the attachment's, a PDF file, embeds it as a PDF, whose "Open" shows it full screen; the audio's
     /// duplicates it, and the copy's deletes the copy; the embed's offers its page and copies and changes its link; one
     /// without a link has "Add Link" and goes by "Delete", as a PDF whose upload stalled does ("Fixture: Dateimenü", made
@@ -2496,8 +2483,6 @@ import XCTest
         let app = launchScriptPage(page)
         let middle = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Mitte'")).firstMatch
         XCTAssertTrue(middle.waitForExistence(timeout: 20), "The page doesn't load")
-        let menus = app.buttons.matching(identifier: "block-actions")
-        XCTAssertEqual(menus.count, 0, "A file has a “…”")
         let opens = app.buttons.matching(identifier: "pdf-open")
         let cards = app.descendants(matching: .any).matching(identifier: "attachment-card")
         XCTAssertTrue(opens.firstMatch.waitForExistence(timeout: 20), "The PDF doesn't load")
@@ -2587,13 +2572,12 @@ import XCTest
         XCTAssertTrue(stalled.waitForNonExistence(timeout: 5), "“Delete” leaves the stalled upload")
         XCTAssertTrue(scrollTo(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Unter den Dateien'")).firstMatch, in: app),
                       "The page's last line isn't there")
-        XCTAssertEqual(menus.count, 0, "A file has a “…”")
         snapshot(app, "120-done")
         waitForSync(app)
     }
 
-    /// Lists, quotes, toggles and tables have their actions in the keyboard bar while the cursor is in them, and no "…": a
-    /// button for each around the cursor, the nearest first (a nested list counts as its list), opens a row with Duplicate
+    /// Lists, quotes, toggles and tables have their actions in the keyboard bar while the cursor is in them: a button for
+    /// each around the cursor, the nearest first (a nested list counts as its list), opens a row with Duplicate
     /// and Delete for the whole block, as "Table" has the table's; a bullet list's copy joins it. Back in a line after the
     /// keyboard went, the bar starts with its main row ("Fixture: Blockleiste", made anew each run by Tools/run-uitests.sh).
     /// The script checks the blocks left.
@@ -2603,7 +2587,6 @@ import XCTest
         let app = launchScriptPage(page)
         let quote = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Zitat\(stamp)")).firstMatch
         XCTAssertTrue(quote.waitForExistence(timeout: 20), "The page doesn't load")
-        XCTAssertEqual(app.buttons.matching(identifier: "block-actions").count, 0, "A block has a “…”")
 
         // In the toggle's list: the list's button, then the toggle's.
         _ = edit(app, blockContaining: "Innen\(stamp)")
@@ -2643,7 +2626,7 @@ import XCTest
     }
 
     /// Callouts, columns and tabs have their actions in the keyboard bar while the cursor is in them, as lists and quotes
-    /// (test122), and no "…" and no bar of their own above them: the callout's row sets its type, and each row duplicates
+    /// (test122): the callout's row sets its type, and each row duplicates
     /// and deletes the whole block. A table in a tab has its button before the tabs'. A tap on a Mermaid diagram opens its
     /// code, whose trash deletes it. Columns without a line for the cursor have their actions in the menu of a block in
     /// them ("Fixture: Kastenleiste", made anew each run by Tools/run-uitests.sh). The script checks the blocks left.
@@ -2653,7 +2636,6 @@ import XCTest
         let app = launchScriptPage(page)
         let callout = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Hinweis\(stamp)")).firstMatch
         XCTAssertTrue(callout.waitForExistence(timeout: 20), "The page doesn't load")
-        XCTAssertEqual(app.buttons.matching(identifier: "block-actions").count, 0, "A block has a “…”")
 
         _ = edit(app, blockContaining: "Hinweis\(stamp)")
         tapToolbarButton(app, "editor-callout")
@@ -2728,8 +2710,77 @@ import XCTest
         waitForSync(app)
     }
 
+    /// A tap on a formula opens its editor, which also duplicates it, as the page has it (not with something typed first),
+    /// and deletes it. A block of the type `youtube`, which the web made before its embeds, has an embed's menu, but for
+    /// changing its link. A callout with only a formula and columns with only synced blocks, which have no line for the
+    /// cursor, have their actions in the formula's editor and in the synced block's menu ("Fixture: Formelmenü", made anew
+    /// each run by Tools/run-uitests.sh). The script checks the blocks left.
+    func test124_FormulaEditorAndYouTubeMenu() throws {
+        let page = environment["DOCMOST_UITEST_MATH_PAGE"] ?? ""
+        try XCTSkipIf(page.isEmpty, "No page for the formula's editor (Tools/run-uitests.sh)")
+        let app = launchScriptPage(page)
+        let formulas = app.descendants(matching: .any).matching(identifier: "math-block")
+        XCTAssertTrue(formulas.firstMatch.waitForExistence(timeout: 20), "The page doesn't load")
+        func expect(_ count: Int, _ message: String) {
+            let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", count), object: formulas)
+            XCTAssertEqual(XCTWaiter().wait(for: [counted], timeout: 10), .completed, message)
+        }
+        let latex = element(app, "math-latex"), duplicate = app.buttons["math-duplicate"]
+        // The callout's formula is the last one.
+        formulas.firstMatch.tap()
+        XCTAssertTrue(duplicate.waitForExistence(timeout: 8), "The formula's editor has no “Duplicate Equation”")
+        snapshot(app, "124-editor")
+        duplicate.tap()
+        XCTAssertTrue(latex.waitForNonExistence(timeout: 5), "“Duplicate Equation” leaves the editor open")
+        expect(3, "“Duplicate Equation” doesn't copy the formula")
+
+        formulas.element(boundBy: 1).tap()
+        XCTAssertTrue(latex.waitForExistence(timeout: 8), "A tap on the copy doesn't open its editor")
+        latex.typeText("+1")
+        XCTAssertFalse(duplicate.isEnabled, "“Duplicate Equation” would drop what was typed")
+        app.buttons["math-apply"].tap()
+        XCTAssertTrue(latex.waitForNonExistence(timeout: 5), "“Done” leaves the editor open")
+        formulas.firstMatch.tap()
+        let delete = app.buttons["math-delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 8), "The formula's editor has no “Delete Equation”")
+        delete.tap()
+        expect(2, "“Delete Equation” leaves the formula")
+
+        let video = app.buttons.matching(NSPredicate(format: "label == 'YouTube'"))
+        XCTAssertTrue(scrollTo(video.firstMatch, in: app), "The YouTube block isn't on the page")
+        video.firstMatch.tap()
+        XCTAssertTrue(element(app, "embed-menu").waitForExistence(timeout: 5), "A tap on the YouTube block shows no menu")
+        XCTAssertTrue(app.buttons["embed-open"].exists && app.buttons["embed-copy"].exists, "The YouTube block's menu lacks its link")
+        XCTAssertFalse(app.buttons["embed-edit"].exists, "The YouTube block offers to change its link, which the engine refuses")
+        snapshot(app, "124-youtube-menu")
+        app.buttons["embed-duplicate"].tap()
+        let copied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: video)
+        XCTAssertEqual(XCTWaiter().wait(for: [copied], timeout: 10), .completed, "“Duplicate” doesn't copy the YouTube block")
+
+        let boxed = formulas.element(boundBy: 1)
+        XCTAssertTrue(scrollTo(boxed, in: app), "The formula in the callout isn't on the page")
+        boxed.tap()
+        let deleteBox = button(app, labels: ["Delete callout", "Hinweis löschen"])
+        XCTAssertTrue(deleteBox.waitForExistence(timeout: 8), "The formula's editor lacks the actions of the callout around it")
+        snapshot(app, "124-callout")
+        deleteBox.tap()
+        XCTAssertTrue(latex.waitForNonExistence(timeout: 5), "“Delete callout” leaves the editor open")
+        expect(1, "“Delete callout” in the formula's editor leaves the callout")
+        let menus = app.buttons.matching(identifier: "synced-reference-menu")
+        XCTAssertTrue(scrollTo(menus.firstMatch, in: app), "The synced blocks aren't on the page")
+        XCTAssertEqual(menus.count, 2)
+        menus.firstMatch.tap()
+        let copyBox = button(app, labels: ["Duplicate columns", "Spalten duplizieren"])
+        XCTAssertTrue(copyBox.waitForExistence(timeout: 5), "The synced block's menu lacks the actions of the columns around it")
+        snapshot(app, "124-synced-menu")
+        copyBox.tap()
+        let doubled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 4"), object: menus)
+        XCTAssertEqual(XCTWaiter().wait(for: [doubled], timeout: 10), .completed, "“Duplicate columns” in the synced block's menu doesn't copy the columns")
+        waitForSync(app)
+    }
+
     /// A divider, a page break, page lists, link and integration cards, SharePoint blocks and an embedded database have
-    /// the web's menus instead of a "…", as files and embeds (test120): a tap selects one (a page list by a tap beside its
+    /// the web's menus, as files and embeds (test120): a tap selects one (a page list by a tap beside its
     /// pages, a divider by one in the space above its line too) and ends editing, and the menu shows over it. The
     /// divider's duplicates it and deletes it; the page break's, the link card's (which opens its page), the subpages',
     /// the pages by label's and the SharePoint file's delete them; the integration card's shows it as its link; the
@@ -2741,8 +2792,6 @@ import XCTest
         let app = launchScriptPage(page)
         let middle = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Mitte'")).firstMatch
         XCTAssertTrue(middle.waitForExistence(timeout: 20), "The page doesn't load")
-        let menus = app.buttons.matching(identifier: "block-actions")
-        XCTAssertEqual(menus.count, 0, "A block has a “…”")
         _ = edit(app, blockContaining: "Über den Blöcken")
 
         let dividers = app.descendants(matching: .any).matching(identifier: "divider")
@@ -2835,7 +2884,6 @@ import XCTest
         XCTAssertTrue(toast.waitForExistence(timeout: 5), "“Copy Link” says nothing")
         XCTAssertTrue(scrollTo(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Unter den Blöcken'")).firstMatch, in: app),
                       "The page's last line isn't there")
-        XCTAssertEqual(menus.count, 0, "A block has a “…”")
         snapshot(app, "121-done")
         waitForSync(app)
     }

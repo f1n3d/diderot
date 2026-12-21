@@ -115,6 +115,7 @@ struct SyncedBlockNodeView: View {
                             Task { await model.unsyncSource(ref) }
                         }
                         Button("Delete Synced Block", systemImage: "trash", role: .destructive) { confirmsDelete = true }
+                        ContainerActions(model: model, path: ref.path)
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .padding(4)
@@ -188,6 +189,7 @@ struct SyncedReferenceNodeView: View {
                             Task { await model.delete(ref) }
                         }
                         .disabled(isUnsyncing)
+                        ContainerActions(model: model, path: ref.path)
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .padding(4)
@@ -355,7 +357,7 @@ struct MathBlockNodeView: View {
                     .contentShape(Rectangle())
                     .onTapGesture {
                         model.deactivate()
-                        model.editorSheet = .mathBlock(.edit(ref), latex: latex)
+                        model.editorSheet = .mathBlock(.edit(ref, was: node), latex: latex)
                     }
                     .accessibilityAddTraits(.isButton)
                     .accessibilityLabel(Text("Edit equation"))
@@ -394,7 +396,7 @@ struct EmbedNodeView: View {
 
     private func addLink(_ provider: EmbedProvider) {
         model.deactivate()
-        model.editorSheet = .embed(.edit(ref), provider: provider, link: "")
+        model.editorSheet = .embed(.edit(ref, was: node), provider: provider, link: "")
     }
 }
 

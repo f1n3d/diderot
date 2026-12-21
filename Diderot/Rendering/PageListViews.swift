@@ -130,7 +130,7 @@ private struct PageListFrame<Item: Sendable, Rows: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let heading {
-                Text(heading).font(.subheadline.weight(.semibold)).clearOfBlockActions(inset: 12).selectableByVoiceOver(selectBlock)
+                Text(heading).font(.subheadline.weight(.semibold)).selectableByVoiceOver(selectBlock)
             }
             Group {
             if let message {
@@ -153,8 +153,6 @@ private struct PageListFrame<Item: Sendable, Rows: View>: View {
                 }
             }
             }
-            // Without a heading the first row is at the top right, where the block's "…" shows while editing.
-            .clearOfBlockActions(inset: 12, applies: heading == nil)
             .selectableByVoiceOver(heading == nil ? selectBlock : nil)
         }
         .padding(12)
