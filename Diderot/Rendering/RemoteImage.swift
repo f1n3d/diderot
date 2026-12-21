@@ -22,6 +22,19 @@ extension View {
             if let select { Button("Block actions") { select() } }
         }
     }
+
+    /// A card that a tap selects while editing, as the web selects the block, and its menu shows (`MediaMenu`); a double
+    /// tap does what a tap does while reading (`open`, named `openTitle` for VoiceOver, whose activation selects).
+    func selectsBlock(_ select: SelectBlockAction, hint: Text, open openTitle: Text, _ open: @escaping () -> Void) -> some View {
+        contentShape(Rectangle())
+            .onTapGesture(count: 2, perform: open)
+            .simultaneousGesture(TapGesture().onEnded { select() })
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(hint)
+            .accessibilityAction { select() }
+            .accessibilityAction(named: openTitle, open)
+    }
 }
 
 /// Image from page content: reserves space from its attributes, loads via `MediaLoader`.

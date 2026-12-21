@@ -33,15 +33,16 @@ struct AttachmentDownloadTests {
     }
 
     /// A collaborator's block above makes the card anew while its file loads: the new card shows that the file loads,
-    /// and a tap on it doesn't download it again. It showed the download arrow, and the tap started a second download,
-    /// which replaced the file under the first one's preview.
+    /// and opening it doesn't download it again. It showed the download arrow, and opening it started a second download,
+    /// which replaced the file under the first one's preview. The page is edited: there VoiceOver opens the card by its
+    /// action "Open", as a double tap does, and activating it selects it, as a tap does.
     @Test func aCardMadeAnewKeepsItsDownload() async throws {
         let server = URL(string: "https://card-anew.docmost.invalid")!
         let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [Self.attachment]))
         let (window, _) = try show(try page(server: server, engine: engine))
         defer { window.isHidden = true }
         let card = try #require(await element(in: window) { $0.hasPrefix("Film.mov") })
-        #expect(card.accessibilityActivate())
+        #expect(Self.open(card))
         #expect(await until { SlowFileURLProtocol.downloads(server).started == 1 })
         #expect(await until { Self.showsLoading(card) }, "the card's spinner")
 
@@ -51,9 +52,17 @@ struct AttachmentDownloadTests {
         let anew = try #require(await element(in: window) { $0.hasPrefix("Film.mov") })
         #expect(anew !== card, "the card made anew")
         #expect(Self.showsLoading(anew), "the new card's spinner")
-        #expect(anew.accessibilityActivate())
+        #expect(Self.open(anew))
         try await Task.sleep(for: .milliseconds(500))
         #expect(SlowFileURLProtocol.downloads(server).started == 1)
+    }
+
+    /// Runs the card's VoiceOver action "Open".
+    private static func open(_ card: NSObject) -> Bool {
+        guard let action = card.accessibilityCustomActions?.first(where: { ["Open", "Öffnen"].contains($0.name) }),
+              let handler = action.actionHandler
+        else { return false }
+        return handler(action)
     }
 
     /// Whether the card shows its spinner: VoiceOver hears a spinning `ProgressView` as updating often.

@@ -2170,6 +2170,12 @@ final class DocumentModel {
         await replace(ref) { _ in nodes }
     }
 
+    /// A PDF to an attachment, or an attachment to a PDF or an audio block (`NodeFactory.fileBlock`), with its file;
+    /// refused when the block isn't one of those any more.
+    func convertFile(_ ref: NodeRef, to type: String) async {
+        await replace(ref) { NodeFactory.fileBlock(type, from: $0).map { [$0] } }
+    }
+
     /// Replaces a block with others made from it as the engine holds it now (`currentBlock`), so they keep what a
     /// collaborator typed in it since; refused when `build` makes nothing of it.
     private func replace(_ ref: NodeRef, building build: (PMNode) -> [PMNode]?) async {

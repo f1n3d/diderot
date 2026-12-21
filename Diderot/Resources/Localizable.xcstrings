@@ -566,6 +566,16 @@
         }
       }
     },
+    "Add Link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link hinzufügen"
+          }
+        }
+      }
+    },
     "Add Option “%@”": {
       "localizations": {
         "de": {
@@ -1584,6 +1594,16 @@
         }
       }
     },
+    "Convert to Attachment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Anhang umwandeln"
+          }
+        }
+      }
+    },
     "Copied": {
       "localizations": {
         "de": {
@@ -2194,6 +2214,16 @@
         }
       }
     },
+    "Double-tap to add the link.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doppelt tippen, um den Link einzutragen."
+          }
+        }
+      }
+    },
     "Double-tap to dismiss.": {
       "localizations": {
         "de": {
@@ -2464,6 +2494,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ einbetten"
+          }
+        }
+      }
+    },
+    "Embed as Audio": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Audio einbetten"
+          }
+        }
+      }
+    },
+    "Embed as PDF": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als PDF einbetten"
           }
         }
       }
@@ -4871,6 +4921,16 @@
         }
       }
     },
+    "PDF": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF"
+          }
+        }
+      }
+    },
     "PDF could not be loaded.": {
       "localizations": {
         "de": {
@@ -5791,6 +5851,36 @@
         }
       }
     },
+    "Shows the attachment's actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die Aktionen des Anhangs"
+          }
+        }
+      }
+    },
+    "Shows the audio's actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die Aktionen des Audios"
+          }
+        }
+      }
+    },
+    "Shows the embed's actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die Aktionen der Einbettung"
+          }
+        }
+      }
+    },
     "SIEM destination %@ is failing": {
       "localizations": {
         "de": {
@@ -6601,16 +6691,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Foto aufnehmen"
-          }
-        }
-      }
-    },
-    "Tap to add the link.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tippen, um den Link einzutragen."
           }
         }
       }

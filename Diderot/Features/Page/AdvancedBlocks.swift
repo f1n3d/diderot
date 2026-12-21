@@ -419,14 +419,7 @@ struct DiagramNodeView: View {
             )
             if let selectBlock {
                 card
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { draw() }
-                    .simultaneousGesture(TapGesture().onEnded { selectBlock() })
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityHint(Text("Shows the diagram's actions"))
-                    .accessibilityAction { selectBlock() }
-                    .accessibilityAction(named: Text("Edit in Web Editor")) { draw() }
+                    .selectsBlock(selectBlock, hint: Text("Shows the diagram's actions"), open: Text("Edit in Web Editor"), draw)
                     .accessibilityIdentifier("diagram-placeholder")
             } else {
                 card.accessibilityIdentifier("diagram-placeholder")
@@ -480,21 +473,30 @@ struct EmbedNodeView: View {
     let model: DocumentModel
     let node: PMNode
     let ref: NodeRef
+    @Environment(\.selectBlock) private var selectBlock
 
     var body: some View {
         let provider = EmbedProvider(rawValue: node.string("provider") ?? "") ?? .iframe
         if (node.string("src") ?? "").isEmpty, model.isEditable {
-            Button {
-                model.deactivate()
-                model.editorSheet = .embed(.edit(ref), provider: provider, link: "")
-            } label: {
-                PlaceholderCard(icon: provider.symbol, title: String(localized: "Embed \(provider.name)"),
-                                detail: String(localized: "Tap to add the link."))
+            let card = PlaceholderCard(icon: provider.symbol, title: String(localized: "Embed \(provider.name)"),
+                                       detail: String(localized: "Double-tap to add the link."))
+            // A tap selects it, its menu adds the link or deletes it: on the web only the keyboard deletes one without a
+            // link. A double tap asks for the link, as the web's tap does.
+            if let selectBlock {
+                card
+                    .selectsBlock(selectBlock, hint: Text("Shows the embed's actions"), open: Text("Add Link")) { addLink(provider) }
+                    .accessibilityIdentifier("embed-placeholder")
+            } else {
+                card.accessibilityIdentifier("embed-placeholder")
             }
-            .buttonStyle(.plain)
         } else {
             ReaderNodeView(node: node)
         }
+    }
+
+    private func addLink(_ provider: EmbedProvider) {
+        model.deactivate()
+        model.editorSheet = .embed(.edit(ref), provider: provider, link: "")
     }
 }
 

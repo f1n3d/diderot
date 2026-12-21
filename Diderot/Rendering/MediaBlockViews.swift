@@ -145,8 +145,8 @@ struct VideoBlockView: View {
                                 detail: String(localized: "Media unavailable."))
             }
         }
-        // While editing, a tap selects the video, as on the web, and its menu shows (`MediaMenu`); once it is selected its
-        // player takes the taps, and so does the button of one from another server.
+        // While editing, a tap selects the video or the audio, as on the web, and its menu shows (`MediaMenu`); once it is
+        // selected its player takes the taps, and so does the button of one from another server.
         .overlay {
             if let selectBlock, !isSelected {
                 Color.clear
@@ -155,7 +155,7 @@ struct VideoBlockView: View {
                     .accessibilityElement()
                     .accessibilityLabel(media.alt ?? media.name ?? media.kind.title)
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityHint(Text("Shows the video's actions"))
+                    .accessibilityHint(media.kind == .audio ? Text("Shows the audio's actions") : Text("Shows the video's actions"))
                     .accessibilityAction { selectBlock() }
             }
         }
@@ -197,6 +197,7 @@ struct PDFBlockView: View {
     let media: MediaBlock
     @Environment(\.renderContext) private var context
     @Environment(\.presentFromPage) private var presentFromPage
+    @Environment(\.selectBlock) private var selectBlock
     @State private var document: PDFDocument?
     @State private var standIn = MediaStandIn.loading
     @State private var gate = MediaGate()
@@ -205,20 +206,30 @@ struct PDFBlockView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let document {
-                // A tap opens the full-screen view, also on a link: links open there.
-                PDFKitView(document: document, followsLinks: false)
+                // A tap opens the full-screen view, also on a link: links open there. While editing, a tap selects the
+                // PDF, as on the web, and "Open" shows it full screen; the preview keeps its own scrolling and zooming.
+                let preview = PDFKitView(document: document, followsLinks: false)
                     .frame(height: 360)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(.separator)))
-                    .onTapGesture { openFullScreen() }
+                if let selectBlock {
+                    preview.simultaneousGesture(TapGesture().onEnded { selectBlock() })
+                } else {
+                    preview.onTapGesture { openFullScreen() }
+                }
                 HStack {
                     Label(media.name ?? "PDF", systemImage: "doc.richtext").font(.caption).foregroundStyle(.secondary)
+                        // VoiceOver's way to its menu: activating the preview goes to the PDF, not to the tap that selects it.
+                        .selectableByVoiceOver(selectBlock)
                     Spacer()
-                    Button("Open") { openFullScreen() }.font(.caption)
+                    Button("Open") { openFullScreen() }.font(.caption).accessibilityIdentifier("pdf-open")
                 }
             } else {
+                // Also one that didn't load: its menu deletes it.
                 MediaStandInCard(standIn: standIn, icon: "doc.richtext", title: media.name ?? "PDF",
                                  failure: String(localized: "PDF could not be loaded."), size: media.size, gate: $gate)
+                    .simultaneousGesture(TapGesture().onEnded { selectBlock?() }, including: selectBlock == nil ? .subviews : .all)
+                    .selectableByVoiceOver(selectBlock)
             }
         }
         .task(id: gate) { await load() }
@@ -312,6 +323,7 @@ struct AttachmentBlockView: View {
     @Environment(\.renderContext) private var context
     @Environment(\.presentFromPage) private var presentFromPage
     @Environment(\.startDownload) private var startDownload
+    @Environment(\.selectBlock) private var selectBlock
     @State private var localURL: URL?
     @State private var isDownloading = false
     @State private var errorMessage: String?
@@ -320,21 +332,29 @@ struct AttachmentBlockView: View {
     private var file: String { media.attachmentId ?? media.src ?? "" }
 
     var body: some View {
-        Button {
-            // From the page where it can (`keepsDownloads`): leaving the page stops the download, and this view made
-            // anew (a collaborator's block above) doesn't. The new one shows it and doesn't start it again.
-            if let startDownload { startDownload(file) { await open() } } else { Task { await open() } }
-        } label: {
-            PlaceholderCard(icon: "paperclip", title: media.name ?? String(localized: "Attachment"), detail: detail, titleLineLimit: 2) {
-                if startDownload?.isRunning(file) ?? isDownloading {
-                    ProgressView()
-                } else {
-                    Image(systemName: "arrow.down.circle").foregroundStyle(.secondary)
-                }
+        let card = PlaceholderCard(icon: "paperclip", title: media.name ?? String(localized: "Attachment"), detail: detail, titleLineLimit: 2) {
+            if startDownload?.isRunning(file) ?? isDownloading {
+                ProgressView()
+            } else {
+                Image(systemName: "arrow.down.circle").foregroundStyle(.secondary)
             }
         }
-        .buttonStyle(.plain)
+        Group {
+            // While editing, a tap selects it, as on the web, and its menu downloads it; a double tap opens it.
+            if let selectBlock {
+                card.selectsBlock(selectBlock, hint: Text("Shows the attachment's actions"), open: Text("Open"), start)
+            } else {
+                Button(action: start) { card }.buttonStyle(.plain)
+            }
+        }
+        .accessibilityIdentifier("attachment-card")
         .quickLookPreview($localURL)
+    }
+
+    private func start() {
+        // From the page where it can (`keepsDownloads`): leaving the page stops the download, and this view made anew (a
+        // collaborator's block above) doesn't. The new one shows it and doesn't start it again.
+        if let startDownload { startDownload(file) { await open() } } else { Task { await open() } }
     }
 
     private var detail: String {
@@ -370,16 +390,21 @@ struct AttachmentBlockView: View {
     }
 }
 
-/// A file another client is still uploading, as the web shows it: its name beside a spinner, and nothing to tap until
+/// A file another client is still uploading, as the web shows it: its name beside a spinner, and nothing to open until
 /// the file is there. A PDF said it could not be loaded, which a tap couldn't help. If the uploader's tab closed
-/// mid-upload, the web too shows it uploading for good.
+/// mid-upload, the web too shows it uploading for good: while editing, a tap selects it, as the other files, and its
+/// menu deletes it.
 struct UploadingCard: View {
     let media: MediaBlock
+    @Environment(\.selectBlock) private var selectBlock
 
     var body: some View {
         PlaceholderCard(icon: icon, title: title, detail: size, titleLineLimit: 2) {
             ProgressView()
         }
+        .simultaneousGesture(TapGesture().onEnded { selectBlock?() }, including: selectBlock == nil ? .subviews : .all)
+        .accessibilityElement(children: .combine)
+        .selectableByVoiceOver(selectBlock)
     }
 
     private var title: String {
@@ -406,6 +431,7 @@ struct UploadingCard: View {
 struct EmbedBlockView: View {
     let media: MediaBlock
     @Environment(\.openURL) private var openURL
+    @Environment(\.selectBlock) private var selectBlock
 
     private var url: URL? { media.src.flatMap(ContentLinkRouter.contentURL) }
 
@@ -422,17 +448,26 @@ struct EmbedBlockView: View {
     }
 
     var body: some View {
-        Button {
-            if let url { openURL(url) }
-        } label: {
-            PlaceholderCard(icon: media.kind == .youtube || media.provider == "youtube" ? "play.rectangle" : "rectangle.on.rectangle",
-                            title: providerName ?? String(localized: "Embed"), detail: url?.absoluteString, detailLineLimit: 1) {
-                Image(systemName: "arrow.up.right.square").foregroundStyle(.secondary)
-            }
+        let card = PlaceholderCard(icon: media.kind == .youtube || media.provider == "youtube" ? "play.rectangle" : "rectangle.on.rectangle",
+                                   title: providerName ?? String(localized: "Embed"), detail: url?.absoluteString, detailLineLimit: 1) {
+            Image(systemName: "arrow.up.right.square").foregroundStyle(.secondary)
         }
-        .buttonStyle(.plain)
-        .disabled(url == nil)
-        .accessibilityLabel(providerName.map { Text("\($0) embed, opens in browser") } ?? Text("Embed, opens in browser"))
+        // While editing, a tap selects it, as on the web, and its menu opens it, copies or changes its link; a double tap
+        // opens it.
+        if let selectBlock {
+            card
+                .selectsBlock(selectBlock, hint: Text("Shows the embed's actions"), open: Text("Open"), open)
+                .accessibilityLabel(providerName ?? String(localized: "Embed"))
+        } else {
+            Button(action: open) { card }
+                .buttonStyle(.plain)
+                .disabled(url == nil)
+                .accessibilityLabel(providerName.map { Text("\($0) embed, opens in browser") } ?? Text("Embed, opens in browser"))
+        }
+    }
+
+    private func open() {
+        if let url { openURL(url) }
     }
 }
 

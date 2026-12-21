@@ -47,14 +47,14 @@ struct BlockActionsModifier: ViewModifier {
     private var corner: Alignment { entry.node.type == "horizontalRule" ? .trailing : .topTrailing }
 
     /// Selected by a tap, as on the web, they show their menu then (`MediaMenu`).
-    private static let selectable: Set<String> = ["image", "video", "drawio", "excalidraw"]
+    private static let selectable: Set<String> = ["image", "video", "drawio", "excalidraw", "pdf", "attachment", "audio", "embed"]
 
     private var selects: Bool { model.isEditable && Self.selectable.contains(entry.node.type) }
 
     private var isMarked: Bool { model.markedBlockPath == entry.ref.path }
 
     /// The menu over the block's side: the web's sits centered over the image, video or diagram, which is as wide as it
-    /// is here or narrower.
+    /// is here or narrower; over a file or an embed, which have no alignment here, centered too.
     private var menuAlignment: Alignment {
         switch entry.node.string("align") {
         case "left": .topLeading
@@ -73,7 +73,7 @@ struct BlockActionsModifier: ViewModifier {
                 .environment(\.isSelectedBlock, isMarked)
                 .accessibilityAddTraits(isMarked ? .isSelected : [])
                 // Marked by Backspace in the empty line after it, as the web selects it: the next Backspace removes it.
-                // Images, videos and diagrams are also marked by a tap.
+                // Media, files and embeds are also marked by a tap.
                 .overlay {
                     if isMarked {
                         RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2).padding(-4)
@@ -98,11 +98,6 @@ struct BlockActionsModifier: ViewModifier {
                         // On the button: iOS shows the actions as a popover from the view they're attached to.
                         .confirmationDialog("Block", isPresented: $showsActions, titleVisibility: .hidden) {
                             switch entry.node.type {
-                            case "embed":
-                                Button("Change Link") {
-                                    let provider = EmbedProvider(rawValue: entry.node.string("provider") ?? "") ?? .iframe
-                                    model.editorSheet = .embed(.edit(entry.ref), provider: provider, link: entry.node.string("src") ?? "")
-                                }
                             case "mathBlock":
                                 Button("Edit Equation") { model.editorSheet = .mathBlock(.edit(entry.ref), latex: entry.node.string("text") ?? "") }
                             case "integrationCard":

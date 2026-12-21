@@ -21,7 +21,7 @@ Finished on October 9, 2026: password, LDAP and SSO in the in-app browser; SSO t
 
 ## Editor
 
-- Block menus as on the web (decided December 21, 2026; images, videos and diagrams have theirs): the other blocks without a cursor (audio, PDF, file, embed, divider, page break, page lists, cards, database) get theirs over them, blocks with a cursor their actions in the keyboard bar, and the last "…" go. "/" in a table cell inserts the blocks a cell holds there; today all but text blocks land below the table.
+- Block menus as on the web (decided December 21, 2026; images, videos, diagrams, PDFs, attachments, audio and embeds have theirs): the other blocks without a cursor (divider, page break, page lists, cards, database) get theirs over them, blocks with a cursor their actions in the keyboard bar, and the last "…" go. "/" in a table cell inserts the blocks a cell holds there; today all but text blocks land below the table. An embed shows as a card, not its page, so its menu has no alignment, which the web's "…" has.
   - The web's icons (Tabler Icons, MIT) in these menus and in the keyboard bar, so that both look the same; until then SF Symbols that look like them.
   - The resize handles of images, videos and diagrams, and the "ALT" badge the web shows on a selected image with alt text.
   - Backspace on a hardware keyboard deletes a selected image, video or diagram on the web; in the app only the menu does.
