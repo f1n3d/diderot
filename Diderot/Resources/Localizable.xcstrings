@@ -2204,6 +2204,16 @@
         }
       }
     },
+    "Double-tap to draw it in the web editor.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doppelt tippen, um es im Web-Editor zu zeichnen."
+          }
+        }
+      }
+    },
     "Download": {
       "localizations": {
         "de": {
@@ -6105,12 +6115,32 @@
         }
       }
     },
+    "Shows the diagram's actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die Aktionen des Diagramms"
+          }
+        }
+      }
+    },
     "Shows the image's actions": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zeigt die Aktionen des Bildes"
+          }
+        }
+      }
+    },
+    "Shows the video's actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die Aktionen des Videos"
           }
         }
       }
@@ -6591,16 +6621,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tippen zum Herunterladen"
-          }
-        }
-      }
-    },
-    "Tap to draw it in the web editor.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tippen, um es im Web-Editor zu zeichnen."
           }
         }
       }

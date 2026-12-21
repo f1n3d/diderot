@@ -10,6 +10,18 @@ struct SelectBlockAction {
 
 extension EnvironmentValues {
     @Entry var selectBlock: SelectBlockAction?
+    /// Whether the block a view shows is selected: a selected video's player takes the taps (`VideoBlockView`).
+    @Entry var isSelectedBlock = false
+}
+
+extension View {
+    /// VoiceOver's way to the menu of a media block that shows a stand-in, whose own action loads it: without it, one
+    /// that didn't load couldn't be deleted, as the "…" is gone. Nothing where blocks aren't edited.
+    func selectableByVoiceOver(_ select: SelectBlockAction?) -> some View {
+        accessibilityActions {
+            if let select { Button("Block actions") { select() } }
+        }
+    }
 }
 
 /// Image from page content: reserves space from its attributes, loads via `MediaLoader`.
@@ -39,6 +51,7 @@ struct ContentImageView: View {
             // gets narrower (a rotation, a smaller window) would leave the image wider than it.
             content
                 .frame(maxWidth: targetWidth)
+                .selectableByVoiceOver(loaded == nil ? selectBlock : nil)
             if image.align == .center || image.align == .left { Spacer(minLength: 0) }
         }
         .frame(maxWidth: .infinity)
@@ -117,16 +130,7 @@ struct ContentImageView: View {
             .overlay { label() }
     }
 
-    /// Width from the attribute (points or percent), capped at the available width.
-    private var targetWidth: CGFloat? {
-        guard availableWidth > 0 else { return nil }
-        switch image.width {
-        case .points(let points) where points > 0: return min(CGFloat(points), availableWidth)
-        case .percent(let percent): return availableWidth * CGFloat(min(max(percent, 5), 100)) / 100
-        // No width, or none to use (zero, negative).
-        default: return availableWidth
-        }
-    }
+    private var targetWidth: CGFloat? { MediaPlacement.width(image.width, in: availableWidth) }
 
     private struct TaskKey: Equatable {
         let url: URL?

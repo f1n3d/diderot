@@ -345,6 +345,10 @@ public struct MediaBlock: Sendable, Hashable {
     /// A file another client is still uploading (Docmost 0.96 and later): the web puts the node in without the file,
     /// and with a `placeholder`, until the server has it.
     public let isUploading: Bool
+    /// A video's or a diagram's width, alignment and alt text, as the web's resize bars and menu set them.
+    public let width: Length?
+    public let align: MediaAlign
+    public let alt: String?
 }
 
 public struct TableBlock: Sendable, Hashable {

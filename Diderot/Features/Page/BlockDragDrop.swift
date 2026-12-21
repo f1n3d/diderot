@@ -24,9 +24,11 @@ struct BlockActionsModifier: ViewModifier {
     let entry: NodeEntry
     @State private var showsActions = false
 
-    /// Text gets its actions from the keyboard toolbar, synced blocks and images from their menu; others from "…".
+    /// Text gets its actions from the keyboard toolbar, synced blocks from their menu and the blocks a tap selects from
+    /// theirs (`MediaMenu`); others from "…".
     private var showsMenuButton: Bool {
-        if ["paragraph", "heading", "transclusionSource", "transclusionReference", "image"].contains(entry.node.type) { return false }
+        if ["paragraph", "heading", "transclusionSource", "transclusionReference"].contains(entry.node.type) { return false }
+        if Self.selectable.contains(entry.node.type) { return false }
         // A code block being edited shows its language bar on top; the button would cover it, and the toolbar deletes it.
         if entry.node.type == "codeBlock", model.active?.ref == entry.ref { return false }
         // A table shows its own "…" after its last column: on a wide one this corner would cover a cell.
@@ -44,12 +46,15 @@ struct BlockActionsModifier: ViewModifier {
     /// covered its lower half.
     private var corner: Alignment { entry.node.type == "horizontalRule" ? .trailing : .topTrailing }
 
-    /// An image is selected by a tap, as on the web, and shows its menu then (`ImageMenu`).
-    private var selects: Bool { model.isEditable && entry.node.type == "image" }
+    /// Selected by a tap, as on the web, they show their menu then (`MediaMenu`).
+    private static let selectable: Set<String> = ["image", "video", "drawio", "excalidraw"]
+
+    private var selects: Bool { model.isEditable && Self.selectable.contains(entry.node.type) }
 
     private var isMarked: Bool { model.markedBlockPath == entry.ref.path }
 
-    /// The image's menu over its side: the web's sits centered over the image, which is as wide as it is here or narrower.
+    /// The menu over the block's side: the web's sits centered over the image, video or diagram, which is as wide as it
+    /// is here or narrower.
     private var menuAlignment: Alignment {
         switch entry.node.string("align") {
         case "left": .topLeading
@@ -65,20 +70,21 @@ struct BlockActionsModifier: ViewModifier {
             content
                 .environment(\.showsBlockActions, model.isEditable && showsMenuButton)
                 .environment(\.selectBlock, selects ? SelectBlockAction { model.selectBlock(entry.ref.path) } : nil)
+                .environment(\.isSelectedBlock, isMarked)
                 .accessibilityAddTraits(isMarked ? .isSelected : [])
-                // Marked by Backspace in the empty line after it, as the web selects it: the next Backspace removes it. An
-                // image is also marked by a tap.
+                // Marked by Backspace in the empty line after it, as the web selects it: the next Backspace removes it.
+                // Images, videos and diagrams are also marked by a tap.
                 .overlay {
                     if isMarked {
                         RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2).padding(-4)
                     }
                 }
-                // Above the image, 8 points above the frame, as the web's: it doesn't move below at the screen's top. The
+                // Above the block, 8 points above the frame, as the web's: it doesn't move below at the screen's top. The
                 // guide goes outside the `if`, where SwiftUI ignores it.
                 .overlay(alignment: menuAlignment) {
                     Group {
                         if selects, isMarked {
-                            ImageMenu(model: model, entry: entry)
+                            MediaMenu(model: model, entry: entry)
                         }
                     }
                     .alignmentGuide(.top) { $0[.bottom] + 12 }
@@ -99,8 +105,6 @@ struct BlockActionsModifier: ViewModifier {
                                 }
                             case "mathBlock":
                                 Button("Edit Equation") { model.editorSheet = .mathBlock(.edit(entry.ref), latex: entry.node.string("text") ?? "") }
-                            case "drawio", "excalidraw":
-                                Button("Edit in Web Editor") { model.requestsWebEditor = true }
                             case "integrationCard":
                                 Button("Show as Mention") { Task { await model.showIntegrationCard(entry.ref, as: .mention) } }
                                 Button("Show as URL") { Task { await model.showIntegrationCard(entry.ref, as: .link) } }

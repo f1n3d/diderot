@@ -4,6 +4,38 @@ import PDFKit
 import QuickLook
 import DocmostKit
 
+// MARK: - Placement
+
+/// Media as the web places it: as wide as its `width` (points, or percent of the column) and no wider than the column,
+/// at its alignment. Beside narrow media the taps go to the page.
+struct MediaPlacement: ViewModifier {
+    let width: Length?
+    let align: MediaAlign
+    @State private var availableWidth: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        HStack {
+            if align != .left { Spacer(minLength: 0) }
+            // At most, not exactly: a column that gets narrower (a rotation, a smaller window) would leave it wider.
+            content.frame(maxWidth: Self.width(width, in: availableWidth))
+            if align != .right { Spacer(minLength: 0) }
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
+    }
+
+    /// The width from the attribute, capped at the available width; nil before that is measured.
+    static func width(_ width: Length?, in available: CGFloat) -> CGFloat? {
+        guard available > 0 else { return nil }
+        switch width {
+        case .points(let points) where points > 0: return min(CGFloat(points), available)
+        case .percent(let percent): return available * CGFloat(min(max(percent, 5), 100)) / 100
+        // No width, or none to use (zero, negative).
+        default: return available
+        }
+    }
+}
+
 // MARK: - Math, Mermaid, diagrams
 
 struct MathBlockView: View {
@@ -38,8 +70,11 @@ struct MermaidView: View {
 struct DiagramView: View {
     let media: MediaBlock
     @Environment(\.renderContext) private var context
+    @Environment(\.selectBlock) private var selectBlock
     /// The island's page, built once from the file: a run of the body only passes it on.
     @State private var html: String?
+    /// The drawing's own width (`IslandHTML.svgWidth`): it shows at that width where its block sets none, as on the web.
+    @State private var naturalWidth: Double?
     @State private var standIn = MediaStandIn.loading
     @State private var gate = MediaGate()
 
@@ -48,14 +83,19 @@ struct DiagramView: View {
             if let html {
                 // Its height by its address, which changes with the drawing: not by a page of some MB to hash.
                 WebIslandView(html: html, heightKey: media.src, minHeight: 80)
-                    .accessibilityLabel(media.name ?? String(localized: "Diagram"))
+                    .accessibilityLabel(media.alt ?? media.name ?? String(localized: "Diagram"))
                     .opensFullScreen(ViewerMedia(src: media.src, title: media.name, isDiagram: true))
             } else {
                 MediaStandInCard(standIn: standIn, icon: "pencil.and.outline", title: media.name ?? media.kind.title,
                                  failure: String(localized: "Diagram could not be loaded."), size: media.size, gate: $gate)
+                    .selectableByVoiceOver(selectBlock)
             }
         }
+        .modifier(MediaPlacement(width: media.width ?? naturalWidth.map(Length.points), align: media.align))
         .task(id: gate) { await load() }
+        // While editing, a tap selects the diagram, as the image (`ContentImageView`), also one that didn't load: its menu
+        // deletes it. A double tap shows it full screen (`opensFullScreen`).
+        .simultaneousGesture(TapGesture().onEnded { selectBlock?() }, including: selectBlock == nil ? .subviews : .all)
     }
 
     private func load() async {
@@ -69,8 +109,9 @@ struct DiagramView: View {
         do {
             if isUnreadable { await loader.forget(url) }
             let data = try await loader.data(for: url, maxBytes: gate.maxBytes)
-            guard let html = await IslandHTML.diagram(from: data) else { throw MediaUnreadable() }
-            self.html = html
+            guard let diagram = await IslandHTML.diagram(from: data) else { throw MediaUnreadable() }
+            naturalWidth = diagram.width
+            html = diagram.html
         } catch {
             // Scrolling past or opening another page cancels the download; it starts again on return.
             if let failed = MediaGate.standIn(after: error) { standIn = failed }
@@ -83,6 +124,8 @@ struct DiagramView: View {
 struct VideoBlockView: View {
     let media: MediaBlock
     @Environment(\.renderContext) private var context
+    @Environment(\.selectBlock) private var selectBlock
+    @Environment(\.isSelectedBlock) private var isSelected
     @State private var player: AVPlayer?
     @State private var loadsFromOtherServer = false
 
@@ -102,6 +145,21 @@ struct VideoBlockView: View {
                                 detail: String(localized: "Media unavailable."))
             }
         }
+        // While editing, a tap selects the video, as on the web, and its menu shows (`MediaMenu`); once it is selected its
+        // player takes the taps, and so does the button of one from another server.
+        .overlay {
+            if let selectBlock, !isSelected {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { selectBlock() }
+                    .accessibilityElement()
+                    .accessibilityLabel(media.alt ?? media.name ?? media.kind.title)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(Text("Shows the video's actions"))
+                    .accessibilityAction { selectBlock() }
+            }
+        }
+        .modifier(MediaPlacement(width: media.width, align: media.align))
         .task(id: "\(media.src ?? "")|\(loadsFromOtherServer)") {
             // Back in view: keep the player where it paused; retry one that failed to load (offline).
             guard let url = context.mediaURL(media.src), context.loadsByItself(url) || loadsFromOtherServer,

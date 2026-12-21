@@ -288,6 +288,10 @@ struct ContentParserTests {
         #expect(media[4].attachmentId == "00000000-0000-0000-0000-000000000001")
         #expect(media.map(\.provider) == [nil, "youtube", nil, "figma", nil, nil, nil, nil, nil])
         #expect(media.map(\.isUploading) == Array(repeating: false, count: 9))
+        // The video's and the diagrams' width and alignment: the app places them as the web does.
+        #expect(media[4].width == .points(640) && media[7].width == .points(640) && media[8].width == .points(640))
+        #expect(media.map(\.align) == [.center, .center, .center, .center, .center, .center, .center, .center, .center])
+        #expect(media.allSatisfy { $0.alt == nil })
     }
 
     /// A file a collaborator is still uploading: the web puts its node in without the file and with a `placeholder`

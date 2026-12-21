@@ -102,9 +102,23 @@ private struct MediaViewerHost: ViewModifier {
 private struct OpensFullScreen: ViewModifier {
     let media: ViewerMedia?
     @Environment(\.openMedia) private var openMedia
+    @Environment(\.selectBlock) private var selectBlock
 
     func body(content: Content) -> some View {
-        if let openMedia, let media {
+        if let openMedia, let media, let selectBlock {
+            // While editing, a tap selects the block (its view's gesture, `DiagramView`) and a double tap shows it full
+            // screen, as in the web's editor.
+            content
+                .overlay {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { openMedia(media) }
+                }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(media.isDiagram ? Text("Shows the diagram's actions") : Text("Shows the image's actions"))
+                .accessibilityAction { selectBlock() }
+                .accessibilityAction(named: Text("Enlarge")) { openMedia(media) }
+        } else if let openMedia, let media {
             content
                 // Above a diagram's WebView, which would otherwise take the taps.
                 .overlay {
@@ -216,7 +230,7 @@ private struct MediaViewerPage: View {
             if isUnreadable { await loader.forget(url) }
             let source = try await loader.file(for: url, maxBytes: gate.maxBytes)
             if media.isDiagram {
-                html = await IslandHTML.diagram(from: try await MediaLoader.read(source), zoomable: true)
+                html = await IslandHTML.diagram(from: try await MediaLoader.read(source), zoomable: true)?.html
             } else {
                 // As sharp as the loader decodes at all (`MediaLoader.maxPixels`): the viewer zooms to 4×. An
                 // animation's frames share `maxAnimationPixels` here as on the page.

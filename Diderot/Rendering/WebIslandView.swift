@@ -189,23 +189,42 @@ nonisolated enum IslandHTML {
 
     /// A diagram's file as its island's page, off the main thread: a drawing with pictures pasted in can be some MB of
     /// SVG (Excalidraw keeps its scene in the file too), which took the main thread milliseconds to decode, copy and
-    /// encode. The file's `<svg>` element, without the XML prolog; nil if it has none or isn't UTF-8.
-    @concurrent static func diagram(from file: Data, zoomable: Bool = false) async -> String? {
+    /// encode. The file's `<svg>` element, without the XML prolog, and the drawing's width (`svgWidth`); nil if it has
+    /// none or isn't UTF-8.
+    @concurrent static func diagram(from file: Data, zoomable: Bool = false) async -> (html: String, width: Double?)? {
         guard let text = String(data: file, encoding: .utf8), let start = text.range(of: "<svg") else { return nil }
-        return svg(String(text[start.lowerBound...]), zoomable: zoomable)
+        let markup = String(text[start.lowerBound...])
+        return (svg(markup, zoomable: zoomable), svgWidth(markup))
     }
 
-    /// `zoomable`: full screen (`MediaViewer`), it fits the view and zooms up to 4×, as on the web.
+    /// A drawing's own width in CSS pixels, at which the web's `<img>` shows it where its block sets none: the `<svg>`
+    /// element's `width` (a number, or pixels), else its `viewBox`'s.
+    static func svgWidth(_ markup: String) -> Double? {
+        let tag = markup.prefix { $0 != ">" }
+        // After a space: a `stroke-width` is no width.
+        if let match = tag.firstMatch(of: /\swidth\s*=\s*["']\s*([0-9]*\.?[0-9]+)\s*(?:px)?\s*["']/),
+           let width = Double(match.1), width > 0, width.isFinite {
+            return width
+        }
+        if let match = tag.firstMatch(of: /\sviewBox\s*=\s*["']([^"']*)["']/) {
+            let values = match.1.split { $0 == " " || $0 == "," }.compactMap { Double($0) }
+            if values.count == 4, values[2] > 0, values[2].isFinite { return values[2] }
+        }
+        return nil
+    }
+
+    /// `zoomable`: full screen (`MediaViewer`), it fits the view and zooms up to 4×, as on the web. On the page the
+    /// drawing fills its island, which `DiagramView` makes as wide as the drawing or its block's width, at its alignment.
     static func svg(_ markup: String, zoomable: Bool = false) -> String {
         // The later viewport takes effect.
-        let fullScreen = zoomable ? """
+        let layout = zoomable ? """
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=4">
         <style>html, body { height: 100%; overflow: visible; touch-action: pan-x pan-y pinch-zoom; }
                body { display: flex; align-items: center; justify-content: center; padding: 0; }
                img { max-height: 100%; -webkit-touch-callout: none; -webkit-user-select: none; }</style>
-        """ : ""
+        """ : "<style>img { width: 100%; }</style>"
         return """
-        <!doctype html><html><head>\(baseStyle)\(fullScreen)</head><body><img src="data:image/svg+xml;base64,\(Data(markup.utf8).base64EncodedString())" alt=""></body></html>
+        <!doctype html><html><head>\(baseStyle)\(layout)</head><body><img src="data:image/svg+xml;base64,\(Data(markup.utf8).base64EncodedString())" alt=""></body></html>
         """
     }
 
