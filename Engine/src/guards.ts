@@ -54,6 +54,17 @@ const settable: Record<string, Record<string, (value: unknown, node: PMNode) => 
   details: { open: isBoolean },
   embed: { src: (value) => typeof value === "string" && /^https?:\/\//i.test(value) },
   heading: { textAlign: isAlignment, indent: isIndent },
+  // The web's image menu: its alignment, its alt text (none once emptied), and "Replace", which puts the upload's file in
+  // the image without the old picture's alt text, height and aspect ratio (the app's `replaceImage`).
+  image: {
+    align: oneOf("left", "center", "right"),
+    alt: (value) => value === null || (typeof value === "string" && value !== ""),
+    src: (value) => typeof value === "string" && value.startsWith("/api/files/"),
+    attachmentId: (value) => typeof value === "string" && value !== "",
+    size: (value) => value === null || (Number.isInteger(value) && (value as number) >= 0),
+    height: (value) => value === null,
+    aspectRatio: (value) => value === null,
+  },
   mathBlock: { text: (value) => typeof value === "string" },
   paragraph: { textAlign: isAlignment, indent: isIndent },
   subpages: { sortBy: oneOf("default", "title-asc", "recent") },

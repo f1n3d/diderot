@@ -1632,8 +1632,9 @@ import XCTest
         XCTAssertFalse(content.links["comment mark"].exists, "The comment mark in the version is a link")
     }
 
-    /// A tap on an image opens it full screen with the page's other images and diagrams, as the web's lightbox: it
-    /// offers sharing once loaded, swipes to the next and closes when pulled down.
+    /// A double tap on an image opens it full screen with the page's other images and diagrams, as the web's lightbox: it
+    /// offers sharing once loaded, swipes to the next and closes when pulled down. On a page being edited a tap selects
+    /// the image (test118), as on the web.
     func test81_ImageViewer() {
         let app = openFixture("Fixture: Media", extraEnvironment: ["DOCMOST_DEBUG_ENGINE_VISIBILITY": "1"])
         let image = app.buttons["Gradient test image"]
@@ -1644,7 +1645,7 @@ import XCTest
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: numbered, object: probe)], timeout: 20), .completed,
                        "The page's engine doesn't open")
         let engine = probe.value as? String
-        image.tap()
+        image.doubleTap()
         let counter = app.staticTexts["media-viewer-counter"]
         XCTAssertTrue(counter.waitForExistence(timeout: 5), "The image doesn't open full screen")
         // "1 of 6", "1 von 6".
@@ -2317,6 +2318,76 @@ import XCTest
         XCTAssertTrue(waitForText(activeEditor(app), contains: "Linie\(stamp)"), "The line lost its text")
         snapshot(app, "117-removed")
         finishEditing(app)
+        waitForSync(app)
+    }
+
+    /// An image has the web's menu instead of a "…": a tap selects it and ends editing, so the keyboard goes, and the menu
+    /// shows over it. It aligns the image, saves alt text as the web cleans it, duplicates the image, shows it full
+    /// screen, as a double tap does, and deletes it ("Fixture: Bildmenü", made anew each run by Tools/run-uitests.sh).
+    /// The script checks that the page holds the image and its copy, aligned left with the alt text "Erstes<stamp> mit
+    /// Licht", and "Unter den Bildern" right after "Mitte".
+    func test118_ImageMenu() throws {
+        let page = environment["DOCMOST_UITEST_IMAGE_PAGE"] ?? ""
+        try XCTSkipIf(page.isEmpty, "No page for the image menu (Tools/run-uitests.sh)")
+        let app = launchScriptPage(page)
+        let first = app.buttons["Erstes\(stamp)"]
+        XCTAssertTrue(first.waitForExistence(timeout: 20), "The first image doesn't load")
+        XCTAssertFalse(app.buttons.matching(identifier: "block-actions").allElementsBoundByIndex.contains { $0.frame.intersects(first.frame) },
+                       "The image has a “…”")
+        _ = edit(app, blockContaining: "Über den Bildern")
+        first.tap()
+        let menu = element(app, "image-menu")
+        XCTAssertTrue(menu.waitForExistence(timeout: 5), "A tap on the image shows no menu")
+        XCTAssertTrue(app.textViews["active-editor"].waitForNonExistence(timeout: 5), "Editing goes on with the image selected")
+        // Above the image, over the line before it: the image's frame as VoiceOver reads it takes in the menu. Once the page
+        // stops moving with the keyboard going: each frame is read at its own moment.
+        let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Über den Bildern")).firstMatch
+        let above = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in menu.frame.minY < line.frame.maxY }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [above], timeout: 5), .completed, "The menu isn't above the image: \(menu.frame), \(line.frame)")
+        snapshot(app, "118-image-menu")
+
+        let left = app.buttons["image-align-left"]
+        left.tap()
+        let aligned = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: left)
+        XCTAssertEqual(XCTWaiter().wait(for: [aligned], timeout: 10), .completed, "“Align Left” doesn't align the image")
+        app.buttons["image-alt"].tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "“Alt Text” asks for no text")
+        if (field.value(forKey: "hasKeyboardFocus") as? Bool) != true { field.tap() }
+        // After the alt text it has: brackets and the exclamation mark go, as on the web.
+        field.typeText(" mit [Licht]!")
+        let save = app.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Save", "Speichern"])).firstMatch
+        save.tap()
+        // After the typed keys iOS brings the on-screen keyboard back and the alert moves up with it (test69); a tap
+        // during that move misses "Save".
+        if !app.alerts.firstMatch.waitForNonExistence(timeout: 3) { save.tap() }
+        let described = app.buttons["Erstes\(stamp) mit Licht"].firstMatch
+        XCTAssertTrue(described.waitForExistence(timeout: 10), "The alt text isn't saved as the web saves it")
+        XCTAssertTrue(menu.exists, "The menu went when the alt text changed")
+        app.buttons["image-duplicate"].tap()
+        let copies = app.buttons.matching(NSPredicate(format: "label == %@", "Erstes\(stamp) mit Licht"))
+        let copied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: copies)
+        XCTAssertEqual(XCTWaiter().wait(for: [copied], timeout: 10), .completed, "“Duplicate” doesn't copy the image")
+
+        let close = app.buttons["media-viewer-close"]
+        app.buttons["image-enlarge"].tap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "“Enlarge” doesn't show the image full screen")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The full-screen view doesn't close")
+        described.doubleTap()
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "A double tap doesn't show the image full screen")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The full-screen view doesn't close")
+
+        let second = app.buttons["Zweites\(stamp)"]
+        XCTAssertTrue(scrollTo(second, in: app), "The second image isn't on the page")
+        second.tap()
+        let delete = app.buttons["image-delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "The second image shows no menu")
+        delete.tap()
+        XCTAssertTrue(second.waitForNonExistence(timeout: 10), "“Delete” leaves the image")
+        XCTAssertFalse(menu.exists, "A menu stays without its image")
+        snapshot(app, "118-deleted")
         waitForSync(app)
     }
 

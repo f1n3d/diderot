@@ -606,6 +606,16 @@
         }
       }
     },
+    "Add a description": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschreibung hinzufügen"
+          }
+        }
+      }
+    },
     "Add block": {
       "localizations": {
         "de": {
@@ -676,6 +686,36 @@
         }
       }
     },
+    "Align Center": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zentrieren"
+          }
+        }
+      }
+    },
+    "Align Left": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links ausrichten"
+          }
+        }
+      }
+    },
+    "Align Right": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechts ausrichten"
+          }
+        }
+      }
+    },
     "Align center": {
       "localizations": {
         "de": {
@@ -742,6 +782,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle Vorlagen"
+          }
+        }
+      }
+    },
+    "Alt Text": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alt-Text"
           }
         }
       }
@@ -2011,6 +2061,16 @@
         }
       }
     },
+    "Describe this for accessibility.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für die Barrierefreiheit beschreiben."
+          }
+        }
+      }
+    },
     "Design": {
       "localizations": {
         "de": {
@@ -2140,6 +2200,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zum Schließen doppeltippen."
+          }
+        }
+      }
+    },
+    "Download": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herunterladen"
           }
         }
       }
@@ -2484,6 +2554,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enddatum"
+          }
+        }
+      }
+    },
+    "Enlarge": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergrößern"
           }
         }
       }
@@ -4406,6 +4486,16 @@
         }
       }
     },
+    "Not downloaded: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht heruntergeladen: %@"
+          }
+        }
+      }
+    },
     "Not embedded on other pages yet.": {
       "localizations": {
         "de": {
@@ -5431,6 +5521,16 @@
         }
       }
     },
+    "Replace Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild ersetzen"
+          }
+        }
+      }
+    },
     "Reply": {
       "localizations": {
         "de": {
@@ -5617,6 +5717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Salbeigrün"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichern"
           }
         }
       }
@@ -5991,6 +6101,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quelltext anzeigen"
+          }
+        }
+      }
+    },
+    "Shows the image's actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die Aktionen des Bildes"
           }
         }
       }

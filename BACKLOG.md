@@ -21,6 +21,11 @@ Finished on October 9, 2026: password, LDAP and SSO in the in-app browser; SSO t
 
 ## Editor
 
+- Block menus as on the web (decided December 21, 2026; images have theirs): the other blocks without a cursor (video, audio, PDF, file, embed, diagrams, divider, page break, page lists, cards, database) get theirs over them, blocks with a cursor their actions in the keyboard bar, and the last "…" go. "/" in a table cell inserts the blocks a cell holds there; today all but text blocks land below the table.
+  - The web's icons (Tabler Icons, MIT) in these menus and in the keyboard bar, so that both look the same; until then SF Symbols that look like them.
+  - The image's resize handles, and the "ALT" badge the web shows on a selected image with alt text.
+  - Backspace on a hardware keyboard deletes a selected image on the web; in the app only the menu does.
+  - The web's "Replace image" (0.98.2) inserts the new image above the old one and leaves the old one; the app replaces it, keeping its place, alignment, width and link.
 - Slash commands (as of 0.5.0), deliberately not yet like the web:
   - Embeds (YouTube, Figma …) appear as a card that opens in the browser; on the web they run in the page.
   - Draw.io and Excalidraw are drawn in the app's web editor.

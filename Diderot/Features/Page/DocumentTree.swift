@@ -24,6 +24,19 @@ extension PMNode {
         return current
     }
 
+    /// Paths of the nodes that `matches`, in document order.
+    func paths(where matches: (PMNode) -> Bool) -> [[Int]] {
+        var found: [[Int]] = []
+        func search(_ node: PMNode, _ path: [Int]) {
+            for (index, child) in node.children.enumerated() {
+                if matches(child) { found.append(path + [index]) }
+                search(child, path + [index])
+            }
+        }
+        search(self, [])
+        return found
+    }
+
     /// Path of the first node in document order that `matches`.
     func path(where matches: (PMNode) -> Bool) -> [Int]? {
         func search(_ node: PMNode, _ path: [Int]) -> [Int]? {

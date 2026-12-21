@@ -99,6 +99,8 @@ final class DocumentModel {
     var uploads: Int { connection.uploads }
     /// Open input sheet (status, math, embed); the active block stays active meanwhile.
     var editorSheet: EditorSheet?
+    /// A file for the share sheet: an image's "Download" (`ImageMenu`), shown by the page, which stays when the menu goes.
+    var sharedFile: URL?
     /// Block from the math or embed sheet, inserted once the sheet has closed (`editorSheetDismissed`): switching
     /// editors while it slides away can leave a UIKit animation that never ends, or end editing.
     @ObservationIgnored private var blockAfterSheet: (node: PMNode, placement: BlockPlacement)?
@@ -447,7 +449,7 @@ final class DocumentModel {
         // added or removed a block before it; its input would replace that block, so editing ends unsaved. Not while
         // a key is on its way: Backspace turns an empty code block into a paragraph, which takes the cursor next
         // (ending here hid the keyboard in between); the key's end asks again (`typingSwitchEnded`).
-        if let marked = markedBlockPath, node(at: marked) != markedBlock { unmark() }
+        if let marked = markedBlockPath, !isMarkedBlock(node(at: marked)) { unmark() }
         if let active, active.ref.id == nil, node(at: active.ref.path)?.type != active.type, !editsTable, typingSwitches == 0 {
             session.overrides[active.ref.identity] = nil
             session.cancelCommit()
@@ -604,8 +606,9 @@ final class DocumentModel {
     }
 
     /// Sets attributes of a block (`NodeRef(path:id: nil)` targets it by position).
-    func setAttributes(of ref: NodeRef, _ attributes: [String: JSONValue]) async {
-        guard let engine else { return }
+    @discardableResult
+    func setAttributes(of ref: NodeRef, _ attributes: [String: JSONValue]) async -> EngineResult {
+        guard let engine else { return .unavailable }
         // The active block's commits are built from its attrs; a stale copy would write the old value back.
         if let active, active.ref.path == ref.path {
             var attrs = active.attrs ?? [:]
@@ -613,7 +616,12 @@ final class DocumentModel {
             self.active = Active(ref: active.ref, type: active.type, attrs: attrs, itemPath: active.itemPath)
             if session.overrides[active.ref.identity] != nil { session.scheduleCommit() }
         }
-        report(await engine.setAttributes(ref.target, attributes: attributes))
+        // The marked block changed by its own menu (aligned, its alt text) stays marked, also while the document still
+        // shows the value before, or when the engine refuses it: the mark goes when the block changes otherwise.
+        if ref.path == markedBlockPath { markedChanges.formUnion(attributes.keys) }
+        let result = await engine.setAttributes(ref.target, attributes: attributes)
+        report(result)
+        return result
     }
 
     /// Backspace with the cursor at the text's start (`TextInputHooks`; the text doesn't change, so `activeTextChanged`
@@ -943,7 +951,21 @@ final class DocumentModel {
     private(set) var markedBlockPath: [Int]?
     /// The marked block as it was: changed or gone (a collaborator, an undo), the mark goes, so that the next Backspace
     /// doesn't remove what took its place.
-    @ObservationIgnored private var markedBlock: PMNode?
+    @ObservationIgnored private var markedBlock: PMNode? {
+        didSet { markedChanges = [] }
+    }
+    /// The attributes the marked block's own menu changed (`setAttributes`).
+    @ObservationIgnored private var markedChanges: Set<String> = []
+
+    /// The marked block, unchanged but for what its menu changed.
+    private func isMarkedBlock(_ node: PMNode?) -> Bool {
+        guard let node, let markedBlock else { return false }
+        func rest(_ node: PMNode) -> PMNode {
+            PMNode(type: node.type, attrs: node.attrs?.filter { !markedChanges.contains($0.key) }, content: node.content, marks: node.marks,
+                   text: node.text)
+        }
+        return rest(node) == rest(markedBlock)
+    }
 
     private func mark(_ path: [Int]) {
         markedBlockPath = path
@@ -955,6 +977,21 @@ final class DocumentModel {
     private func unmark() {
         if markedBlockPath != nil { markedBlockPath = nil }
         markedBlock = nil
+    }
+
+    /// A tap on an image selects it, as the web's editor does: the keyboard goes, and the image shows the mark's frame
+    /// and its menu (`ImageMenu`). Nothing to announce: the menu follows the image for VoiceOver.
+    func selectBlock(_ path: [Int]) {
+        guard isEditable else { return }
+        deactivate()
+        guard markedBlockPath != path else { return }
+        markedBlockPath = path
+        markedBlock = node(at: path)
+    }
+
+    /// A tap on the page's empty space takes the selection away, and its menu.
+    func deselectBlock() {
+        unmark()
     }
     @ObservationIgnored private var answersTask: Task<Void, Never>?
 
@@ -1983,11 +2020,18 @@ final class DocumentModel {
         pendingMedia = MediaRequest(action: action)
     }
 
+    /// Picks a photo for "Replace" in an image's menu (`ImageMenu`); once uploaded, it takes the image's place.
+    func requestImageReplacement(of ref: NodeRef) {
+        guard let image = node(at: ref.path) else { return }
+        if active != nil { deactivate() }
+        pendingMedia = MediaRequest(action: .images, replacing: ImageReplacement(path: ref.path, image: image))
+    }
+
     /// Takes the request's placement and kind once its picker has closed: a second media command during the upload
     /// then gets its own instead of taking over (and clearing) this one.
     func takeMediaTarget() -> MediaTarget {
         defer { cancelMedia() }
-        return MediaTarget(placement: mediaPlacement ?? .end, asAttachment: pendingMedia?.action == .attachment)
+        return MediaTarget(placement: mediaPlacement ?? .end, asAttachment: pendingMedia?.action == .attachment, replacing: pendingMedia?.replacing)
     }
 
     /// Prepares, uploads and removes the files one at a time, so a large video isn't staged beside all the others, and
@@ -2019,7 +2063,35 @@ final class DocumentModel {
     /// otherwise embedded by type.
     @discardableResult
     func insertUploads(_ attachments: [Attachment], to target: MediaTarget) async -> EngineResult {
-        await insertBlocks(attachments.map { $0.contentNode(asAttachment: target.asAttachment) }, placement: target.placement, focus: nil)
+        if let replacing = target.replacing, let upload = attachments.first {
+            return await replaceImage(replacing, with: upload)
+        }
+        return await insertBlocks(attachments.map { $0.contentNode(asAttachment: target.asAttachment) }, placement: target.placement, focus: nil)
+    }
+
+    /// The upload's file in the image, which keeps its place: its alignment, width and link. The old picture's alt text,
+    /// height and aspect ratio go with it. Gone meanwhile (deleted, replaced by a collaborator), nothing changes. The
+    /// web's "Replace image" (0.98.2) inserts the file as a new image above instead and leaves the old one.
+    private func replaceImage(_ replacement: ImageReplacement, with upload: Attachment) async -> EngineResult {
+        guard upload.isImage, let path = replacedPath(replacement), let image = node(at: path) else { return .refused }
+        let file = upload.contentNode(asAttachment: false).attrs ?? [:]
+        return await setAttributes(of: NodeRef(path: path, node: image), [
+            "src": file["src"] ?? .null, "attachmentId": file["attachmentId"] ?? .null, "size": file["size"] ?? .null,
+            "alt": .null, "height": .null, "aspectRatio": .null,
+        ])
+    }
+
+    /// Where the image to replace is now: at its place while it is there unchanged, otherwise the one image like it (blocks
+    /// before it came or went during the upload), otherwise the one image with its file (a collaborator changed its alt
+    /// text); none where several are. shortcut: an unchanged copy of it (Duplicate) that blocks before them moved into its
+    /// place takes the photo; Yjs positions through the engine would tell the copies apart, if that turns up.
+    private func replacedPath(_ replacement: ImageReplacement) -> [Int]? {
+        if node(at: replacement.path) == replacement.image { return replacement.path }
+        let alike = document.paths { $0 == replacement.image }
+        if alike.count == 1 { return alike[0] }
+        guard alike.isEmpty, let file = replacement.image.string("src") else { return nil }
+        let withFile = document.paths { $0.type == "image" && $0.string("src") == file }
+        return withFile.count == 1 ? withFile[0] : nil
     }
 
     func cancelMedia() {

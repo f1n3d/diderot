@@ -176,12 +176,22 @@ enum PendingMediaAction: Equatable {
 struct MediaRequest: Equatable {
     let id = UUID()
     let action: PendingMediaAction
+    /// "Replace" in an image's menu: the one photo picked takes this image's place.
+    var replacing: ImageReplacement?
 }
 
 /// Where the files of a closed media picker go.
 struct MediaTarget {
     let placement: BlockPlacement
     let asAttachment: Bool
+    var replacing: ImageReplacement?
+}
+
+/// The image a replacement goes to: where it was and how it was, by which it is found again when blocks before it came
+/// or went during the upload (`DocumentModel.replacedPath`).
+struct ImageReplacement: Equatable {
+    let path: [Int]
+    let image: PMNode
 }
 
 /// Where a new block goes.
