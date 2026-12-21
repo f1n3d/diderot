@@ -1885,7 +1885,8 @@ import XCTest
         finishEditing(app)
     }
 
-    /// "/spalten": two columns, cursor in the first; the column bar switches to three; tap and type in the second.
+    /// "/spalten": two columns, cursor in the first; "Columns" in the keyboard bar switches to three; tap and type in the
+    /// second.
     func test37_Columns() {
         let app = launchPage()
         _ = appendParagraph(app)
@@ -1893,10 +1894,9 @@ import XCTest
         var editor = activeEditor(app)
         Thread.sleep(forTimeInterval: 0.8)
         editor.typeText("Links\(stamp)")
-        let three = app.buttons["columns-count-3"]
-        XCTAssertTrue(three.waitForExistence(timeout: 5), "Column bar missing")
+        tapToolbarButton(app, "editor-columns")
         snapshot(app, "37-two-columns")
-        three.tap()
+        tapToolbarButton(app, "columns-count-3")
         let legend = labeled(app, ["Spalte 2 von 3", "Column 2 of 3"])
         XCTAssertTrue(legend.waitForExistence(timeout: 8), "Third column isn't added")
         snapshot(app, "37-three-columns")
@@ -2027,15 +2027,17 @@ import XCTest
         if app.textViews["active-editor"].exists { finishEditing(app) }
     }
 
-    /// "/code", pick "swift" in the language bar, type: the script checks that committing the text keeps the language.
+    /// "/code", pick "swift" in the keyboard bar's "Language", type: the script checks that committing the text keeps the
+    /// language.
     func test40_CodeBlockLanguage() {
         let app = launchPage()
         _ = appendParagraph(app)
         slash(app, "code", pick: "block-codeBlock")
-        let swift = app.buttons["swift"]
-        XCTAssertTrue(swift.waitForExistence(timeout: 8), "Language bar missing")
-        swift.tap()
-        Thread.sleep(forTimeInterval: 0.6)
+        tapToolbarButton(app, "editor-language")
+        snapshot(app, "40-languages")
+        tapToolbarButton(app, "language-swift")
+        let language = app.buttons["editor-language"]
+        wait(for: [expectation(for: NSPredicate(format: "value == 'swift'"), evaluatedWith: language)], timeout: 8)
         app.typeText("Sprache\(stamp)")
         Thread.sleep(forTimeInterval: 1.2)
         snapshot(app, "40-code-language")
@@ -2204,7 +2206,7 @@ import XCTest
 
         _ = appendParagraph(app)
         slash(app, "code", pick: "block-codeBlock")
-        XCTAssertTrue(app.buttons["swift"].waitForExistence(timeout: 8), "Language bar missing")
+        XCTAssertTrue(app.buttons["editor-language"].waitForExistence(timeout: 8), "No code block")
         Thread.sleep(forTimeInterval: 0.6)
         app.typeText("Code\(stamp)")
         finishEditing(app)
@@ -2266,6 +2268,7 @@ import XCTest
         rule.tap()
         let removeRule = app.buttons["divider-delete"]
         XCTAssertTrue(removeRule.waitForExistence(timeout: 5), "A tap on the divider shows no menu with Delete")
+        XCTAssertFalse(app.buttons["divider-callout"].exists, "The divider's menu has the callout's actions, which the keyboard bar has")
         removeRule.tap()
         let gone = expectation(for: NSPredicate { _, _ in belowDiagram(rules).isEmpty }, evaluatedWith: nil)
         wait(for: [gone], timeout: 5)
@@ -2639,6 +2642,92 @@ import XCTest
         waitForSync(app)
     }
 
+    /// Callouts, columns and tabs have their actions in the keyboard bar while the cursor is in them, as lists and quotes
+    /// (test122), and no "…" and no bar of their own above them: the callout's row sets its type, and each row duplicates
+    /// and deletes the whole block. A table in a tab has its button before the tabs'. A tap on a Mermaid diagram opens its
+    /// code, whose trash deletes it. Columns without a line for the cursor have their actions in the menu of a block in
+    /// them ("Fixture: Kastenleiste", made anew each run by Tools/run-uitests.sh). The script checks the blocks left.
+    func test123_BoxActionsInTheKeyboardBar() throws {
+        let page = environment["DOCMOST_UITEST_BOX_PAGE"] ?? ""
+        try XCTSkipIf(page.isEmpty, "No page for the keyboard bar's box actions (Tools/run-uitests.sh)")
+        let app = launchScriptPage(page)
+        let callout = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Hinweis\(stamp)")).firstMatch
+        XCTAssertTrue(callout.waitForExistence(timeout: 20), "The page doesn't load")
+        XCTAssertEqual(app.buttons.matching(identifier: "block-actions").count, 0, "A block has a “…”")
+
+        _ = edit(app, blockContaining: "Hinweis\(stamp)")
+        tapToolbarButton(app, "editor-callout")
+        let info = app.buttons["callout-info"], warning = app.buttons["callout-warning"]
+        XCTAssertTrue(info.waitForExistence(timeout: 5) && info.isSelected, "The callout's row doesn't mark its type")
+        tapToolbarButton(app, "callout-warning")
+        wait(for: [expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: warning)], timeout: 8)
+        snapshot(app, "123-callout-row")
+        tapToolbarButton(app, "callout-duplicate")
+        XCTAssertTrue(waitForCount(app, of: "Hinweis\(stamp)", equals: 2), "“Duplicate callout” doesn't copy the callout")
+
+        _ = edit(app, blockContaining: "Links\(stamp)")
+        tapToolbarButton(app, "editor-columns")
+        snapshot(app, "123-columns-row")
+        tapToolbarButton(app, "columns-duplicate")
+        XCTAssertTrue(waitForCount(app, of: "Rechts\(stamp)", equals: 2), "“Duplicate columns” doesn't copy the columns")
+        _ = edit(app, blockContaining: "Links\(stamp)")
+        deleteThroughBar(app, "columns")
+        XCTAssertTrue(waitForCount(app, of: "Rechts\(stamp)", equals: 1), "“Delete columns” doesn't delete the columns")
+
+        _ = edit(app, blockContaining: "Zelle\(stamp)")
+        let table = app.buttons["editor-table"], tabs = app.buttons["editor-tabs"]
+        XCTAssertTrue(tabs.waitForExistence(timeout: 5), "No “Tabs” in the bar in a tab's table")
+        XCTAssertTrue(table.exists && table.frame.minX < tabs.frame.minX, "“Table” doesn't come before “Tabs”")
+        snapshot(app, "123-table-in-tabs")
+        tapToolbarButton(app, "editor-tabs")
+        tapToolbarButton(app, "tabs-duplicate")
+        XCTAssertTrue(waitForCount(app, of: "Zelle\(stamp)", equals: 2), "“Duplicate tabs” doesn't copy the tabs")
+        _ = edit(app, blockContaining: "Zelle\(stamp)")
+        deleteThroughBar(app, "tabs")
+        XCTAssertTrue(waitForCount(app, of: "Zelle\(stamp)", equals: 1), "“Delete tabs” doesn't delete the tabs")
+
+        // The code opens by a tap on its shown source, and on the diagram, whose web view kept the tap.
+        let shows = button(app, labels: ["Show source", "Quelltext anzeigen"])
+        XCTAssertTrue(scrollTo(shows, in: app), "The Mermaid diagram has no “Show source”")
+        shows.tap()
+        let source = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "A\(stamp) --> B")).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 5) && scrollTo(source, in: app), "“Show source” doesn't show the diagram's code")
+        source.tap()
+        _ = activeEditor(app, "A tap on the Mermaid diagram's source doesn't open its code")
+        finishEditing(app)
+        let diagram = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Mermaid diagram", "Mermaid-Diagramm"])).firstMatch
+        XCTAssertTrue(diagram.waitForExistence(timeout: 10) && scrollTo(diagram, in: app), "The Mermaid diagram isn't on the page")
+        diagram.tap()
+        let code = activeEditor(app, "A tap on the Mermaid diagram doesn't open its code")
+        XCTAssertTrue((code.value as? String)?.contains("A\(stamp) --> B") == true, "The editor doesn't show the diagram's code")
+        snapshot(app, "123-mermaid")
+        tapToolbarButton(app, "editor-delete")
+        confirmDelete(app)
+        XCTAssertTrue(diagram.waitForNonExistence(timeout: 8), "The bar's Delete leaves the Mermaid diagram")
+
+        let dividers = app.descendants(matching: .any).matching(identifier: "divider")
+        func expect(_ count: Int, _ message: String) {
+            let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", count), object: dividers)
+            XCTAssertEqual(XCTWaiter().wait(for: [counted], timeout: 10), .completed, message)
+        }
+        for (labels, left, message) in [(["Duplicate columns", "Spalten duplizieren"], 4, "“Duplicate columns” doesn't copy the columns with dividers"),
+                                        (["Delete columns", "Spalten löschen"], 2, "“Delete columns” leaves the columns with dividers")] {
+            if !app.buttons["divider-columns"].exists {
+                XCTAssertTrue(scrollTo(dividers.firstMatch, in: app), "The columns with dividers aren't on the page")
+                dividers.firstMatch.tap()
+            }
+            let around = app.buttons["divider-columns"]
+            XCTAssertTrue(around.waitForExistence(timeout: 5), "The menu of a divider in columns without text has no “Columns”")
+            around.tap()
+            let action = button(app, labels: labels)
+            XCTAssertTrue(action.waitForExistence(timeout: 5), "“Columns” in the divider's menu lacks \(labels[0])")
+            snapshot(app, "123-columns-\(left)")
+            action.tap()
+            expect(left, message)
+        }
+        waitForSync(app)
+    }
+
     /// A divider, a page break, page lists, link and integration cards, SharePoint blocks and an embedded database have
     /// the web's menus instead of a "…", as files and embeds (test120): a tap selects one (a page list by a tap beside its
     /// pages, a divider by one in the space above its line too) and ends editing, and the menu shows over it. The
@@ -2950,7 +3039,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 1.5)
         editor = activeEditor(app, "No editor in the code block a mark made")
         XCTAssertEqual(editor.value as? String, "Mdcode\(stamp)", "Letters typed right after “``` ” were lost, or the mark stayed")
-        XCTAssertTrue(app.buttons["swift"].waitForExistence(timeout: 5), "“``` ” didn't make a code block of the line")
+        XCTAssertTrue(app.buttons["editor-language"].waitForExistence(timeout: 5), "“``` ” didn't make a code block of the line")
         XCTAssertEqual(keyboardHides(app), hidesBeforeCode, "The keyboard hid when a mark turned a line into a code block")
         snapshot(app, "94-code")
         finishEditing(app)
@@ -3208,10 +3297,10 @@ import XCTest
         waitForSync(app)
     }
 
-    /// A callout's emoji, as the web's callout menu sets it: the bar's emoji button opens the emoji keyboard, the emoji
-    /// typed becomes the callout's icon, and the keyboard's delete key takes it away again. The emoji button shows
-    /// without scrolling, and the callout's "…" lies beside the bar, not over it. The script checks that the callout
-    /// "Symbol<stamp>" keeps the icon and "OhneSymbol<stamp>" has none.
+    /// A callout's emoji, as the web's callout menu sets it: the emoji button in the keyboard bar's "Callout" opens the
+    /// emoji keyboard, the emoji typed becomes the callout's icon, and the keyboard's delete key takes it away again. The
+    /// row stays while the emoji keyboard shows. The script checks that the callout "Symbol<stamp>" keeps the icon and
+    /// "OhneSymbol<stamp>" has none.
     func test103_CalloutIcon() {
         let app = launchPage()
         for word in ["Symbol", "OhneSymbol"] {
@@ -3221,24 +3310,9 @@ import XCTest
             Thread.sleep(forTimeInterval: 0.8)
             editor.typeText("\(word)\(stamp)")
             Thread.sleep(forTimeInterval: 0.8)
+            tapToolbarButton(app, "editor-callout")
             let button = app.buttons["callout-icon"]
-            XCTAssertTrue(button.waitForExistence(timeout: 5), "The callout's bar has no emoji button")
-            if word == "Symbol" {
-                // The callout's "…" lay over the bar's end, where the emoji button was (November 16, 2026). The bar
-                // ends before the "…" now, and the emoji comes first, where it shows without scrolling.
-                snapshot(app, "103-bar")
-                XCTAssertTrue(button.isHittable, "The callout's emoji button doesn't show without scrolling the bar")
-                // The bar: the narrowest scroll view around its buttons (the page's is one too).
-                let bars = app.scrollViews.containing(.button, identifier: "callout-icon").allElementsBoundByIndex
-                if let bar = bars.min(by: { $0.frame.width < $1.frame.width }) {
-                    // The "…" as drawn: its button has 6 points of padding around the symbol.
-                    let covering = app.buttons.matching(identifier: "block-actions").allElementsBoundByIndex
-                        .filter { $0.frame.insetBy(dx: 6, dy: 6).intersects(bar.frame) }
-                    XCTAssertTrue(covering.isEmpty, "A block's “…” lies over the callout's bar \(bar.frame): \(covering.map(\.frame))")
-                } else {
-                    XCTFail("The callout's bar isn't a scroll view")
-                }
-            }
+            XCTAssertTrue(button.waitForExistence(timeout: 5), "The callout's row has no emoji button")
             button.tap()
             let field = app.textFields["insert-emoji-field"]
             let focused = NSPredicate(format: "hasKeyboardFocus == true")
@@ -3434,12 +3508,12 @@ import XCTest
         let app = launchPage()
         _ = appendParagraph(app)
         slash(app, "code", pick: "block-codeBlock")
-        XCTAssertTrue(app.buttons["swift"].waitForExistence(timeout: 8), "Language bar missing")
+        XCTAssertTrue(app.buttons["editor-language"].waitForExistence(timeout: 8), "No code block")
         var editor = activeEditor(app, "No editor in the code block")
         Thread.sleep(forTimeInterval: 1.2)
         var hides = keyboardHides(app)
         editor.typeText(XCUIKeyboardKey.delete.rawValue)
-        XCTAssertTrue(app.buttons["swift"].waitForNonExistence(timeout: 5), "Backspace leaves the empty code block a code block")
+        XCTAssertTrue(app.buttons["editor-language"].waitForNonExistence(timeout: 5), "Backspace leaves the empty code block a code block")
         editor = activeEditor(app, "No editor after Backspace in the empty code block")
         Thread.sleep(forTimeInterval: 1.2)
         XCTAssertEqual(keyboardHides(app), hides, "The keyboard hid on Backspace in the empty code block")

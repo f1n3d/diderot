@@ -16,9 +16,8 @@ struct BlockDragModifier: ViewModifier {
     }
 }
 
-/// Where shown, a block's "…" button offers Duplicate, Delete and edit actions: a formula's, a callout's, columns', tabs'
-/// and an unknown block's, until they get theirs elsewhere (BACKLOG.md). Blocks in a container have one where Backspace
-/// can't take them away (`NodeListView`).
+/// Where shown, a block's "…" button offers Duplicate, Delete and edit actions: a formula's and an unknown block's, until
+/// they get theirs elsewhere (BACKLOG.md).
 struct BlockActionsModifier: ViewModifier {
     let model: DocumentModel
     let entry: NodeEntry
@@ -28,15 +27,10 @@ struct BlockActionsModifier: ViewModifier {
     /// theirs (`BlockMenu`); others from "…".
     private var showsMenuButton: Bool {
         if ["paragraph", "heading", "transclusionSource", "transclusionReference"].contains(entry.node.type) { return false }
-        if Self.selectable.contains(entry.node.type) || Self.inKeyboardBar.contains(entry.node.type) { return false }
-        // Active columns show their own bar on top; the button would cover it.
-        if entry.node.type == "columns", model.activeAncestorPath(ofType: "columns") == entry.ref.path { return false }
-        return true
+        // In the keyboard bar while the cursor is in them, a code block's in its main row (`EditorToolbar`).
+        if entry.node.type == "codeBlock" || PMNode.barContainerTypes.contains(entry.node.type) { return false }
+        return !Self.selectable.contains(entry.node.type)
     }
-
-    /// Their actions are in the keyboard bar while the cursor is in them: a list's, quote's and toggle's in their own row,
-    /// a code block's in the main row, a table's in "Table" (`EditorToolbar`).
-    private static let inKeyboardBar: Set<String> = PMNode.listTypes.union(["blockquote", "details", "codeBlock", "table"])
 
     /// Selected by a tap, as on the web, they show their menu then (`BlockMenu`).
     private static let selectable: Set<String> = [

@@ -37,7 +37,7 @@ struct FootnotesNodeView: View {
 // MARK: - Columns
 
 /// Columns as on the web: side by side at regular width (split by `layout` or the columns' `width`), stacked when
-/// narrow (Notion does too). With the cursor inside, a frame and the column bar appear.
+/// narrow (Notion does too). With the cursor inside, a frame appears around each.
 struct ColumnsNodeView: View {
     let model: DocumentModel
     let node: PMNode
@@ -51,21 +51,16 @@ struct ColumnsNodeView: View {
         let columns = NodeEntry.entries(node.children, parentPath: ref.path)
         // One AnyLayout for both widths, so a size-class change (rotation, iPad window) keeps content and cursor.
         let layout = sideBySide ? AnyLayout(WeightedColumnsLayout(weights: weights, spacing: 20)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
-        VStack(alignment: .leading, spacing: isActive ? 14 : 6) {
-            if isActive, model.isEditable {
-                ColumnsBar(model: model, path: ref.path, count: columns.count, layout: node.string("layout") ?? "", sideBySide: sideBySide)
-            }
-            layout {
-                ForEach(columns) { column(for: $0, count: columns.count) }
-            }
+        layout {
+            ForEach(columns) { column(for: $0, count: columns.count) }
         }
+        // Room for the first column's legend, which reached into the block above.
+        .padding(.top, isActive && !sideBySide ? 8 : 0)
     }
 
     private func column(for entry: NodeEntry, count: Int) -> some View {
         let index = entry.ref.path.last ?? 0
         return NodeListView(model: model, nodes: entry.node.children, parentPath: entry.ref.path)
-            // Side by side, the last column has the top right corner; stacked, the first.
-            .clearOfBlockActions(applies: sideBySide ? index == count - 1 : index == 0)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .overlay {
                 if isActive {
@@ -89,103 +84,6 @@ struct ColumnsNodeView: View {
     }
 
     private var weights: [CGFloat] { ContentParser.columnWeights(of: node).map { CGFloat($0) } }
-}
-
-/// Bar above active columns, like the web's column bar: count, layout preset (side by side only) and delete.
-private struct ColumnsBar: View {
-    let model: DocumentModel
-    let path: [Int]
-    let count: Int
-    let layout: String
-    let sideBySide: Bool
-    @State private var confirmsDelete = false
-
-    private struct Preset: Identifiable {
-        let layout: String
-        let title: LocalizedStringKey
-        let symbol: String
-        var id: String { layout }
-    }
-
-    private var presets: [Preset] {
-        switch count {
-        case 2:
-            [Preset(layout: "two_equal", title: "Equal columns", symbol: "rectangle.split.2x1"),
-             Preset(layout: "two_left_sidebar", title: "Left sidebar", symbol: "sidebar.left"),
-             Preset(layout: "two_right_sidebar", title: "Right sidebar", symbol: "sidebar.right")]
-        case 3:
-            [Preset(layout: "three_equal", title: "Equal columns", symbol: "rectangle.split.3x1"),
-             Preset(layout: "three_with_sidebars", title: "Wide center", symbol: "rectangle.center.inset.filled"),
-             Preset(layout: "three_left_wide", title: "Left wide", symbol: "rectangle.leadinghalf.inset.filled"),
-             Preset(layout: "three_right_wide", title: "Right wide", symbol: "rectangle.trailinghalf.inset.filled")]
-        default: []
-        }
-    }
-
-    var body: some View {
-        FloatingBlockBar {
-            Text("Columns")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 6)
-            ForEach(2...5, id: \.self) { number in
-                let selected = number == count
-                Button {
-                    Task { await model.setColumnCount(number, at: path) }
-                } label: {
-                    Text("\(number)")
-                        .font(.caption.weight(.semibold))
-                        .frame(width: 30, height: 30)
-                        .background(selected ? Color.accentColor.opacity(0.18) : Color.clear, in: Circle())
-                        .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text("\(number) Columns"))
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("columns-count-\(number)")
-            }
-            if sideBySide, !presets.isEmpty {
-                Divider().frame(height: 18)
-                ForEach(presets) { preset in
-                    let selected = preset.layout == layout || (layout.isEmpty && preset.layout.hasSuffix("_equal"))
-                    Button {
-                        Task { await model.setAttributes(of: NodeRef(path: path, id: nil), ["layout": .string(preset.layout)]) }
-                    } label: {
-                        Image(systemName: preset.symbol)
-                            .font(.caption.weight(.medium))
-                            .frame(width: 30, height: 30)
-                            .background(selected ? Color.accentColor.opacity(0.18) : Color.clear, in: Circle())
-                            .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(preset.title)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
-            Divider().frame(height: 18)
-            Button {
-                confirmsDelete = true
-            } label: {
-                Image(systemName: "trash")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.red)
-                    .frame(width: 30, height: 30)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Delete columns")
-            .accessibilityIdentifier("columns-delete")
-            // On the button: iOS shows the confirmation as a popover from the view it's attached to.
-            .confirmationDialog("Delete these columns and their content?", isPresented: $confirmsDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
-                    model.deactivate()
-                    Task { await model.delete(NodeRef(path: path, id: nil)) }
-                }
-            }
-        }
-    }
 }
 
 // MARK: - Synced blocks

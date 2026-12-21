@@ -52,9 +52,9 @@ struct NodeListView: View {
 
     /// Blocks in a container that Backspace takes away, which need no "…" or menu of their own: text, a list item by
     /// item, a quote line by line, a toggle from its title, an emptied callout or code block (`backspacePlan`, keys.ts).
-    /// Every other block has one; containers hand on only blocks, never a column or a toggle's content. An image, a
-    /// divider or a formula goes by Backspace only from a line right after it, which it may not have: a tap shows its
-    /// menu, or its "…".
+    /// Every other block has one, or its actions in the keyboard bar (columns, tabs, a table); containers hand on only
+    /// blocks, never a column or a toggle's content. An image, a divider or a formula goes by Backspace only from a line
+    /// right after it, which it may not have: a tap shows its menu, or its "…".
     private static let goByBackspace = PMNode.editableTextTypes.union(PMNode.listTypes).union(["callout", "blockquote", "details", "codeBlock"])
 }
 
@@ -84,8 +84,11 @@ struct NodeView: View {
             NodeListView(model: model, nodes: node.children, parentPath: ref.path)
         case "codeBlock":
             if node.string("language") == "mermaid", model.active?.ref != ref {
+                // A tap opens the code. On the diagram `MermaidView` takes it: its web view keeps taps from this gesture.
+                let edit = model.isEditable ? SelectBlockAction { model.activate(ref, node: node) } : nil
                 ReaderNodeView(node: node)
-                    .onTapGesture { if model.isEditable { model.activate(ref, node: node) } }
+                    .onTapGesture { edit?() }
+                    .environment(\.selectBlock, edit)
             } else {
                 CodeNodeView(model: model, node: node, ref: ref)
             }
@@ -390,41 +393,36 @@ private extension View {
 
 // MARK: - Containers
 
+extension PMNode {
+    /// A callout's type: missing or unknown is info, as in the schema, web and reader.
+    var calloutKind: CalloutKind { string("type").flatMap(CalloutKind.init(rawValue:)) ?? .info }
+    /// The emoji the web's callout menu set; without one the type's symbol shows.
+    var calloutIcon: String? { string("icon").flatMap { $0.isEmpty ? nil : $0 } }
+}
+
 struct CalloutNodeView: View {
     let model: DocumentModel
     let node: PMNode
     let ref: NodeRef
 
-    /// Missing or unknown type is info, as in the schema, web and reader.
-    var kind: CalloutKind { node.string("type").flatMap(CalloutKind.init(rawValue:)) ?? .info }
-    /// The emoji the web's callout menu set; without one the type's symbol shows.
-    var icon: String? { node.string("icon").flatMap { $0.isEmpty ? nil : $0 } }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if model.activeAncestorPath(ofType: "callout") == ref.path {
-                CalloutTypeBar(model: model, path: ref.path, current: kind, icon: icon)
-                    // The bar ends before the callout's "…", which lay over its last button.
-                    .clearOfBlockActions()
+        let kind = node.calloutKind
+        HStack(alignment: .top, spacing: 10) {
+            if let icon = node.calloutIcon {
+                Text(icon).font(.title3)
+            } else {
+                Image(systemName: kind.symbol)
+                    .font(.title3)
+                    .foregroundStyle(kind.tint)
             }
-            HStack(alignment: .top, spacing: 10) {
-                if let icon {
-                    Text(icon).font(.title3)
-                } else {
-                    Image(systemName: kind.symbol)
-                        .font(.title3)
-                        .foregroundStyle(kind.tint)
-                }
-                NodeListView(model: model, nodes: node.children, parentPath: ref.path)
-                    .clearOfBlockActions(inset: 12)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(kind.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(kind.tint.opacity(0.25)))
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text("\(String(localized: kind.title)) callout"))
+            NodeListView(model: model, nodes: node.children, parentPath: ref.path)
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(kind.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(kind.tint.opacity(0.25)))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("\(String(localized: kind.title)) callout"))
     }
 }
 
@@ -529,11 +527,6 @@ struct CodeNodeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if isActive {
-                CodeLanguageBar(model: model, path: ref.path, current: node.string("language"))
-                    .padding(.horizontal, 8)
-                    .padding(.top, 8)
-            }
             HStack(spacing: 8) {
                 if let language = node.string("language"), !language.isEmpty {
                     Chip(text: language)

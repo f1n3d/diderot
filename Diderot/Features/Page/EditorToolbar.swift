@@ -1,17 +1,19 @@
 import SwiftUI
 import DocmostKit
 
-/// Editor keyboard toolbar. No pop-up menus (on device they hide behind the keyboard): "Block type", "Alignment",
-/// "Color", in a table "Table" and in a list, quote or toggle its own button swap in a row of buttons, "+" opens the
-/// insert menu below the block (as "/" does).
+/// Editor keyboard toolbar. No pop-up menus (on device they hide behind the keyboard): "Block type", a code block's
+/// "Language", "Alignment", "Color" and a button for each block around the cursor (a table, a list, a callout …) swap in
+/// a row of buttons, "+" opens the insert menu below the block (as "/" does).
 struct EditorToolbar: View {
     private enum Mode: Hashable {
-        case main, blockType, alignment, color, table, tableFormat
-        /// A list's, quote's or toggle's row, by its place in `DocumentModel.activeContainers`.
+        case main, blockType, language, alignment, color, table, tableFormat
+        /// The row of a block around the cursor, by its place in `DocumentModel.activeContainers`.
         case container(Int)
     }
 
     @Bindable var model: DocumentModel
+    /// Whether the page is wide enough for columns side by side, where their layout shows (`ColumnsNodeView`).
+    let sideBySide: Bool
     @State private var mode: Mode = .main
     @State private var confirmsDelete = false
     @State private var confirmsTableDelete = false
@@ -28,6 +30,7 @@ struct EditorToolbar: View {
                     switch mode {
                     case .main: mainRow
                     case .blockType: blockTypeRow
+                    case .language: languageRow
                     case .alignment: alignmentRow
                     case .color: colorRow
                     case .table: tableRow
@@ -45,11 +48,11 @@ struct EditorToolbar: View {
         // The table rows stay while the cursor goes from cell to cell, as their actions move it to new rows and columns.
         .onChange(of: model.active) { _, _ in
             if case .container = mode { mode = .main }
-            if mode == .blockType || mode == .color || model.activeTablePosition == nil { mode = .main }
+            if mode == .blockType || mode == .language || mode == .color || model.activeTablePosition == nil { mode = .main }
         }
         // Editing anew, on the block it ended on too: the bar keeps its row while the keyboard is away, and sees no change
-        // of `active` then.
-        .onChange(of: model.editingStarts, initial: true) { mode = .main }
+        // of `active` then. Not each time it shows: after a callout's emoji keyboard it goes on with the callout's row.
+        .onChange(of: model.editingStarts) { mode = .main }
     }
 
     // MARK: - Rows
@@ -60,15 +63,17 @@ struct EditorToolbar: View {
         let isFixedPart = model.conversionTemplates.isEmpty
         let inFootnote = model.active.map { model.insertLocation(of: $0) } == .footnote
         if !isFixedPart {
-            modeButton(title: currentTypeTitle, id: "editor-block-type") { mode = .blockType }
+            modeButton(Text(currentTypeTitle), "Block type", id: "editor-block-type") { mode = .blockType }
         }
-        // The lists, quotes and toggles around the cursor: their own actions, as "Table" has the table's.
+        if isCode {
+            modeButton(Text(verbatim: codeLanguage), "Language", id: "editor-language") { mode = .language }
+        }
+        // The blocks around the cursor, each with its own actions.
         ForEach(Array(model.activeContainers.enumerated()), id: \.offset) { index, ref in
-            let container = Container(ref.type)
-            iconButton(container.title, container.symbol, id: "editor-\(container.id)") { mode = .container(index) }
-        }
-        if model.activeTablePosition != nil {
-            iconButton("Table", "tablecells", id: "editor-table") { mode = .table }
+            let container = BlockContainer(ref.type)
+            iconButton(container.title, container.symbol, id: "editor-\(container.id)") {
+                mode = ref.type == "table" ? .table : .container(index)
+            }
         }
         iconButton("Insert block", "plus", id: "editor-insert", active: model.showsPlusMenu) { model.togglePlusMenu() }
         // In a list item, as Shift-Tab and Tab on the web: the item one level out or in.
@@ -154,6 +159,34 @@ struct EditorToolbar: View {
                 Task { await model.wrapActiveInSyncedBlock() }
             }
         }
+    }
+
+    /// The code block's language, as the web's picker in the block's header sets it; the header here shows it.
+    @ViewBuilder
+    private var languageRow: some View {
+        iconButton("Back", "chevron.left", id: "editor-back") { mode = .main }
+        divider
+        ForEach(Self.languages, id: \.self) { language in
+            toolbarChoice(active: language == codeLanguage, width: nil) {
+                guard let ref = model.active?.ref else { return }
+                mode = .main
+                Task { await model.setAttributes(of: ref, ["language": language == "plaintext" ? .null : .string(language)]) }
+            } label: {
+                Text(verbatim: language).font(.subheadline).padding(.horizontal, 8)
+            }
+            .accessibilityIdentifier("language-\(language)")
+        }
+    }
+
+    private static let languages = [
+        "plaintext", "swift", "javascript", "typescript", "python", "json", "bash", "shell", "html", "css", "sql",
+        "yaml", "markdown", "java", "kotlin", "go", "rust", "c", "cpp", "csharp", "php", "ruby", "xml", "mermaid",
+    ]
+
+    /// The language of the code block being edited; "plaintext" without one.
+    private var codeLanguage: String {
+        let language = model.active?.attrs?["language"]?.stringValue ?? ""
+        return language.isEmpty ? "plaintext" : language
     }
 
     /// As the web's alignment menu: left, center, right. Justified text shows left-aligned in the app (BACKLOG), so it isn't
@@ -306,7 +339,7 @@ struct EditorToolbar: View {
         tableButton("Clear", "eraser", id: "table-clear", .clear(formatScope))
     }
 
-    /// A list's, quote's or toggle's own actions, on the whole block: the table's row has the table's.
+    /// The own actions of a block around the cursor, on the whole block: the table's row has the table's.
     @ViewBuilder
     private func containerRow(_ index: Int) -> some View {
         let containers = model.activeContainers
@@ -314,7 +347,14 @@ struct EditorToolbar: View {
         divider
         if containers.indices.contains(index) {
             let ref = containers[index]
-            let container = Container(ref.type)
+            let container = BlockContainer(ref.type)
+            if ref.type == "callout" {
+                calloutButtons(ref)
+                divider
+            } else if ref.type == "columns" {
+                columnsButtons(ref)
+                divider
+            }
             iconButton(container.duplicate, "plus.square.on.square", id: "\(container.id)-duplicate") {
                 Task { await model.duplicate(ref) }
             }
@@ -329,39 +369,67 @@ struct EditorToolbar: View {
         }
     }
 
-    /// What the bar calls a list, quote or toggle around the cursor, and its actions.
-    private struct Container {
-        let id: String
-        let title: LocalizedStringResource
-        let symbol: String
-        let duplicate: LocalizedStringResource
-        let delete: LocalizedStringResource
-        let question: LocalizedStringResource
-
-        init(_ type: String?) {
-            switch type {
-            case "blockquote":
-                id = "quote"
-                title = "Quote"
-                symbol = "text.quote"
-                duplicate = "Duplicate quote"
-                delete = "Delete quote"
-                question = "Delete this quote?"
-            case "details":
-                id = "toggle"
-                title = "Toggle"
-                symbol = "chevron.right.square"
-                duplicate = "Duplicate toggle"
-                delete = "Delete toggle"
-                question = "Delete this toggle?"
-            default:
-                id = "list"
-                title = "List"
-                symbol = type == "orderedList" ? "list.number" : type == "taskList" ? "checklist" : "list.bullet"
-                duplicate = "Duplicate list"
-                delete = "Delete list"
-                question = "Delete this list?"
+    /// Sets the callout's emoji and switches its type, as the web's callout menu does. The emoji comes first, the web has
+    /// it last.
+    @ViewBuilder
+    private func calloutButtons(_ ref: NodeRef) -> some View {
+        let callout = model.node(at: ref.path)
+        let icon = callout?.calloutIcon
+        // The emoji keyboard: an emoji becomes the icon, its delete key takes the icon away (`pickCalloutIcon`).
+        toolbarChoice(active: false) { model.pickCalloutIcon(path: ref.path) } label: {
+            icon.map { Text(verbatim: $0) } ?? Text(Image(systemName: "face.smiling"))
+        }
+        .accessibilityLabel("Emoji")
+        .accessibilityValue(icon ?? "")
+        .accessibilityIdentifier("callout-icon")
+        // The web's types. "Default", which it doesn't offer, has the symbol of "Info"; such a callout shows none as chosen.
+        ForEach(CalloutKind.allCases.filter { $0 != .default }, id: \.self) { kind in
+            toolbarChoice(active: kind == callout?.calloutKind) {
+                Task { await model.setAttributes(of: ref, ["type": .string(kind.rawValue)]) }
+            } label: {
+                Image(systemName: kind.symbol).foregroundStyle(kind.tint)
             }
+            .accessibilityLabel(Text(kind.title))
+            .accessibilityIdentifier("callout-\(kind.rawValue)")
+        }
+    }
+
+    /// The number of columns and, side by side, their layout, as in the web's columns menu.
+    @ViewBuilder
+    private func columnsButtons(_ ref: NodeRef) -> some View {
+        let columns = model.node(at: ref.path)
+        let count = columns?.children.count ?? 0
+        ForEach(2...5, id: \.self) { number in
+            toolbarChoice(active: number == count) { Task { await model.setColumnCount(number, at: ref.path) } } label: {
+                Text("\(number)").fontWeight(.semibold)
+            }
+            .accessibilityLabel(Text("\(number) Columns"))
+            .accessibilityIdentifier("columns-count-\(number)")
+        }
+        let presets = sideBySide ? Self.columnPresets(count) : []
+        if !presets.isEmpty {
+            divider
+            let layout = columns?.string("layout") ?? ""
+            ForEach(presets, id: \.layout) { preset in
+                iconButton(preset.title, preset.symbol, id: "columns-\(preset.layout)",
+                           active: preset.layout == layout || (layout.isEmpty && preset.layout.hasSuffix("_equal"))) {
+                    Task { await model.setAttributes(of: ref, ["layout": .string(preset.layout)]) }
+                }
+            }
+        }
+    }
+
+    /// The web's layouts, which only two and three columns have.
+    private static func columnPresets(_ count: Int) -> [(layout: String, title: LocalizedStringResource, symbol: String)] {
+        switch count {
+        case 2:
+            [("two_equal", "Equal columns", "rectangle.split.2x1"), ("two_left_sidebar", "Left sidebar", "sidebar.left"),
+             ("two_right_sidebar", "Right sidebar", "sidebar.right")]
+        case 3:
+            [("three_equal", "Equal columns", "rectangle.split.3x1"), ("three_with_sidebars", "Wide center", "rectangle.center.inset.filled"),
+             ("three_left_wide", "Left wide", "rectangle.leadinghalf.inset.filled"),
+             ("three_right_wide", "Right wide", "rectangle.trailinghalf.inset.filled")]
+        default: []
         }
     }
 
@@ -408,31 +476,34 @@ struct EditorToolbar: View {
         .accessibilityIdentifier(id)
     }
 
-    /// The toolbar's square button, tinted while what it stands for applies (a format, a color, a scope). One place, so
-    /// that every button shows it, and tells VoiceOver it's selected, the same way.
-    private func toolbarChoice<Label: View>(active: Bool, action: @escaping () -> Void, @ViewBuilder label: () -> Label) -> some View {
+    /// The toolbar's button, square unless `width` is nil (as wide as its label), tinted while what it stands for applies
+    /// (a format, a color, a scope). One place, so that every button shows it, and tells VoiceOver it's selected, the same
+    /// way.
+    private func toolbarChoice<Label: View>(active: Bool, width: CGFloat? = 30, action: @escaping () -> Void,
+                                            @ViewBuilder label: () -> Label) -> some View {
         Button(action: action) {
             label()
-                .frame(width: 30, height: 30)
+                .frame(width: width, height: 30)
                 .background(active ? Color.accentColor.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .contentShape(Rectangle())
         }
         .accessibilityAddTraits(active ? .isSelected : [])
     }
 
-    private func modeButton(title: LocalizedStringKey, id: String, action: @escaping () -> Void) -> some View {
+    /// Opens the row that sets `value` (the block's type, a code block's language), which it shows.
+    private func modeButton(_ value: Text, _ title: LocalizedStringResource, id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 3) {
-                Text(title).font(.subheadline.weight(.semibold))
+                value.font(.subheadline.weight(.semibold))
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
             }
             .padding(.horizontal, 8)
             .frame(height: 30)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel("Block type")
+        .accessibilityLabel(Text(title))
         // What the button shows: the label alone told VoiceOver nothing of the block's type.
-        .accessibilityValue(Text(title))
+        .accessibilityValue(value)
         .accessibilityIdentifier(id)
     }
 

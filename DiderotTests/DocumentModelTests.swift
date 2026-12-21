@@ -128,6 +128,15 @@ struct DocumentModelTests {
         try await Task.sleep(for: .milliseconds(50))
         #expect(engine.attributeValues.count == 2, "closing the keyboard changed the icon")
         #expect(!model.editsEmoji)
+
+        // Editing ends with the keyboard open (a collaborator deletes the callout): the pick would go to the callout that
+        // is at that place then.
+        model.pickCalloutIcon(path: [0])
+        model.deactivate()
+        #expect(!model.editsEmoji, "the emoji keyboard outlived the editing")
+        model.finishEmoji(.picked("🎉"))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(engine.attributeValues.count == 2, "an emoji went to a callout nobody edits")
     }
 
     /// Paragraphs and headings align and indent as on the web (TipTap's TextAlign, Docmost's Indent): the toolbar sets
@@ -2190,16 +2199,10 @@ struct DocumentModelTests {
 
     /// No `type` (the server snapshot lacks schema defaults) or one the app doesn't know (newer server): both show as
     /// info, as on the web and in the reader, not as the gray "Default".
-    @Test func calloutWithoutKnownTypeShowsInfo() throws {
-        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
-        let model = DocumentModel(page: page, initialDocument: nil, engine: nil, readOnlyReason: nil)
-        func kind(_ attrs: [String: JSONValue]?) -> CalloutKind {
-            let callout = PMNode(type: "callout", attrs: attrs)
-            return CalloutNodeView(model: model, node: callout, ref: NodeRef(path: [0], node: callout)).kind
-        }
-        #expect(kind(nil) == .info)
-        #expect(kind(["type": "future"]) == .info)
-        #expect(kind(["type": "default"]) == .default)
+    @Test func calloutWithoutKnownTypeShowsInfo() {
+        #expect(PMNode(type: "callout").calloutKind == .info)
+        #expect(PMNode(type: "callout", attrs: ["type": "future"]).calloutKind == .info)
+        #expect(PMNode(type: "callout", attrs: ["type": "default"]).calloutKind == .default)
     }
 
     /// The heading hands its bold font to the model: Cmd-I in its editor (heading font plus italic, as probed in the
