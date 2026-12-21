@@ -202,46 +202,58 @@ struct BaseMoreRows: View {
     }
 }
 
-/// Database (base) embedded in a page: card with title and views; tapping opens the database page.
+/// Database (base) embedded in a page: card with title and views; tapping opens the database page. While editing a tap
+/// selects it, as on the web, and its menu shows (`BlockMenu`), and a double tap opens it.
 struct BaseEmbedCard: View {
     let pageId: String?
     @Environment(\.renderContext) private var context
     @Environment(ReaderNavigation.self) private var navigation
+    @Environment(\.selectBlock) private var selectBlock
     @State private var info = RemoteValue<Base>()
 
     var body: some View {
-        Button {
-            guard let pageId else { return }
-            navigation.open(PageSelection(pageId: pageId, title: info.value?.title))
-        } label: {
-            HStack(spacing: 12) {
-                PageIconView(icon: info.value?.icon, size: 22, isBase: true)
-                    .padding(6)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(info.value?.displayTitle ?? String(localized: "Database"))
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                    Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+        Group {
+            if let selectBlock {
+                card.selectsBlock(selectBlock, hint: Text("Shows the database's actions"), open: Text("Open"), open)
+            } else {
+                Button(action: open) { card }
+                    .buttonStyle(.plain)
+                    .disabled(pageId == nil)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .disabled(pageId == nil)
         .accessibilityIdentifier("base-embed-\(pageId ?? "")")
         .task(id: pageId) { await load() }
+    }
+
+    private func open() {
+        guard let pageId else { return }
+        navigation.open(PageSelection(pageId: pageId, title: info.value?.title))
+    }
+
+    private var card: some View {
+        HStack(spacing: 12) {
+            PageIconView(icon: info.value?.icon, size: 22, isBase: true)
+                .padding(6)
+                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(info.value?.displayTitle ?? String(localized: "Database"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(Rectangle())
     }
 
     private var detail: String {

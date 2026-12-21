@@ -2702,9 +2702,9 @@ struct DocumentModelTests {
     /// Alt text is saved as the web saves it: without backslashes, brackets and exclamation marks, every run of spaces
     /// and line breaks one space, trimmed; nothing left takes the alt text away.
     @Test func altTextIsCleanedAsOnTheWeb() {
-        #expect(MediaMenu.cleanAltText("  Ein\n\n[Bild]   mit\tLicht!  ") == "Ein Bild mit Licht")
-        #expect(MediaMenu.cleanAltText(#"a\b"#) == "ab")
-        #expect(MediaMenu.cleanAltText(" ! [] \n ") == nil)
+        #expect(BlockMenu.cleanAltText("  Ein\n\n[Bild]   mit\tLicht!  ") == "Ein Bild mit Licht")
+        #expect(BlockMenu.cleanAltText(#"a\b"#) == "ab")
+        #expect(BlockMenu.cleanAltText(" ! [] \n ") == nil)
     }
 
     /// A PDF becomes an attachment, and an attachment a PDF or an audio block, as the web's menus make them: with the

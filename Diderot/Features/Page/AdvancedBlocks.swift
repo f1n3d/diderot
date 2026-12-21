@@ -404,7 +404,7 @@ struct SyncedBlockUsageSheet: View {
 // MARK: - Diagrams, math, embeds
 
 /// Draw.io or Excalidraw: an image once drawn. An empty one (inserted in the app) is drawn in the web editor: after a
-/// double tap, as the web's double click, or from its menu, which a tap shows (`MediaMenu`), as the web selects it.
+/// double tap, as the web's double click, or from its menu, which a tap shows (`BlockMenu`), as the web selects it.
 struct DiagramNodeView: View {
     let model: DocumentModel
     let node: PMNode

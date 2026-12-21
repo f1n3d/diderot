@@ -25,7 +25,7 @@ struct BlockActionsModifier: ViewModifier {
     @State private var showsActions = false
 
     /// Text gets its actions from the keyboard toolbar, synced blocks from their menu and the blocks a tap selects from
-    /// theirs (`MediaMenu`); others from "…".
+    /// theirs (`BlockMenu`); others from "…".
     private var showsMenuButton: Bool {
         if ["paragraph", "heading", "transclusionSource", "transclusionReference"].contains(entry.node.type) { return false }
         if Self.selectable.contains(entry.node.type) { return false }
@@ -42,19 +42,18 @@ struct BlockActionsModifier: ViewModifier {
     /// button's padding.
     private var lift: CGFloat { PMNode.listTypes.contains(entry.node.type) || entry.node.type == "details" ? -6 : 0 }
 
-    /// A divider is thinner than its "…": centered on the line, the button keeps out of the blocks around it, which
-    /// covered its lower half.
-    private var corner: Alignment { entry.node.type == "horizontalRule" ? .trailing : .topTrailing }
-
-    /// Selected by a tap, as on the web, they show their menu then (`MediaMenu`).
-    private static let selectable: Set<String> = ["image", "video", "drawio", "excalidraw", "pdf", "attachment", "audio", "embed"]
+    /// Selected by a tap, as on the web, they show their menu then (`BlockMenu`).
+    private static let selectable: Set<String> = [
+        "image", "video", "drawio", "excalidraw", "pdf", "attachment", "audio", "embed", "horizontalRule", "pageBreak", "subpages",
+        "recentlyUpdated", "itemsByLabel", "linkCard", "integrationCard", "microsoftFile", "microsoftFolder", "base",
+    ]
 
     private var selects: Bool { model.isEditable && Self.selectable.contains(entry.node.type) }
 
     private var isMarked: Bool { model.markedBlockPath == entry.ref.path }
 
     /// The menu over the block's side: the web's sits centered over the image, video or diagram, which is as wide as it
-    /// is here or narrower; over a file or an embed, which have no alignment here, centered too.
+    /// is here or narrower; over the other blocks, which have no alignment here, centered too.
     private var menuAlignment: Alignment {
         switch entry.node.string("align") {
         case "left": .topLeading
@@ -84,12 +83,12 @@ struct BlockActionsModifier: ViewModifier {
                 .overlay(alignment: menuAlignment) {
                     Group {
                         if selects, isMarked {
-                            MediaMenu(model: model, entry: entry)
+                            BlockMenu(model: model, entry: entry)
                         }
                     }
                     .alignmentGuide(.top) { $0[.bottom] + 12 }
                 }
-                .overlay(alignment: corner) {
+                .overlay(alignment: .topTrailing) {
                     if model.isEditable, showsMenuButton {
                         BlockActionsButton {
                             model.deactivate()
@@ -100,9 +99,6 @@ struct BlockActionsModifier: ViewModifier {
                             switch entry.node.type {
                             case "mathBlock":
                                 Button("Edit Equation") { model.editorSheet = .mathBlock(.edit(entry.ref), latex: entry.node.string("text") ?? "") }
-                            case "integrationCard":
-                                Button("Show as Mention") { Task { await model.showIntegrationCard(entry.ref, as: .mention) } }
-                                Button("Show as URL") { Task { await model.showIntegrationCard(entry.ref, as: .link) } }
                             default:
                                 EmptyView()
                             }

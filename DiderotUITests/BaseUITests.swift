@@ -102,7 +102,8 @@ import XCTest
         snapshot(app, "22-base-menu")
     }
 
-    /// Embedded database: card with title; a tap opens the database page.
+    /// Embedded database: card with title; a double tap opens the database page, as on the web (a tap selects it while
+    /// editing and shows its menu, EditorUITests test121).
     func test23_BaseEmbedOpensBase() {
         let app = launch(page: environment["DOCMOST_UITEST_BASE_HOST"])
         let card = app.buttons["base-embed-\(environment["DOCMOST_UITEST_BASE"]!)"]
@@ -110,8 +111,11 @@ import XCTest
         let titled = expectation(for: NSPredicate(format: "label CONTAINS %@", "Kanban-Test"), evaluatedWith: card)
         wait(for: [titled], timeout: 15)
         snapshot(app, "23-embed-card")
-        card.tap()
-        assertBaseScreen(app, "Card doesn't open the database")
+        // Editable once synced: a double tap before would be two taps on the card's button, which open the page twice.
+        let synced = expectation(for: NSPredicate(format: "label IN %@", ["Saved", "Gespeichert"]), evaluatedWith: element(app, "page-status"))
+        wait(for: [synced], timeout: 60)
+        card.doubleTap()
+        assertBaseScreen(app, "A double tap on the card doesn't open the database")
         snapshot(app, "23-base-page")
     }
 

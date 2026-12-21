@@ -12,6 +12,8 @@ extension EnvironmentValues {
     @Entry var selectBlock: SelectBlockAction?
     /// Whether the block a view shows is selected: a selected video's player takes the taps (`VideoBlockView`).
     @Entry var isSelectedBlock = false
+    /// The space between a block and the blocks around it: the page's, or its container's (`NodeListView`).
+    @Entry var blockSpacing = DocumentBody.spacing
 }
 
 extension View {
@@ -23,7 +25,7 @@ extension View {
         }
     }
 
-    /// A card that a tap selects while editing, as the web selects the block, and its menu shows (`MediaMenu`); a double
+    /// A card that a tap selects while editing, as the web selects the block, and its menu shows (`BlockMenu`); a double
     /// tap does what a tap does while reading (`open`, named `openTitle` for VoiceOver, whose activation selects).
     func selectsBlock(_ select: SelectBlockAction, hint: Text, open openTitle: Text, _ open: @escaping () -> Void) -> some View {
         contentShape(Rectangle())
@@ -34,6 +36,23 @@ extension View {
             .accessibilityHint(hint)
             .accessibilityAction { select() }
             .accessibilityAction(named: openTitle, open)
+    }
+
+    /// A thin block with nothing to open, a divider or a page break, that a tap selects while editing (`BlockMenu`):
+    /// the tap reaches `reach` points beyond it, into the space up to the blocks around it, which keep their own taps.
+    func selectsBlock(_ select: SelectBlockAction, hint: Text, reach: CGFloat) -> some View {
+        contentShape(Rectangle().inset(by: -reach))
+            .onTapGesture { select() }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(hint)
+            .accessibilityAction { select() }
+    }
+
+    /// A block with buttons of its own, a page list with its pages: while editing, a tap beside them selects it
+    /// (`BlockMenu`), and one on them does what it does while reading. Nothing where blocks aren't edited.
+    func selectsBlockAround(_ select: SelectBlockAction?) -> some View {
+        contentShape(Rectangle())
+            .gesture(TapGesture().onEnded { select?() }, including: select == nil ? .subviews : .all)
     }
 }
 

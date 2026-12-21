@@ -140,13 +140,15 @@ extension [Inline] {
 
 // MARK: - Card
 
-/// A link to another service as a card: what the server tells about it, or what its address does.
+/// A link to another service as a card: what the server tells about it, or what its address does. A tap opens it; while
+/// editing it selects the card, as on the web, and its menu shows (`BlockMenu`), and a double tap opens it.
 struct IntegrationCardView: View {
     let link: IntegrationLink
     @Environment(\.linkPreviews) private var previews
     @Environment(\.renderContext) private var context
     @Environment(\.openURL) private var openURL
     @Environment(\.presentFromPage) private var presentFromPage
+    @Environment(\.selectBlock) private var selectBlock
     /// The service whose account the user connects in the sheet.
     @State private var connecting: ConnectRequest?
 
@@ -156,30 +158,33 @@ struct IntegrationCardView: View {
 
     var body: some View {
         let state = previews?.states[link.url]
+        let card = VStack(alignment: .leading, spacing: 6) {
+            header
+            switch state {
+            case .loaded(.preview(let preview))?:
+                previewContent(preview)
+            case .loaded(.needsConnection(let needed))?:
+                Text(needed.title.isEmpty ? described.title : needed.title).font(.headline).lineLimit(2)
+            case .loading?:
+                Text(described.title).font(.headline).lineLimit(2)
+                ProgressView().controlSize(.small)
+            default:
+                Text(described.title).font(.headline).lineLimit(2)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         // "Connect" lies outside the card's button, so it can be tapped (and found by VoiceOver) on its own.
         VStack(alignment: .leading, spacing: 8) {
-            Button {
-                if let url = ContentLinkRouter.contentURL(link.url) { openURL(url) }
-            } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    header
-                    switch state {
-                    case .loaded(.preview(let preview))?:
-                        previewContent(preview)
-                    case .loaded(.needsConnection(let needed))?:
-                        Text(needed.title.isEmpty ? described.title : needed.title).font(.headline).lineLimit(2)
-                    case .loading?:
-                        Text(described.title).font(.headline).lineLimit(2)
-                        ProgressView().controlSize(.small)
-                    default:
-                        Text(described.title).font(.headline).lineLimit(2)
-                    }
+            Group {
+                if let selectBlock {
+                    card.selectsBlock(selectBlock, hint: Text("Shows the card's actions"), open: Text("Open Link"), open)
+                } else {
+                    Button(action: open) { card }
+                        .buttonStyle(.plain)
                 }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
             .accessibilityIdentifier("integration-card")
             if case .loaded(.needsConnection(let needed))? = state {
                 connectButton(needed)
@@ -195,6 +200,10 @@ struct IntegrationCardView: View {
                 IntegrationConnectSheet(server: server, token: context.token, type: request.type)
             }
         }
+    }
+
+    private func open() {
+        if let url = ContentLinkRouter.contentURL(link.url) { openURL(url) }
     }
 
     private var header: some View {

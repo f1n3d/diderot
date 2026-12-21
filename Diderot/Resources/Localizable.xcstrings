@@ -5871,12 +5871,62 @@
         }
       }
     },
+    "Shows the block's actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die Aktionen des Blocks"
+          }
+        }
+      }
+    },
+    "Shows the card's actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die Aktionen der Karte"
+          }
+        }
+      }
+    },
+    "Shows the database's actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die Aktionen der Datenbank"
+          }
+        }
+      }
+    },
+    "Shows the divider's actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die Aktionen der Trennlinie"
+          }
+        }
+      }
+    },
     "Shows the embed's actions": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zeigt die Aktionen der Einbettung"
+          }
+        }
+      }
+    },
+    "Shows the page break's actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt die Aktionen des Seitenumbruchs"
           }
         }
       }
