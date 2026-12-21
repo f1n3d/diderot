@@ -36,7 +36,14 @@ struct NodeListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(NodeEntry.entries(nodes, parentPath: parentPath)) { entry in
-                NodeView(model: model, node: entry.node, ref: entry.ref)
+                // Media (images, files, diagrams, embeds) have a "…" of their own, as on the top level: with no text to
+                // delete them by, a PDF put into a callout with "/" stayed there for good.
+                if entry.node.type == "image" || MediaBlock.Kind(rawValue: entry.node.type) != nil {
+                    NodeView(model: model, node: entry.node, ref: entry.ref)
+                        .modifier(BlockActionsModifier(model: model, entry: entry))
+                } else {
+                    NodeView(model: model, node: entry.node, ref: entry.ref)
+                }
             }
         }
     }

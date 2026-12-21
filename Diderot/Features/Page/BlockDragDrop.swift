@@ -17,8 +17,9 @@ struct BlockDragModifier: ViewModifier {
 }
 
 /// Where shown, a block's "…" button offers Duplicate, Delete and edit actions. Lists and code blocks have one too: the
-/// keyboard toolbar's trash deletes the line with the cursor, and a whole list could only go item by item.
-private struct BlockActionsModifier: ViewModifier {
+/// keyboard toolbar's trash deletes the line with the cursor, and a whole list could only go item by item. Media in a
+/// container have one as well (`NodeListView`).
+struct BlockActionsModifier: ViewModifier {
     let model: DocumentModel
     let entry: NodeEntry
     @State private var showsActions = false

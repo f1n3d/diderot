@@ -2224,6 +2224,40 @@ import XCTest
         waitForSync(app)
     }
 
+    /// A Draw.io block put into a callout with "/" has a "…" of its own, as every file and medium there: only the
+    /// callout had one, and a PDF inserted into it could only go with the callout. The script checks that the callout
+    /// with "Kasten<stamp>" is on the page, without the diagram.
+    func test116_MediaInCalloutDeletes() {
+        let app = launchPage()
+        _ = appendParagraph(app)
+        slash(app, "callout", pick: "block-callout")
+        let editor = activeEditor(app, "Callout doesn't become editable")
+        Thread.sleep(forTimeInterval: 0.8)
+        editor.typeText("Kasten\(stamp)\n")
+        Thread.sleep(forTimeInterval: 1.2)
+        slash(app, "drawio", pick: "drawio")
+        let placeholders = app.buttons.matching(identifier: "diagram-placeholder")
+        XCTAssertTrue(placeholders.firstMatch.waitForExistence(timeout: 8), "Draw.io placeholder missing")
+        _ = activeEditor(app)
+        finishEditing(app)
+        Thread.sleep(forTimeInterval: 1.0)
+        // The page's last diagram, this test's: test36's can be on the page too. Its "…" sits on its top right, the
+        // callout's above it.
+        guard let diagram = placeholders.allElementsBoundByIndex.max(by: { $0.frame.minY < $1.frame.minY }),
+              let menu = app.buttons.matching(identifier: "block-actions").allElementsBoundByIndex
+                .first(where: { $0.frame.minY >= diagram.frame.minY - 1 && $0.frame.intersects(diagram.frame) })
+        else { return XCTFail("The diagram in the callout has no “…” of its own") }
+        snapshot(app, "116-diagram-in-callout")
+        menu.tap()
+        let delete = button(app, labels: ["Delete", "Löschen"])
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "The diagram's “…” doesn't offer Delete")
+        delete.tap()
+        XCTAssertTrue(diagram.waitForNonExistence(timeout: 5), "“…” → Delete leaves the diagram")
+        XCTAssertTrue(waitForCount(app, of: "Kasten\(stamp)", equals: 1), "The callout went with the diagram")
+        snapshot(app, "116-deleted")
+        waitForSync(app)
+    }
+
     /// A list's items are elements of their own, as on the web: holding and dragging moves one item, not the list, and
     /// "Duplicate" in an item copies the item (it used to add a second line to it). The script checks that the checklist
     /// holds "Zweiter<stamp>", "Erster<stamp>" and its copy, in that order, and the numbered list "Zwei<stamp>" before

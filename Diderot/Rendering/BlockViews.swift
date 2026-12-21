@@ -568,6 +568,8 @@ struct PlaceholderCard<Accessory: View>: View {
             Spacer(minLength: 0)
             accessory
         }
+        // The accessory (an attachment's download arrow) lay under the block's "…".
+        .clearOfBlockActions(inset: 12)
         .padding(12)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
     }
