@@ -17,13 +17,13 @@ import XCTest
     private func launchHome(gridLayout: Bool = false, arguments: [String] = []) -> XCUIApplication {
         let app = launchApp(gridLayout: gridLayout, arguments: arguments)
         let space = app.buttons[gridLayout ? "space-tile-\(slug)" : "space-\(slug)"]
-        XCTAssertTrue(space.waitForExistence(timeout: 30), "Home screen not loaded")
+        XCTAssertTrue(space.appears(within: 30), "Home screen not loaded")
         return app
     }
 
     private func waitForPage(_ app: XCUIApplication, _ message: String) {
         let status = element(app, "page-status")
-        XCTAssertTrue(status.waitForExistence(timeout: 30), message)
+        XCTAssertTrue(status.appears(within: 30), message)
     }
 
     // MARK: - Tests
@@ -32,10 +32,10 @@ import XCTest
     func test18_ActivityPopoverOpensPage() {
         let app = launchHome()
         let bell = app.buttons["home-activity"]
-        XCTAssertTrue(bell.waitForExistence(timeout: 10), "Bell missing")
+        XCTAssertTrue(bell.appears(within: 10), "Bell missing")
         bell.tap()
         let entry = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'notification-'")).firstMatch
-        XCTAssertTrue(entry.waitForExistence(timeout: 15), "No notification in the popover (Tools/seed-notifications.py)")
+        XCTAssertTrue(entry.appears(within: 15), "No notification in the popover (Tools/seed-notifications.py)")
         snapshot(app, "18-popover")
         entry.tap()
         waitForPage(app, "Page from the notification doesn't open")
@@ -48,23 +48,23 @@ import XCTest
     func test19_SearchTabShowsHomeThenResults() {
         let app = launchHome()
         let searchTab = button(app, labels: ["Search", "Suche"])
-        XCTAssertTrue(searchTab.waitForExistence(timeout: 10), "Search button missing")
+        XCTAssertTrue(searchTab.appears(within: 10), "Search button missing")
         searchTab.tap()
         let field = app.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "Search field doesn't appear")
+        XCTAssertTrue(field.appears(within: 10), "Search field doesn't appear")
         XCTAssertLessThan(field.frame.midY, app.windows.firstMatch.frame.midY, "The search field isn't at the top")
-        XCTAssertTrue(app.buttons["space-\(slug)"].waitForExistence(timeout: 15), "Home screen missing from the Search tab")
+        XCTAssertTrue(app.buttons["space-\(slug)"].appears(within: 15), "Home screen missing from the Search tab")
         snapshot(app, "19-search-idle")
         field.typeText(pageTitle)
         let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-result-' AND label CONTAINS %@", pageTitle)).firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 20), "Result “\(pageTitle)” missing")
+        XCTAssertTrue(result.appears(within: 20), "Result “\(pageTitle)” missing")
         let space = app.buttons["space-\(slug)"]
         if space.exists { XCTAssertFalse(space.isHittable, "Results don't replace the home screen") }
         snapshot(app, "19-search-results")
         result.tap()
         waitForPage(app, "Page from the result doesn't open")
         backButton(app).tap()
-        XCTAssertTrue(result.waitForExistence(timeout: 10), "Results missing after “Back”")
+        XCTAssertTrue(result.appears(within: 10), "Results missing after “Back”")
     }
 
     /// Search is a tab among the others, between Spaces and Favorites. A space keeps its bottom corner free: "+" sits
@@ -73,26 +73,29 @@ import XCTest
     func test114_TabsTogetherAndSpaceActionsAtTheTop() {
         let app = launchHome()
         let searchTab = button(app, labels: ["Search", "Suche"])
-        XCTAssertTrue(searchTab.waitForExistence(timeout: 10), "Search button missing on Home")
+        XCTAssertTrue(searchTab.appears(within: 10), "Search button missing on Home")
         let spacesTab = button(app, labels: ["Spaces"]), favoritesTab = button(app, labels: ["Favorites", "Favoriten"])
         XCTAssertEqual(searchTab.frame.midY, spacesTab.frame.midY, accuracy: 4, "Search isn't in the tab bar with the others")
         XCTAssertTrue(spacesTab.frame.midX < searchTab.frame.midX && searchTab.frame.midX < favoritesTab.frame.midX,
                       "Search isn't between Spaces and Favorites")
         snapshot(app, "114-home")
         app.buttons["space-\(slug)"].tap()
-        XCTAssertTrue(app.textFields["space-search"].waitForExistence(timeout: 20), "The space doesn't open")
+        XCTAssertTrue(app.textFields["space-search"].appears(within: 20), "The space doesn't open")
         let plus = app.buttons["space-new-page"]
-        XCTAssertTrue(plus.waitForExistence(timeout: 10), "“+” missing")
+        XCTAssertTrue(plus.appears(within: 10), "“+” missing")
         let switcher = app.segmentedControls.firstMatch
-        XCTAssertEqual(plus.frame.midY, switcher.frame.midY, accuracy: 4, "“+” isn't beside “Hierarchy | Recent”")
+        // Once the space has slid in and its rows have their place.
+        let beside = NSPredicate { _, _ in abs(plus.frame.midY - switcher.frame.midY) <= 4 }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: beside, object: nil)], timeout: 5), .completed,
+                       "“+” isn't beside “Hierarchy | Recent”: \(plus.frame), \(switcher.frame)")
         if UIDevice.current.userInterfaceIdiom == .phone {
-            XCTAssertTrue(searchTab.waitForNonExistence(timeout: 5), "The Search tab still shows in the space")
+            XCTAssertTrue(searchTab.goes(within: 5), "The Search tab still shows in the space")
         } else {
             XCTAssertTrue(searchTab.exists, "The Search tab left the iPad's tab bar in the space")
         }
         snapshot(app, "114-space")
         backButton(app).tap()
-        XCTAssertTrue(searchTab.waitForExistence(timeout: 10), "The Search tab doesn't come back on Home")
+        XCTAssertTrue(searchTab.appears(within: 10), "The Search tab doesn't come back on Home")
     }
 
     /// ⌘N makes a page in a space also while its search results hide the "+". The untitled page then goes to the
@@ -101,33 +104,33 @@ import XCTest
         let app = launchHome()
         app.buttons["space-\(slug)"].tap()
         let search = app.textFields["space-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 20), "The space doesn't open")
+        XCTAssertTrue(search.appears(within: 20), "The space doesn't open")
         search.tap()
         search.typeText(pageTitle)
         let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-result-' AND label CONTAINS %@", pageTitle)).firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 20), "Result “\(pageTitle)” missing in the space")
+        XCTAssertTrue(result.appears(within: 20), "Result “\(pageTitle)” missing in the space")
         XCTAssertFalse(app.buttons["space-new-page"].exists, "The “+” shows beside the results")
         // Out of iOS's hardware keyboard mode a first ⌘ key may only switch the mode on: again while the space shows.
         for _ in 0..<3 where search.exists {
             app.typeKey("n", modifierFlags: .command)
-            _ = search.waitForNonExistence(timeout: 10)
+            _ = search.goes(within: 10)
         }
-        XCTAssertTrue(element(app, "page-title").waitForExistence(timeout: 20), "⌘N makes no page while the results show")
+        XCTAssertTrue(element(app, "page-title").appears(within: 20), "⌘N makes no page while the results show")
 
         let more = app.buttons["page-more"], trashLabels = ["Move to Trash", "In den Papierkorb", "In den Papierkorb verschieben"]
         let trash = button(app, labels: trashLabels)
-        XCTAssertTrue(more.waitForExistence(timeout: 10), "Page menu missing")
+        XCTAssertTrue(more.appears(within: 10), "Page menu missing")
         let moreFrame = more.frame
         more.tap()
-        if !trash.waitForExistence(timeout: 4) { more.tap() }
-        XCTAssertTrue(trash.waitForExistence(timeout: 5), "“Move to Trash” missing from the page menu")
+        if !trash.appears(within: 4) { more.tap() }
+        XCTAssertTrue(trash.appears(within: 5), "“Move to Trash” missing from the page menu")
         trash.tap()
         assertPopover(app, at: moreFrame)
         let confirm = button(app, labels: trashLabels)
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Trash confirmation missing")
+        XCTAssertTrue(confirm.appears(within: 5), "Trash confirmation missing")
         confirm.tap()
         let banner = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["This page is in the trash.", "Diese Seite liegt im Papierkorb."])).firstMatch
-        XCTAssertTrue(banner.waitForExistence(timeout: 15), "The new page didn't go to the trash")
+        XCTAssertTrue(banner.appears(within: 15), "The new page didn't go to the trash")
     }
 
     /// Bell: swiping left marks a notification as read. With "Unread Only" (the default) it disappears and stays gone
@@ -137,12 +140,12 @@ import XCTest
         var app = launchHome(arguments: unreadOnly)
         app.buttons["home-activity"].tap()
         let entries = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'notification-'"))
-        XCTAssertTrue(entries.firstMatch.waitForExistence(timeout: 15), "No unread notification (Tools/seed-notifications.py --count 2)")
+        XCTAssertTrue(entries.firstMatch.appears(within: 15), "No unread notification (Tools/seed-notifications.py --count 2)")
         let id = entries.firstMatch.identifier
         app.buttons[id].swipeLeft()
         let markRead = button(app, labels: ["Mark as Read", "Gelesen"])
-        if markRead.waitForExistence(timeout: 2) { markRead.tap() }
-        XCTAssertTrue(app.buttons[id].waitForNonExistence(timeout: 5), "Swiped notification stays in “Unread Only”")
+        if markRead.appears(within: 2) { markRead.tap() }
+        XCTAssertTrue(app.buttons[id].goes(within: 5), "Swiped notification stays in “Unread Only”")
         snapshot(app, "31-swiped")
 
         app.terminate()
@@ -161,10 +164,10 @@ import XCTest
         let app = launchHome(gridLayout: true)
         app.buttons["space-tile-\(slug)"].press(forDuration: 1.2)
         let copy = button(app, labels: ["Copy Link", "Link kopieren"])
-        XCTAssertTrue(copy.waitForExistence(timeout: 5), "Long press on the tile shows no menu")
+        XCTAssertTrue(copy.appears(within: 5), "Long press on the tile shows no menu")
         snapshot(app, "20-tile-menu")
         copy.tap()
-        XCTAssertTrue(copy.waitForNonExistence(timeout: 5), "Menu doesn't close")
+        XCTAssertTrue(copy.goes(within: 5), "Menu doesn't close")
     }
 
     /// The list card also shows the menu on long press.
@@ -172,10 +175,10 @@ import XCTest
         let app = launchHome()
         app.buttons["space-\(slug)"].press(forDuration: 1.2)
         let copy = button(app, labels: ["Copy Link", "Link kopieren"])
-        XCTAssertTrue(copy.waitForExistence(timeout: 5), "Long press on the card shows no menu")
+        XCTAssertTrue(copy.appears(within: 5), "Long press on the card shows no menu")
         snapshot(app, "21-card-menu")
         copy.tap()
-        XCTAssertTrue(copy.waitForNonExistence(timeout: 5), "Menu doesn't close")
+        XCTAssertTrue(copy.goes(within: 5), "Menu doesn't close")
     }
 
     /// The first row whose label begins with `title` in the list on the screen, once it stays put where it can be
@@ -190,7 +193,7 @@ import XCTest
         let list = app.collectionViews.firstMatch
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if row.waitForExistence(timeout: 1) {
+            if row.appears(within: 1) {
                 // Asked once the row stays put: caught between two layouts, `isHittable` fails the test.
                 let frame = row.frame
                 Thread.sleep(forTimeInterval: 0.1)
@@ -215,7 +218,7 @@ import XCTest
         XCTAssertNotNil(row, "“\(title)” missing from \(list)")
         row?.tap()
         let field = app.textFields["page-title"]
-        XCTAssertTrue(field.waitForExistence(timeout: 30), "“\(title)” doesn't open")
+        XCTAssertTrue(field.appears(within: 30), "“\(title)” doesn't open")
         wait(for: [expectation(for: NSPredicate(format: "value == %@", title), evaluatedWith: field)], timeout: 15)
         return field
     }
@@ -228,10 +231,10 @@ import XCTest
     private func tab(_ app: XCUIApplication, labels: [String]) -> XCUIElement {
         let tab = button(app, labels: labels)
         let bar = app.tabBars.firstMatch
-        XCTAssertTrue(bar.waitForExistence(timeout: 10), "No tab bar")
+        XCTAssertTrue(bar.appears(within: 10), "No tab bar")
         for _ in 0..<3 where !tab.exists {
             bar.buttons.firstMatch.tap()
-            _ = tab.waitForExistence(timeout: 3)
+            _ = tab.appears(within: 3)
         }
         XCTAssertTrue(tab.exists, "The tab bar shows no “\(labels[0])”")
         return tab
@@ -261,7 +264,7 @@ import XCTest
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All'")).firstMatch.tap()
         let renamed = "Umbenennen51x\(stamp)"
         retitle(openPage(app, "Umbenennen51"), to: renamed, save: true)
-        XCTAssertTrue(app.navigationBars[renamed].waitForExistence(timeout: 15), "Title “\(renamed)” wasn't saved")
+        XCTAssertTrue(app.navigationBars[renamed].appears(within: 15), "Title “\(renamed)” wasn't saved")
         backButton(app).tap()
         let shown = listRow(app, beginningWith: renamed, upward: true, timeout: 20) != nil
         snapshot(app, "51-after-back")
@@ -280,7 +283,7 @@ import XCTest
         let row = listRow(app, beginningWith: renamed, upward: true, timeout: 20)
         XCTAssertNotNil(row, "Recently Updated doesn't show “\(renamed)” after “Back”: the title typed before wasn't saved")
         row?.tap()
-        let saved = app.navigationBars[renamed].waitForExistence(timeout: 15)
+        let saved = app.navigationBars[renamed].appears(within: 15)
         snapshot(app, "47-reopened")
         XCTAssertTrue(saved, "Title typed before “Back” wasn't saved")
     }
@@ -294,7 +297,7 @@ import XCTest
         func pageMenu(_ labels: [String]) {
             app.buttons["page-more"].tap()
             let item = button(app, labels: labels)
-            XCTAssertTrue(item.waitForExistence(timeout: 5), "Page menu shows no “\(labels[0])”")
+            XCTAssertTrue(item.appears(within: 5), "Page menu shows no “\(labels[0])”")
             item.tap()
         }
         openPage(app, original)
@@ -302,16 +305,16 @@ import XCTest
         backButton(app).tap()
         tab(app, labels: ["Favorites", "Favoriten"]).tap()
         retitle(openPage(app, original, from: "Favorites"), to: renamed, save: true)
-        XCTAssertTrue(app.navigationBars[renamed].waitForExistence(timeout: 15), "Title “\(renamed)” wasn't saved")
+        XCTAssertTrue(app.navigationBars[renamed].appears(within: 15), "Title “\(renamed)” wasn't saved")
         backButton(app).tap()
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", original)).firstMatch
-        let shown = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", renamed)).firstMatch.waitForExistence(timeout: 10)
+        let shown = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", renamed)).firstMatch.appears(within: 10)
         snapshot(app, "48-after-back")
         openPage(app, renamed, from: "Favorites")
         pageMenu(["Remove from Favorites", "Aus Favoriten entfernen"])
         backButton(app).tap()
         // Also waits for the removal to reach the server before the app ends.
-        let removed = row.waitForNonExistence(timeout: 10)
+        let removed = row.goes(within: 10)
         XCTAssertTrue(shown, "Favorites still show the old title after “Back”")
         XCTAssertTrue(removed, "“\(renamed)” is still a favorite")
     }
@@ -322,12 +325,12 @@ import XCTest
         let app = launchHome()
         app.buttons["space-\(slug)"].tap()
         let menus = app.buttons.matching(NSPredicate(format: "label IN %@", ["More", "Mehr"]))
-        XCTAssertTrue(menus.firstMatch.waitForExistence(timeout: 20), "Page tree missing")
+        XCTAssertTrue(menus.firstMatch.appears(within: 20), "Page tree missing")
         guard let menu = menus.allElementsBoundByIndex.first(where: \.isHittable) else { return XCTFail("No “…” in the page tree") }
         let menuFrame = menu.frame
         menu.tap()
         let trash = button(app, labels: ["Move to Trash", "In den Papierkorb"])
-        XCTAssertTrue(trash.waitForExistence(timeout: 5), "“Move to Trash” missing from the row menu")
+        XCTAssertTrue(trash.appears(within: 5), "“Move to Trash” missing from the row menu")
         trash.tap()
         assertPopover(app, at: menuFrame)
         snapshot(app, "50-tree")
@@ -335,10 +338,10 @@ import XCTest
 
         button(app, labels: ["Recent", "Zuletzt"]).tap()
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", pageTitle)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 20), "“\(pageTitle)” missing from Recent")
+        XCTAssertTrue(row.appears(within: 20), "“\(pageTitle)” missing from Recent")
         let rowFrame = row.frame
         row.press(forDuration: 1.2)
-        XCTAssertTrue(trash.waitForExistence(timeout: 5), "Long press on the row shows no “Move to Trash”")
+        XCTAssertTrue(trash.appears(within: 5), "Long press on the row shows no “Move to Trash”")
         trash.tap()
         assertPopover(app, at: rowFrame)
         snapshot(app, "50-recent")
@@ -349,11 +352,11 @@ import XCTest
     func test59_Licenses() {
         let app = launchHome()
         let menu = app.buttons["workspace-menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 20), "Workspace menu missing")
+        XCTAssertTrue(menu.appears(within: 20), "Workspace menu missing")
         let settings = button(app, labels: ["Settings", "Einstellungen"])
         for _ in 0..<3 where !settings.exists {
             menu.tap()
-            _ = settings.waitForExistence(timeout: 3)
+            _ = settings.appears(within: 3)
         }
         settings.tap()
         let licenses = app.buttons["settings-licenses"]
@@ -361,13 +364,13 @@ import XCTest
             app.swipeUp()
         }
         licenses.tap()
-        XCTAssertTrue(app.staticTexts["Diderot"].waitForExistence(timeout: 10), "The app's own license missing")
+        XCTAssertTrue(app.staticTexts["Diderot"].appears(within: 10), "The app's own license missing")
         let tiptap = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "@tiptap/core")).firstMatch
-        XCTAssertTrue(tiptap.waitForExistence(timeout: 5), "TipTap missing from the licenses")
+        XCTAssertTrue(tiptap.appears(within: 5), "TipTap missing from the licenses")
         snapshot(app, "59-licenses")
         tiptap.tap()
         let text = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Permission is hereby granted")).firstMatch
-        XCTAssertTrue(text.waitForExistence(timeout: 5), "TipTap's license text missing")
+        XCTAssertTrue(text.appears(within: 5), "TipTap's license text missing")
     }
 
     // MARK: - Docmost 0.98 (`PORT=3002 Tools/run-uitests.sh`; skipped on older servers)
@@ -380,19 +383,19 @@ import XCTest
         let app = launchApp(extraEnvironment: environment.filter { ["DOCMOST_DEBUG_PAGE", "DOCMOST_DEBUG_SPACE"].contains($0.key) })
         waitForPage(app, "The test page doesn't open")
         let comments = app.buttons["page-comments"]
-        XCTAssertTrue(comments.waitForExistence(timeout: 10), "Comments button missing")
+        XCTAssertTrue(comments.appears(within: 10), "Comments button missing")
         comments.tap()
         // The one in the sheet: the page below it stays in the tree.
         let mentions = app.links.matching(NSPredicate(format: "label BEGINSWITH '@'"))
-        XCTAssertTrue(mentions.firstMatch.waitForExistence(timeout: 10), "No mention in Test-Kollegin's comments (Tools/seed-notifications.py)")
+        XCTAssertTrue(mentions.firstMatch.appears(within: 10), "No mention in Test-Kollegin's comments (Tools/seed-notifications.py)")
         (mentions.allElementsBoundByIndex.first(where: \.isHittable) ?? mentions.firstMatch).tap()
         let header = element(app, "profile-header")
-        XCTAssertTrue(header.waitForExistence(timeout: 15), "The mention doesn't open the profile")
-        XCTAssertTrue(element(app, "comments-sheet").waitForNonExistence(timeout: 5), "The comments stay over the profile")
+        XCTAssertTrue(header.appears(within: 15), "The mention doesn't open the profile")
+        XCTAssertTrue(element(app, "comments-sheet").goes(within: 5), "The comments stay over the profile")
         let email = environment["DOCMOST_DEBUG_EMAIL"] ?? ""
         XCTAssertTrue(header.label.contains(email), "The profile isn't the admin's: “\(header.label)”")
         let page = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'profile-page-' AND label CONTAINS %@", pageTitle)).firstMatch
-        XCTAssertTrue(page.waitForExistence(timeout: 15), "“\(pageTitle)” missing from the admin's recent pages")
+        XCTAssertTrue(page.appears(within: 15), "“\(pageTitle)” missing from the admin's recent pages")
         snapshot(app, "111-profile")
         let space = app.buttons["profile-space-\(slug)"]
         for _ in 0..<5 where !space.isHittable {
@@ -400,7 +403,7 @@ import XCTest
         }
         XCTAssertTrue(space.isHittable, "“\(slug)” missing from the spaces on the profile")
         space.tap()
-        XCTAssertTrue(app.textFields["space-search"].waitForExistence(timeout: 20), "A space on the profile doesn't open")
+        XCTAssertTrue(app.textFields["space-search"].appears(within: 20), "A space on the profile doesn't open")
     }
 
     /// Members open their profile: the admin's own lists the test page, which opens from there and leads back to the
@@ -409,33 +412,33 @@ import XCTest
         try requireDocmost098()
         let app = launchHome()
         let menu = app.buttons["workspace-menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 20), "Workspace menu missing")
+        XCTAssertTrue(menu.appears(within: 20), "Workspace menu missing")
         let members = button(app, labels: ["Members", "Mitglieder"])
         for _ in 0..<3 where !members.exists {
             menu.tap()
-            _ = members.waitForExistence(timeout: 3)
+            _ = members.appears(within: 3)
         }
         members.tap()
         func member(_ email: String) -> XCUIElement {
             app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'member-' AND label CONTAINS %@", email)).firstMatch
         }
         let admin = member(environment["DOCMOST_DEBUG_EMAIL"] ?? "")
-        XCTAssertTrue(admin.waitForExistence(timeout: 15), "The admin's row missing from the members, or it opens nothing")
+        XCTAssertTrue(admin.appears(within: 15), "The admin's row missing from the members, or it opens nothing")
         admin.tap()
         let header = element(app, "profile-header")
-        XCTAssertTrue(header.waitForExistence(timeout: 15), "A member doesn't open their profile")
+        XCTAssertTrue(header.appears(within: 15), "A member doesn't open their profile")
         let page = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'profile-page-' AND label CONTAINS %@", pageTitle)).firstMatch
-        XCTAssertTrue(page.waitForExistence(timeout: 15), "“\(pageTitle)” missing from the admin's recent pages")
+        XCTAssertTrue(page.appears(within: 15), "“\(pageTitle)” missing from the admin's recent pages")
         page.tap()
         waitForPage(app, "A recent page doesn't open")
         backButton(app).tap()
-        XCTAssertTrue(header.waitForExistence(timeout: 10), "“Back” from the page doesn't return to the profile")
+        XCTAssertTrue(header.appears(within: 10), "“Back” from the page doesn't return to the profile")
         backButton(app).tap()
 
         let colleague = member("kollegin@docmost.local")
-        XCTAssertTrue(colleague.waitForExistence(timeout: 10), "Test-Kollegin missing from the members (Tools/seed-notifications.py)")
+        XCTAssertTrue(colleague.appears(within: 10), "Test-Kollegin missing from the members (Tools/seed-notifications.py)")
         colleague.tap()
-        XCTAssertTrue(header.waitForExistence(timeout: 15), "Test-Kollegin's row doesn't open her profile")
+        XCTAssertTrue(header.appears(within: 15), "Test-Kollegin's row doesn't open her profile")
         XCTAssertTrue(header.label.contains("kollegin@docmost.local"), "The profile isn't Test-Kollegin's: “\(header.label)”")
         let shared = app.buttons["profile-space-\(slug)"]
         for _ in 0..<5 where !shared.isHittable {

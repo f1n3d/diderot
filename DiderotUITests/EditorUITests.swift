@@ -28,14 +28,14 @@ import XCTest
         let app = launch(openPage: false, extraEnvironment: extraEnvironment)
         let slug = environment["DOCMOST_UITEST_SPACE_SLUG"] ?? "demo"
         let space = app.buttons["space-\(slug)"]
-        XCTAssertTrue(space.waitForExistence(timeout: 30), "Space card “\(slug)” not on the home screen")
+        XCTAssertTrue(space.appears(within: 30), "Space card “\(slug)” not on the home screen")
         space.tap()
         let search = app.textFields["space-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 20), "Search field in the space not found")
+        XCTAssertTrue(search.appears(within: 20), "Search field in the space not found")
         search.tap()
         search.typeText(title)
         let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-result-' AND label CONTAINS %@", title)).firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 20), "“\(title)” missing (Tools/seed-fixtures.py)")
+        XCTAssertTrue(result.appears(within: 20), "“\(title)” missing (Tools/seed-fixtures.py)")
         result.tap()
         waitForSync(app)
         return app
@@ -43,7 +43,7 @@ import XCTest
 
     private func waitForSync(_ app: XCUIApplication) {
         let pill = element(app, "page-status")
-        XCTAssertTrue(pill.waitForExistence(timeout: 40), "Page didn't load")
+        XCTAssertTrue(pill.appears(within: 40), "Page didn't load")
         let synced = expectation(for: NSPredicate(format: "label IN %@", ["Saved", "Gespeichert"]), evaluatedWith: pill)
         // The dev server sometimes answers after 25 s and more: right after the script reset the page, or when the test
         // before left changes (its collab server stores and unloads the page with a delay first).
@@ -57,7 +57,7 @@ import XCTest
         XCTAssertTrue(scrollTo(block, in: app, anchor: end), "Block “\(text)” not found")
         block.coordinate(withNormalizedOffset: end).withOffset(CGVector(dx: -2, dy: 0)).tap()
         // A tap while the keyboard folds in or out (`waitForKeyboard`) can miss the block.
-        if !app.textViews["active-editor"].firstMatch.waitForExistence(timeout: 3) {
+        if !app.textViews["active-editor"].firstMatch.appears(within: 3) {
             block.coordinate(withNormalizedOffset: end).withOffset(CGVector(dx: -2, dy: 0)).tap()
         }
         return activeEditor(app, "Editor doesn't appear after tapping “\(text)”")
@@ -68,8 +68,8 @@ import XCTest
         app.buttons["editor-done"].tap()
         // After hardware key events iOS brings the on-screen keyboard back and the toolbar moves up with it; a tap
         // during that move misses "Done".
-        if !editor.waitForNonExistence(timeout: 3) { app.buttons["editor-done"].tap() }
-        XCTAssertTrue(editor.waitForNonExistence(timeout: 8), "Editor didn't close")
+        if !editor.goes(within: 3) { app.buttons["editor-done"].tap() }
+        XCTAssertTrue(editor.goes(within: 8), "Editor didn't close")
     }
 
     /// Waits until the on-screen keyboard is on the screen, or gone. After keys that XCUITest types, iOS can fold it below
@@ -79,8 +79,20 @@ import XCTest
     private func waitForKeyboard(_ app: XCUIApplication, timeout: TimeInterval = 4) {
         let keyboard = app.keyboards.firstMatch
         let bottom = app.windows.firstMatch.frame.maxY
-        let settled = NSPredicate { _, _ in !keyboard.exists || keyboard.frame.minY < bottom }
-        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: timeout)
+        let deadline = Date().addingTimeInterval(timeout)
+        while keyboard.exists, keyboard.frame.minY >= bottom, Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
+    }
+
+    /// Waits until the element stays in its place for a fifth of a second.
+    private func waitUntilStill(_ element: XCUIElement, timeout: TimeInterval = 3) {
+        let deadline = Date().addingTimeInterval(timeout)
+        var last = element.frame
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.2)
+            let frame = element.frame
+            if frame == last { return }
+            last = frame
+        }
     }
 
     /// Scrolls until the point at `anchor` (unit coordinates of the element) lies in the page's free area: below the
@@ -126,13 +138,13 @@ import XCTest
         snapshot(app, "1-page")
         // The page opens at the very top (title visible), without horizontal offset.
         let title = element(app, "page-title")
-        XCTAssertTrue(title.waitForExistence(timeout: 5) && title.isHittable, "Page doesn't open at the very top")
+        XCTAssertTrue(title.appears(within: 5) && title.isHittable, "Page doesn't open at the very top")
         let heading = app.staticTexts["Überschrift"].firstMatch
         XCTAssertTrue(heading.exists, "Heading missing")
         XCTAssertGreaterThanOrEqual(heading.frame.minX, 8, "Content is shifted horizontally")
         let editor = edit(app, blockContaining: "Erster Absatz")
         let bold = app.buttons["format-bold"]
-        let toolbarVisible = bold.waitForExistence(timeout: 8)
+        let toolbarVisible = bold.appears(within: 8)
         snapshot(app, "1-editing")
         XCTAssertTrue(toolbarVisible, "Format toolbar doesn't appear")
         editor.typeText(" Tipp\(stamp)")
@@ -143,7 +155,7 @@ import XCTest
         snapshot(app, "1-typed")
         finishEditing(app)
         let shown = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Fett\(stamp)")).firstMatch
-        XCTAssertTrue(shown.waitForExistence(timeout: 5), "Reader doesn't show the typed text after editing ends")
+        XCTAssertTrue(shown.appears(within: 5), "Reader doesn't show the typed text after editing ends")
         snapshot(app, "1-after")
     }
 
@@ -153,7 +165,7 @@ import XCTest
         let app = launchPage()
         let editor = appendBlock(app, editable: "New paragraph doesn't become editable")
         let bold = app.buttons["format-bold"]
-        XCTAssertTrue(bold.waitForExistence(timeout: 8), "Format toolbar doesn't appear in the new paragraph")
+        XCTAssertTrue(bold.appears(within: 8), "Format toolbar doesn't appear in the new paragraph")
         editor.typeText("Neu\(stamp)")
         bold.tap()
         editor.typeText(" NeuFett\(stamp)")
@@ -181,7 +193,7 @@ import XCTest
     func test3_TapListItemAndType() {
         let app = launchPage()
         let editor = edit(app, blockContaining: "Punkt eins")
-        XCTAssertTrue(app.buttons["format-bold"].waitForExistence(timeout: 8), "Format toolbar doesn't appear in the list item")
+        XCTAssertTrue(app.buttons["format-bold"].appears(within: 8), "Format toolbar doesn't appear in the list item")
         editor.typeText(" Liste\(stamp)")
         snapshot(app, "3-typed")
         finishEditing(app)
@@ -192,16 +204,16 @@ import XCTest
         let app = launch(openPage: false)
         let slug = environment["DOCMOST_UITEST_SPACE_SLUG"] ?? "demo"
         let space = app.buttons["space-\(slug)"]
-        XCTAssertTrue(space.waitForExistence(timeout: 30), "Space card “\(slug)” not on the home screen")
+        XCTAssertTrue(space.appears(within: 30), "Space card “\(slug)” not on the home screen")
         space.tap()
         // The search runs in the space view; results replace the page tree.
         let search = app.textFields["space-search"]
-        XCTAssertTrue(search.waitForExistence(timeout: 20), "Search field in the space not found")
+        XCTAssertTrue(search.appears(within: 20), "Search field in the space not found")
         search.tap()
         let title = environment["DOCMOST_UITEST_PAGE_TITLE"] ?? "Editor-Test"
         search.typeText(title)
         let result = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'search-result-' AND label CONTAINS %@", title)).firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 20), "Search result “\(title)” missing")
+        XCTAssertTrue(result.appears(within: 20), "Search result “\(title)” missing")
         snapshot(app, "4-search")
         result.tap()
         waitForSync(app)
@@ -210,7 +222,7 @@ import XCTest
         editor.typeText(" Weg\(stamp)")
         finishEditing(app)
         let shown = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Weg\(stamp)")).firstMatch
-        XCTAssertTrue(shown.waitForExistence(timeout: 5), "Reader doesn't show the typed text")
+        XCTAssertTrue(shown.appears(within: 5), "Reader doesn't show the typed text")
         snapshot(app, "4-after")
     }
 
@@ -225,7 +237,7 @@ import XCTest
         editor.typeText("Return\(stamp)")
         snapshot(app, "5-return")
         finishEditing(app)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "Return\(stamp)")).firstMatch.waitForExistence(timeout: 5), "New paragraph missing in the reader")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "Return\(stamp)")).firstMatch.appears(within: 5), "New paragraph missing in the reader")
 
         editor = edit(app, blockContaining: "Letzter Absatz")
         editor.typeText("\n")
@@ -264,9 +276,9 @@ import XCTest
         snapshot(app, "87-tapped-above")
         XCTAssertNotEqual(activeEditor(app).value as? String, "Vorn\(stamp)", "The tap didn't reach the empty line above")
         let shown = app.staticTexts.matching(NSPredicate(format: "label == %@", "Vorn\(stamp)")).firstMatch
-        XCTAssertTrue(shown.waitForExistence(timeout: 3), "The line's text vanished after the tap above")
+        XCTAssertTrue(shown.appears(within: 3), "The line's text vanished after the tap above")
         finishEditing(app)
-        XCTAssertTrue(shown.waitForExistence(timeout: 3), "The line's text vanished after editing ended")
+        XCTAssertTrue(shown.appears(within: 3), "The line's text vanished after editing ended")
     }
 
     /// New page via the space's "+" beside "Hierarchy | Recent": opens in the editor, title focused; then types into
@@ -275,19 +287,19 @@ import XCTest
         let app = launch(openPage: false)
         let slug = environment["DOCMOST_UITEST_SPACE_SLUG"] ?? "demo"
         let space = app.buttons["space-\(slug)"]
-        XCTAssertTrue(space.waitForExistence(timeout: 30), "Space card missing")
+        XCTAssertTrue(space.appears(within: 30), "Space card missing")
         space.tap()
         let plus = app.buttons["space-new-page"]
-        XCTAssertTrue(plus.waitForExistence(timeout: 20), "“+” missing")
+        XCTAssertTrue(plus.appears(within: 20), "“+” missing")
         plus.tap()
         let title = element(app, "page-title")
-        XCTAssertTrue(title.waitForExistence(timeout: 20), "New page doesn't open in the editor")
+        XCTAssertTrue(title.appears(within: 20), "New page doesn't open in the editor")
         snapshot(app, "6-new-page")
         Thread.sleep(forTimeInterval: 0.8)
         let pageTitle = "Neue Seite \(stamp)"
         app.typeText(pageTitle + "\n")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", pageTitle)).firstMatch.waitForExistence(timeout: 10)
-            || app.navigationBars[pageTitle].waitForExistence(timeout: 5), "Title wasn't applied")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", pageTitle)).firstMatch.appears(within: 10)
+            || app.navigationBars[pageTitle].appears(within: 5), "Title wasn't applied")
         snapshot(app, "6-titled")
         // Type into the empty page's first block (its id comes from the engine) and keep typing past the sync.
         waitForSync(app)
@@ -303,10 +315,10 @@ import XCTest
         finishEditing(app)
         Thread.sleep(forTimeInterval: 1.5)
         let icon = app.buttons["page-icon"]
-        XCTAssertTrue(icon.waitForExistence(timeout: 10), "Icon button missing")
+        XCTAssertTrue(icon.appears(within: 10), "Icon button missing")
         icon.tap()
         let emojiField = app.textFields["emoji-field"].firstMatch
-        XCTAssertTrue(emojiField.waitForExistence(timeout: 5), "Emoji field missing")
+        XCTAssertTrue(emojiField.appears(within: 5), "Emoji field missing")
         Thread.sleep(forTimeInterval: 1.0)
         emojiField.typeText("🚀")
         let iconSet = expectation(for: NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "🚀", "🚀"), evaluatedWith: app.buttons["page-icon"])
@@ -317,36 +329,36 @@ import XCTest
         let trash = button(app, labels: ["Move to Trash", "In den Papierkorb", "In den Papierkorb verschieben"])
         let moreFrame = app.buttons["page-more"].frame
         app.buttons["page-more"].tap()
-        if !trash.waitForExistence(timeout: 4) {
+        if !trash.appears(within: 4) {
             app.buttons["page-more"].tap()
         }
-        XCTAssertTrue(trash.waitForExistence(timeout: 5), "Trash menu item missing")
+        XCTAssertTrue(trash.appears(within: 5), "Trash menu item missing")
         trash.tap()
         assertPopover(app, at: moreFrame)
         let confirm = button(app, labels: ["Move to Trash", "In den Papierkorb", "In den Papierkorb verschieben"])
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Confirmation missing")
+        XCTAssertTrue(confirm.appears(within: 5), "Confirmation missing")
         confirm.tap()
         // The banner's own text: the "Moved to trash" toast would satisfy a looser match.
         let banner = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["This page is in the trash.", "Diese Seite liegt im Papierkorb."])).firstMatch
-        XCTAssertTrue(banner.waitForExistence(timeout: 15), "Trash banner missing")
+        XCTAssertTrue(banner.appears(within: 15), "Trash banner missing")
 
         // Delete it permanently from the space's trash, so runs leave no pages behind; that confirmation shows at the
         // swiped row.
         backButton(app).tap()
         let spaceTrash = app.buttons["space-trash"]
-        XCTAssertTrue(spaceTrash.waitForExistence(timeout: 10), "Space trash button missing")
+        XCTAssertTrue(spaceTrash.appears(within: 10), "Space trash button missing")
         spaceTrash.tap()
         let row = app.cells.containing(NSPredicate(format: "label == %@", pageTitle)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15), "Page missing from the space's trash")
+        XCTAssertTrue(row.appears(within: 15), "Page missing from the space's trash")
         let rowFrame = row.frame
         row.swipeLeft()
         let deleteLabels = ["Delete Permanently", "Endgültig löschen"]
         let delete = button(app, labels: deleteLabels)
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "Swipe shows no “Delete Permanently”")
+        XCTAssertTrue(delete.appears(within: 5), "Swipe shows no “Delete Permanently”")
         delete.tap()
         assertPopover(app, at: rowFrame)
         app.popovers.firstMatch.buttons.matching(NSPredicate(format: "label IN %@", deleteLabels)).firstMatch.tap()
-        XCTAssertTrue(row.waitForNonExistence(timeout: 10), "Page still in the trash after deleting it permanently")
+        XCTAssertTrue(row.goes(within: 10), "Page still in the trash after deleting it permanently")
     }
 
     /// Templates (Enterprise feature `templates`), as on the web; the script makes "Vorlage<stamp> Bereich" for the
@@ -358,48 +370,48 @@ import XCTest
         try XCTSkipIf((environment["DOCMOST_UITEST_TEMPLATES"] ?? "").isEmpty, "No templates on this server (license)")
         let app = launch(openPage: false)
         let space = app.buttons["space-\(environment["DOCMOST_UITEST_SPACE_SLUG"] ?? "demo")"]
-        XCTAssertTrue(space.waitForExistence(timeout: 30), "Space card missing")
+        XCTAssertTrue(space.appears(within: 30), "Space card missing")
         space.tap()
         let plus = app.buttons["space-new-page"]
-        XCTAssertTrue(plus.waitForExistence(timeout: 20), "“+” missing")
+        XCTAssertTrue(plus.appears(within: 20), "“+” missing")
         plus.press(forDuration: 1.2)
         let fromTemplate = button(app, labels: ["New Page from Template", "Neue Seite aus Vorlage"])
-        XCTAssertTrue(fromTemplate.waitForExistence(timeout: 5), "Holding “+” offers no template")
+        XCTAssertTrue(fromTemplate.appears(within: 5), "Holding “+” offers no template")
         fromTemplate.tap()
         let spaceTemplate = app.staticTexts["Vorlage\(stamp) Bereich"]
-        XCTAssertTrue(spaceTemplate.waitForExistence(timeout: 10), "“This Space” doesn't list the space's template")
+        XCTAssertTrue(spaceTemplate.appears(within: 10), "“This Space” doesn't list the space's template")
         XCTAssertFalse(app.staticTexts["Vorlage\(stamp) Global"].exists, "“This Space” lists the global template")
         snapshot(app, "78-picker")
         // Other templates can put this run's below the list's bottom, where a tap misses it.
         XCTAssertTrue(scrollTo(spaceTemplate, in: app), "The space's template doesn't come into view")
         spaceTemplate.tap()
-        XCTAssertTrue(app.staticTexts["Agenda\(stamp)"].waitForExistence(timeout: 10), "The preview doesn't show the content")
+        XCTAssertTrue(app.staticTexts["Agenda\(stamp)"].appears(within: 10), "The preview doesn't show the content")
         app.buttons["template-use"].tap()
         let title = element(app, "page-title")
-        XCTAssertTrue(title.waitForExistence(timeout: 20), "The page from the template doesn't open")
-        XCTAssertTrue(app.staticTexts["Agenda\(stamp)"].waitForExistence(timeout: 20), "The new page lacks the template's content")
+        XCTAssertTrue(title.appears(within: 20), "The page from the template doesn't open")
+        XCTAssertTrue(app.staticTexts["Agenda\(stamp)"].appears(within: 20), "The new page lacks the template's content")
         XCTAssertEqual(title.value as? String, "Vorlage\(stamp) Bereich", "The new page lacks the template's title")
         snapshot(app, "78-from-template")
 
         backButton(app).tap()
-        XCTAssertTrue(plus.waitForExistence(timeout: 10), "Back in the space, “+” is missing")
+        XCTAssertTrue(plus.appears(within: 10), "Back in the space, “+” is missing")
         plus.tap()
-        XCTAssertTrue(element(app, "page-title").waitForExistence(timeout: 20), "The new page doesn't open")
+        XCTAssertTrue(element(app, "page-title").appears(within: 20), "The new page doesn't open")
         waitForSync(app)
         let chip = app.buttons["get-started-template"]
-        XCTAssertTrue(chip.waitForExistence(timeout: 10), "The empty page offers no template")
+        XCTAssertTrue(chip.appears(within: 10), "The empty page offers no template")
         XCTAssertTrue(app.buttons["get-started-database"].exists && app.buttons["get-started-kanban"].exists,
                       "The empty page offers no databases")
         snapshot(app, "78-get-started")
         chip.tap()
         let all = button(app, labels: ["All Templates", "Alle Vorlagen"])
-        XCTAssertTrue(all.waitForExistence(timeout: 10), "The picker offers no “All Templates”")
+        XCTAssertTrue(all.appears(within: 10), "The picker offers no “All Templates”")
         all.tap()
         let use = app.buttons["template-use-Vorlage\(stamp) Global"]
-        XCTAssertTrue(use.waitForExistence(timeout: 10), "“All Templates” lacks the global template")
+        XCTAssertTrue(use.appears(within: 10), "“All Templates” lacks the global template")
         XCTAssertTrue(scrollTo(use, in: app), "The global template doesn't come into view")
         use.tap()
-        XCTAssertTrue(app.staticTexts["Agenda\(stamp)"].waitForExistence(timeout: 20), "The template doesn't fill the page")
+        XCTAssertTrue(app.staticTexts["Agenda\(stamp)"].appears(within: 20), "The template doesn't fill the page")
         let filledTitle = element(app, "page-title"), globalTitle = "Vorlage\(stamp) Global"
         let titled = NSPredicate { _, _ in filledTitle.value as? String == globalTitle }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: titled, object: nil)], timeout: 10), .completed,
@@ -415,34 +427,34 @@ import XCTest
         try XCTSkipIf((environment["DOCMOST_UITEST_TEMPLATES"] ?? "").split(separator: ",").count < 3, "No template with fields")
         let app = launch(openPage: false)
         let space = app.buttons["space-\(environment["DOCMOST_UITEST_SPACE_SLUG"] ?? "demo")"]
-        XCTAssertTrue(space.waitForExistence(timeout: 30), "Space card missing")
+        XCTAssertTrue(space.appears(within: 30), "Space card missing")
         space.tap()
         let plus = app.buttons["space-new-page"]
-        XCTAssertTrue(plus.waitForExistence(timeout: 20), "“+” missing")
+        XCTAssertTrue(plus.appears(within: 20), "“+” missing")
         plus.press(forDuration: 1.2)
         let fromTemplate = button(app, labels: ["New Page from Template", "Neue Seite aus Vorlage"])
-        XCTAssertTrue(fromTemplate.waitForExistence(timeout: 5), "Holding “+” offers no template")
+        XCTAssertTrue(fromTemplate.appears(within: 5), "Holding “+” offers no template")
         fromTemplate.tap()
         let use = app.buttons["template-use-Vorlage\(stamp) Felder"]
-        XCTAssertTrue(use.waitForExistence(timeout: 10), "The template with fields isn't listed")
+        XCTAssertTrue(use.appears(within: 10), "The template with fields isn't listed")
         XCTAssertTrue(scrollTo(use, in: app), "The template with fields doesn't come into view")
         use.tap()
 
         let customer = element(app, "template-field-Kunde")
-        XCTAssertTrue(customer.waitForExistence(timeout: 10), "“Use” doesn't ask for the template's fields")
+        XCTAssertTrue(customer.appears(within: 10), "“Use” doesn't ask for the template's fields")
         customer.tap()
         customer.typeText("ACME\(stamp)")
         element(app, "template-field-Stand").tap()
         let done = button(app, labels: ["fertig"])
-        XCTAssertTrue(done.waitForExistence(timeout: 5), "The choice field doesn't offer its options")
+        XCTAssertTrue(done.appears(within: 5), "The choice field doesn't offer its options")
         done.tap()
         snapshot(app, "110-fields")
         app.buttons["template-fields-use"].tap()
 
         let title = element(app, "page-title")
-        XCTAssertTrue(title.waitForExistence(timeout: 20), "The page from the template doesn't open")
+        XCTAssertTrue(title.appears(within: 20), "The page from the template doesn't open")
         let filled = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "ACME\(stamp)")).firstMatch
-        XCTAssertTrue(filled.waitForExistence(timeout: 20), "The new page lacks the field's value")
+        XCTAssertTrue(filled.appears(within: 20), "The new page lacks the field's value")
         snapshot(app, "110-page")
     }
 
@@ -451,7 +463,7 @@ import XCTest
         let app = launchPage()
         let source = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Letzter Absatz")).firstMatch
         let heading = app.staticTexts["Überschrift"].firstMatch
-        XCTAssertTrue(source.waitForExistence(timeout: 10) && heading.exists, "Blocks not found")
+        XCTAssertTrue(source.appears(within: 10) && heading.exists, "Blocks not found")
         source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2, thenDragTo: heading.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
         snapshot(app, "7-dragged")
         let moved = expectation(for: NSPredicate { _, _ in
@@ -471,7 +483,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 0.6)
         editor.typeText("/zit")
         let quote = app.buttons["slash-block-quote"]
-        XCTAssertTrue(quote.waitForExistence(timeout: 8), "Slash menu shows no quote")
+        XCTAssertTrue(quote.appears(within: 8), "Slash menu shows no quote")
         snapshot(app, "9-slash")
         quote.tap()
         editor = activeEditor(app, "Quote doesn't become editable")
@@ -488,7 +500,7 @@ import XCTest
         let editor = edit(app, blockContaining: "Punkt zwei")
         editor.typeText(" @Editor")
         let suggestion = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "mention-page-", "Editor-Test")).firstMatch
-        XCTAssertTrue(suggestion.waitForExistence(timeout: 10), "No page suggestion for the mention")
+        XCTAssertTrue(suggestion.appears(within: 10), "No page suggestion for the mention")
         snapshot(app, "10-mention")
         suggestion.tap()
         Thread.sleep(forTimeInterval: 0.8)
@@ -509,10 +521,10 @@ import XCTest
         let app = launch(openPage: false)
         let slug = environment["DOCMOST_UITEST_SPACE_SLUG"] ?? "demo"
         let space = app.buttons["space-\(slug)"]
-        XCTAssertTrue(space.waitForExistence(timeout: 30), "Space card missing")
+        XCTAssertTrue(space.appears(within: 30), "Space card missing")
         space.tap()
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "page-"))
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 20), "Page tree empty")
+        XCTAssertTrue(rows.firstMatch.appears(within: 20), "Page tree empty")
         let first = rows.element(boundBy: 0)
         let firstId = first.identifier
         let pageId = environment["DOCMOST_DEBUG_PAGE"]!
@@ -557,7 +569,7 @@ import XCTest
         let app = launch(openPage: false)
         let slug = environment["DOCMOST_UITEST_SPACE_SLUG"] ?? "demo"
         let space = app.buttons["space-\(slug)"]
-        XCTAssertTrue(space.waitForExistence(timeout: 30), "Space card missing")
+        XCTAssertTrue(space.appears(within: 30), "Space card missing")
         space.tap()
         let testPage = element(app, "tree-row-\(environment["DOCMOST_DEBUG_PAGE"]!)")
         XCTAssertTrue(scrollTo(testPage, in: app), "Test page not in the tree")
@@ -565,14 +577,14 @@ import XCTest
         if expand.exists { expand.tap() }
         // While its subpages load, the row shows a spinner instead of the chevron.
         let collapse = testPage.buttons.matching(NSPredicate(format: "label IN %@", ["Collapse", "Einklappen"])).firstMatch
-        XCTAssertTrue(collapse.waitForExistence(timeout: 20), "The test page's subpages don't load")
+        XCTAssertTrue(collapse.appears(within: 20), "The test page's subpages don't load")
         func page(_ name: String) -> XCUIElement {
             app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'page-' AND label CONTAINS %@", name + stamp)).firstMatch
         }
         let target = page("Baum-Ziel"), child = page("Baum-Kind"), source = page("Baum-Quelle")
         // The tree shows only the rows on screen: scroll to them.
         XCTAssertTrue(scrollTo(target, in: app), "“Baum-Ziel” missing below the test page")
-        XCTAssertTrue(source.waitForExistence(timeout: 5), "“Baum-Quelle” missing below “Baum-Ziel”")
+        XCTAssertTrue(source.appears(within: 5), "“Baum-Quelle” missing below “Baum-Ziel”")
         let targetRow = element(app, "tree-row-" + target.identifier.dropFirst("page-".count))
 
         /// Drags "Baum-Quelle" to `dy` of the "Baum-Ziel" row (0 its top, 1 its bottom), held there for `hold` seconds.
@@ -613,7 +625,7 @@ import XCTest
         drag(to: 0.1)
         expect("“Baum-Quelle” goes before “Baum-Ziel” again", isBeforeTarget)
         targetRow.buttons.matching(NSPredicate(format: "label IN %@", ["Collapse", "Einklappen"])).firstMatch.tap()
-        XCTAssertTrue(child.waitForNonExistence(timeout: 5), "“Baum-Ziel” doesn't collapse")
+        XCTAssertTrue(child.goes(within: 5), "“Baum-Ziel” doesn't collapse")
         drag(to: 0.9, hold: 1.5)
         expect("Held over the collapsed “Baum-Ziel”, “Baum-Quelle” opens it and goes into it", isSubpageOfTarget)
         snapshot(app, "79-4-opened")
@@ -641,7 +653,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 0.6)
         tapToolbarButton(app, "editor-table")
         let split = app.buttons["table-split"]
-        XCTAssertTrue(split.waitForExistence(timeout: 5) && !split.isEnabled, "A single cell offers splitting")
+        XCTAssertTrue(split.appears(within: 5) && !split.isEnabled, "A single cell offers splitting")
         tapToolbarButton(app, "table-merge-right")
         let splits = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: split)
         wait(for: [splits], timeout: 8)
@@ -668,7 +680,7 @@ import XCTest
             snapshot(app, "13-row-\(index)")
             // Visible area: navigation bar bottom to keyboard toolbar top.
             let done = app.buttons["editor-done"]
-            XCTAssertTrue(done.waitForExistence(timeout: 5), "Toolbar missing")
+            XCTAssertTrue(done.appears(within: 5), "Toolbar missing")
             let center = (app.navigationBars.firstMatch.frame.maxY + done.frame.minY) / 2
             let offset = editor.frame.midY - center
             XCTAssertLessThan(abs(offset), 60, "“\(cell)” not centered: editor center is \(Int(offset)) pt off center")
@@ -682,7 +694,7 @@ import XCTest
     func test15_ToolbarActions() {
         let app = launchPage()
         var editor = appendBlock(app, editable: "New paragraph doesn't become editable")
-        XCTAssertTrue(app.buttons["format-italic"].waitForExistence(timeout: 8), "Toolbar missing")
+        XCTAssertTrue(app.buttons["format-italic"].appears(within: 8), "Toolbar missing")
         editor.typeText("Leiste\(stamp)")
         // Typing attributes: toggle on, type a word, toggle off.
         for (id, word) in [("format-italic", "Kursiv"), ("format-underline", "Unter"), ("format-strike", "Durch"),
@@ -704,7 +716,7 @@ import XCTest
         // Link without a selection: the address is appended as linked text and editing continues.
         tapToolbarButton(app, "format-link")
         let address = app.textFields["link-address"]
-        XCTAssertTrue(address.waitForExistence(timeout: 5), "Link sheet missing")
+        XCTAssertTrue(address.appears(within: 5), "Link sheet missing")
         address.tap()
         address.typeText("https://example.com/\(stamp)")
         snapshot(app, "15-link-sheet")
@@ -720,14 +732,17 @@ import XCTest
         // Link to a page: as on the web, the whole result row takes the tap, even the empty middle between the short
         // title and the space. Cancel leaves the paragraph unchanged.
         tapToolbarButton(app, "format-link")
-        XCTAssertTrue(address.waitForExistence(timeout: 5), "Link sheet missing")
+        XCTAssertTrue(address.appears(within: 5), "Link sheet missing")
         let pageSearch = app.textFields.matching(NSPredicate(format: "placeholderValue IN %@", ["Search pages", "Seiten suchen"])).firstMatch
         pageSearch.tap()
         // The test page itself: always there with this title, unlike the sample pages a person may rename.
         let target = environment["DOCMOST_UITEST_PAGE_TITLE"] ?? "Editor-Test"
         pageSearch.typeText(target)
         let pageResult = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", target + ",")).firstMatch
-        XCTAssertTrue(pageResult.waitForExistence(timeout: 10), "Page search doesn't find “\(target)”")
+        XCTAssertTrue(pageResult.appears(within: 10), "Page search doesn't find “\(target)”")
+        // The list moves with the keyboard, which can fold away after the typing.
+        waitForKeyboard(app)
+        waitUntilStill(pageResult)
         pageResult.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(waitForText(address, contains: "/p/"), "Tap in the middle of the page row doesn't take its link")
         snapshot(app, "15-link-page")
@@ -759,7 +774,7 @@ import XCTest
         // Insert via "+": insert menu below the block, new paragraph after it.
         tapToolbarButton(app, "editor-insert")
         let insertParagraph = app.buttons["slash-block-paragraph"]
-        XCTAssertTrue(insertParagraph.waitForExistence(timeout: 5), "“+” doesn't show the insert list")
+        XCTAssertTrue(insertParagraph.appears(within: 5), "“+” doesn't show the insert list")
         insertParagraph.tap()
         editor = activeEditor(app, "Inserted paragraph doesn't become editable")
         Thread.sleep(forTimeInterval: 0.6)
@@ -780,7 +795,7 @@ import XCTest
         activeEditor(app, "Copy doesn't become editable")
         tapToolbarButton(app, "editor-delete")
         let confirm = button(app, labels: ["Delete", "Löschen"])
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Delete confirmation missing")
+        XCTAssertTrue(confirm.appears(within: 5), "Delete confirmation missing")
         confirm.tap()
         XCTAssertTrue(waitForCount(app, of: marker, equals: 1), "Delete doesn't remove the copy")
         snapshot(app, "15-deleted")
@@ -790,7 +805,11 @@ import XCTest
     /// its center then lands on "Done" and closes the editor; a button hidden further right is left to XCUITest.
     private func tapToolbarButton(_ app: XCUIApplication, _ id: String) {
         let button = app.buttons[id], done = app.buttons["editor-done"]
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "Toolbar button “\(id)” missing")
+        XCTAssertTrue(button.appears(within: 5), "Toolbar button “\(id)” missing")
+        // The keyboard can fold away while a test types, and the bar moves with it: a button that moves under the tap
+        // doesn't get it (test15).
+        waitForKeyboard(app)
+        waitUntilStill(button)
         let edge = done.exists ? done.frame.minX - 6 : .infinity
         // Scrolled out of sight, behind "Done" or off the left edge: drag the toolbar's row until it shows. A tap on a
         // button behind "Done" lands on "Done" and ends editing.
@@ -816,7 +835,7 @@ import XCTest
     /// Picks Delete in the confirmation that a delete button of the keyboard bar shows.
     private func confirmDelete(_ app: XCUIApplication) {
         let delete = button(app, labels: ["Delete", "Löschen"])
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "The bar's delete asks for no confirmation")
+        XCTAssertTrue(delete.appears(within: 5), "The bar's delete asks for no confirmation")
         delete.tap()
     }
 
@@ -847,12 +866,12 @@ import XCTest
         extra["DOCMOST_DEBUG_SERVER_VERSION"] = "0.99.0"
         let app = launchApp(extraEnvironment: extra)
         let pill = element(app, "page-status")
-        XCTAssertTrue(pill.waitForExistence(timeout: 40), "Page didn't load")
+        XCTAssertTrue(pill.appears(within: 40), "Page didn't load")
         XCTAssertTrue(["Read only", "Nur lesen"].contains(pill.label), "Status is “\(pill.label)”")
         let notice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Docmost 0.99.0")).firstMatch
         XCTAssertTrue(notice.exists, "No notice about the server version")
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Erster Absatz")).firstMatch.tap()
-        XCTAssertFalse(app.buttons["format-bold"].waitForExistence(timeout: 3), "Editing started on a newer server")
+        XCTAssertFalse(app.buttons["format-bold"].appears(within: 3), "Editing started on a newer server")
         snapshot(app, "58-newer-server")
     }
 
@@ -863,7 +882,7 @@ import XCTest
         environment["DOCMOST_DEBUG_OFFLINE_SECONDS"] = "15"
         let app = launchApp(extraEnvironment: environment)
         let pill = element(app, "page-status")
-        XCTAssertTrue(pill.waitForExistence(timeout: 30), "Page didn't load")
+        XCTAssertTrue(pill.appears(within: 30), "Page didn't load")
         XCTAssertEqual(pill.label, "Offline", "The page didn't open read-only while offline")
         waitForSync(app)
         _ = edit(app, blockContaining: "Punkt eins")
@@ -898,7 +917,7 @@ import XCTest
         finishEditing(app)
         let second = app.staticTexts["Zweite\(stamp)"]
         let nextRow = app.staticTexts["ZeileZwei"]
-        XCTAssertTrue(second.waitForExistence(timeout: 5) && nextRow.exists, "Cell texts missing")
+        XCTAssertTrue(second.appears(within: 5) && nextRow.exists, "Cell texts missing")
         snapshot(app, "53-grown")
         XCTAssertLessThanOrEqual(second.frame.maxY, nextRow.frame.minY, "The next row covers the cell's second paragraph")
     }
@@ -959,7 +978,7 @@ import XCTest
         let app = launchPage()
         let editor = edit(app, blockContaining: "Nach der Tabelle")
         let done = app.buttons["editor-done"]
-        XCTAssertTrue(done.waitForExistence(timeout: 5), "Toolbar missing")
+        XCTAssertTrue(done.appears(within: 5), "Toolbar missing")
         assertOnScreenKeyboard(app)
         Thread.sleep(forTimeInterval: 1.0)
         editor.typeText(String(repeating: " Lange Zeile zum Testen des Cursors.", count: 14))
@@ -974,7 +993,7 @@ import XCTest
     /// The on-screen keyboard is up. After hardware key events (`typeKey`) earlier in the same run the simulator
     /// treats a hardware keyboard as connected and hides it; the keyboard checks would then check nothing.
     private func assertOnScreenKeyboard(_ app: XCUIApplication) {
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5),
+        XCTAssertTrue(app.keyboards.firstMatch.appears(within: 5),
                       "No on-screen keyboard: an earlier test in this run sent hardware key events (typeKey)")
     }
 
@@ -982,7 +1001,7 @@ import XCTest
     private func keyboardHides(_ app: XCUIApplication) -> Int {
         assertOnScreenKeyboard(app)
         let counter = app.staticTexts["debug-keyboard-hides"]
-        XCTAssertTrue(counter.waitForExistence(timeout: 5), "Keyboard counter missing")
+        XCTAssertTrue(counter.appears(within: 5), "Keyboard counter missing")
         return Int(counter.label) ?? -1
     }
 
@@ -1093,7 +1112,7 @@ import XCTest
         _ = edit(app, blockContaining: "b4")
         app.buttons["editor-insert"].tap()
         let paragraph = app.buttons["slash-block-paragraph"]
-        XCTAssertTrue(paragraph.waitForExistence(timeout: 5), "“Insert paragraph” missing")
+        XCTAssertTrue(paragraph.appears(within: 5), "“Insert paragraph” missing")
         paragraph.tap()
         var editor = activeEditor(app, "No editor in the new paragraph after the table")
         Thread.sleep(forTimeInterval: 1.2)
@@ -1117,10 +1136,10 @@ import XCTest
         }
         app.buttons["page-more"].tap()
         let item = button(app, labels: ["Find on Page", "Auf der Seite suchen"])
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "“Find on Page” missing from the menu")
+        XCTAssertTrue(item.appears(within: 5), "“Find on Page” missing from the menu")
         item.tap()
         let field = app.textFields["page-find-field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "Find bar doesn't appear")
+        XCTAssertTrue(field.appears(within: 5), "Find bar doesn't appear")
         let matchCase = app.buttons["page-find-case"]
         if matchCase.isSelected { matchCase.tap() }
         let count = app.staticTexts["page-find-count"]
@@ -1145,7 +1164,7 @@ import XCTest
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10) + "ZeileVier")
         XCTAssertTrue(waitForLabel(count, matching: "^1 (von|of) 1$"), "“ZeileVier” not found in the table: \(count.label)")
         let cell = app.staticTexts.matching(NSPredicate(format: "label == 'ZeileVier'")).firstMatch
-        XCTAssertTrue(cell.waitForExistence(timeout: 5), "Table cell missing")
+        XCTAssertTrue(cell.appears(within: 5), "Table cell missing")
         let keyboard = app.keyboards.firstMatch
         /// Whether the match comes to lie between the navigation bar and the find bar, once the page and the bar stay put.
         func matchSettlesInSight() -> Bool {
@@ -1215,7 +1234,7 @@ import XCTest
         XCTAssertTrue(waitForLabel(count, matching: "^1 (von|of) 1$"), "“let x” not found in the code: \(count.label)")
 
         app.buttons["page-find-done"].tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Find bar stays open after “Done”")
+        XCTAssertTrue(field.goes(within: 5), "Find bar stays open after “Done”")
     }
 
     /// Comments button at the top: write, edit, resolve, reopen and delete a page comment. Then comment on a selected
@@ -1223,39 +1242,39 @@ import XCTest
     func test33_Comments() {
         let app = launchPage()
         let commentsButton = app.buttons["page-comments"]
-        XCTAssertTrue(commentsButton.waitForExistence(timeout: 10), "Comments button missing")
+        XCTAssertTrue(commentsButton.appears(within: 10), "Comments button missing")
         commentsButton.tap()
         let composer = element(app, "comments-composer")
-        XCTAssertTrue(composer.waitForExistence(timeout: 10), "Comments sheet doesn't open")
+        XCTAssertTrue(composer.appears(within: 10), "Comments sheet doesn't open")
 
         // Test-Kollegin's reply (seed-notifications.py): as a space admin the admin may delete it, as on the web, but
         // not edit it. The menu is only looked at, then closed.
         let reply = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'comment-'"))
             .containing(NSPredicate(format: "label == 'Nachtrag der Kollegin'")).firstMatch
-        XCTAssertTrue(reply.waitForExistence(timeout: 10), "Test-Kollegin's reply missing")
+        XCTAssertTrue(reply.appears(within: 10), "Test-Kollegin's reply missing")
         let replyMenu = app.buttons["comment-menu-\(reply.identifier.dropFirst("comment-".count))"]
-        XCTAssertTrue(replyMenu.waitForExistence(timeout: 5), "A space admin gets no “…” on someone else's reply")
+        XCTAssertTrue(replyMenu.appears(within: 5), "A space admin gets no “…” on someone else's reply")
         replyMenu.tap()
-        XCTAssertTrue(button(app, labels: ["Delete", "Löschen"]).waitForExistence(timeout: 5), "No “Delete” for a space admin")
+        XCTAssertTrue(button(app, labels: ["Delete", "Löschen"]).appears(within: 5), "No “Delete” for a space admin")
         XCTAssertFalse(button(app, labels: ["Edit", "Bearbeiten"]).exists, "Someone else's reply offers “Edit”")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
-        XCTAssertTrue(button(app, labels: ["Delete", "Löschen"]).waitForNonExistence(timeout: 5), "The menu doesn't close")
+        XCTAssertTrue(button(app, labels: ["Delete", "Löschen"]).goes(within: 5), "The menu doesn't close")
 
         let text = "Seitenkommentar\(stamp)"
         composer.tap()
         composer.typeText(text)
         app.buttons["comments-send"].tap()
         let written = app.staticTexts.matching(NSPredicate(format: "label == %@", text)).firstMatch
-        XCTAssertTrue(written.waitForExistence(timeout: 10), "New comment doesn't appear")
+        XCTAssertTrue(written.appears(within: 10), "New comment doesn't appear")
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'comment-'"))
             .containing(NSPredicate(format: "label == %@", text)).firstMatch
         let commentId = String(row.identifier.dropFirst("comment-".count))
         let menu = app.buttons["comment-menu-\(commentId)"]
         func choose(_ labels: [String]) {
-            XCTAssertTrue(menu.waitForExistence(timeout: 5), "Comment menu missing")
+            XCTAssertTrue(menu.appears(within: 5), "Comment menu missing")
             menu.tap()
             let item = button(app, labels: labels)
-            XCTAssertTrue(item.waitForExistence(timeout: 5), "“\(labels.last ?? "")” missing from the comment menu")
+            XCTAssertTrue(item.appears(within: 5), "“\(labels.last ?? "")” missing from the comment menu")
             item.tap()
         }
 
@@ -1263,27 +1282,27 @@ import XCTest
         composer.typeText(" geändert")
         app.buttons["comments-send"].tap()
         let edited = app.staticTexts.matching(NSPredicate(format: "label == %@", text + " geändert")).firstMatch
-        XCTAssertTrue(edited.waitForExistence(timeout: 10), "Edited comment doesn't appear")
+        XCTAssertTrue(edited.appears(within: 10), "Edited comment doesn't appear")
         snapshot(app, "33-comment-edited")
 
         choose(["Resolve", "Als erledigt markieren"])
-        XCTAssertTrue(edited.waitForNonExistence(timeout: 10), "Resolved comment stays under “Open”")
+        XCTAssertTrue(edited.goes(within: 10), "Resolved comment stays under “Open”")
         let resolvedTab = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Erledigt' OR label BEGINSWITH 'Resolved'")).firstMatch
         resolvedTab.tap()
-        XCTAssertTrue(edited.waitForExistence(timeout: 5), "Comment missing under “Resolved”")
+        XCTAssertTrue(edited.appears(within: 5), "Comment missing under “Resolved”")
         snapshot(app, "33-comment-resolved")
         choose(["Reopen", "Wieder öffnen"])
         let openTab = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Offen' OR label BEGINSWITH 'Open'")).firstMatch
         openTab.tap()
-        XCTAssertTrue(edited.waitForExistence(timeout: 10), "Reopened comment missing under “Open”")
+        XCTAssertTrue(edited.appears(within: 10), "Reopened comment missing under “Open”")
 
         let menuFrame = menu.frame
         choose(["Delete", "Löschen"])
         assertPopover(app, at: menuFrame)
         let confirm = button(app, labels: ["Delete", "Löschen"])
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Delete confirmation missing")
+        XCTAssertTrue(confirm.appears(within: 5), "Delete confirmation missing")
         confirm.tap()
-        XCTAssertTrue(edited.waitForNonExistence(timeout: 10), "Deleted comment remains")
+        XCTAssertTrue(edited.goes(within: 10), "Deleted comment remains")
         tapSheetBarButton(app.buttons["comments-done"], in: element(app, "comments-sheet"))
 
         // Inline comment: double-tap the first word on the first line (earlier tests make the paragraph wrap).
@@ -1292,37 +1311,37 @@ import XCTest
         // Not the toolbar's Comment button, which has the same label.
         let commentItem = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier != 'format-comment' AND label IN %@", ["Comment", "Kommentieren"])).firstMatch
-        XCTAssertTrue(commentItem.waitForExistence(timeout: 5), "“Comment” missing from the selection menu")
+        XCTAssertTrue(commentItem.appears(within: 5), "“Comment” missing from the selection menu")
         snapshot(app, "33-selection-menu")
         commentItem.tap()
         let inlineText = element(app, "inline-comment-text")
-        XCTAssertTrue(inlineText.waitForExistence(timeout: 5), "Sheet for the inline comment doesn't open")
+        XCTAssertTrue(inlineText.appears(within: 5), "Sheet for the inline comment doesn't open")
         let quote = app.staticTexts["inline-comment-quote"].label
         XCTAssertFalse(quote.isEmpty, "Sheet doesn't show the selected passage")
         inlineText.typeText("Inline\(stamp)")
         app.buttons["inline-comment-send"].tap()
-        XCTAssertTrue(inlineText.waitForNonExistence(timeout: 10), "Sheet doesn't close after sending")
+        XCTAssertTrue(inlineText.goes(within: 10), "Sheet doesn't close after sending")
         finishEditing(app)
 
         let marked = app.links.matching(NSPredicate(format: "label == %@", quote)).firstMatch
-        XCTAssertTrue(marked.waitForExistence(timeout: 10), "Marked passage isn't tappable")
+        XCTAssertTrue(marked.appears(within: 10), "Marked passage isn't tappable")
         marked.tap()
         let inlineComment = app.staticTexts.matching(NSPredicate(format: "label == %@", "Inline\(stamp)")).firstMatch
-        XCTAssertTrue(inlineComment.waitForExistence(timeout: 10), "Tapping the passage doesn't open its comment")
+        XCTAssertTrue(inlineComment.appears(within: 10), "Tapping the passage doesn't open its comment")
         snapshot(app, "33-inline-comment")
         tapSheetBarButton(app.buttons["comments-done"], in: element(app, "comments-sheet"))
 
         // "Show on Page" scrolls back to the passage once the comments are gone.
-        XCTAssertTrue(composer.waitForNonExistence(timeout: 5), "The comments don't close")
+        XCTAssertTrue(composer.goes(within: 5), "The comments don't close")
         for _ in 0..<6 where marked.isHittable { app.swipeUp() }
         commentsButton.tap()
         let inlineRow = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'comment-'"))
             .containing(NSPredicate(format: "label == %@", "Inline\(stamp)")).firstMatch
-        XCTAssertTrue(inlineRow.waitForExistence(timeout: 10), "The inline comment is missing from the comments")
+        XCTAssertTrue(inlineRow.appears(within: 10), "The inline comment is missing from the comments")
         let showOnPage = inlineRow.buttons.matching(NSPredicate(format: "label IN %@", ["Show on Page", "Auf der Seite zeigen"])).firstMatch
-        XCTAssertTrue(showOnPage.waitForExistence(timeout: 5), "The inline comment has no “Show on Page”")
+        XCTAssertTrue(showOnPage.appears(within: 5), "The inline comment has no “Show on Page”")
         showOnPage.tap()
-        XCTAssertTrue(composer.waitForNonExistence(timeout: 5), "“Show on Page” doesn't close the comments")
+        XCTAssertTrue(composer.goes(within: 5), "“Show on Page” doesn't close the comments")
         let shown = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: marked)
         XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 5), .completed, "“Show on Page” doesn't scroll to the passage")
         snapshot(app, "33-shown-on-page")
@@ -1330,33 +1349,33 @@ import XCTest
         // A deleted inline comment's passage loses its mark, as on the web: it used to stay marked for everyone.
         let last = edit(app, blockContaining: "Letzter Absatz")
         last.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 14, dy: 12)).doubleTap()
-        XCTAssertTrue(commentItem.waitForExistence(timeout: 5), "“Comment” missing from the selection menu")
+        XCTAssertTrue(commentItem.appears(within: 5), "“Comment” missing from the selection menu")
         commentItem.tap()
-        XCTAssertTrue(inlineText.waitForExistence(timeout: 5), "Sheet for the second inline comment doesn't open")
+        XCTAssertTrue(inlineText.appears(within: 5), "Sheet for the second inline comment doesn't open")
         let secondQuote = app.staticTexts["inline-comment-quote"].label
         inlineText.typeText("Weg\(stamp)")
         app.buttons["inline-comment-send"].tap()
-        XCTAssertTrue(inlineText.waitForNonExistence(timeout: 10), "Sheet doesn't close after sending")
+        XCTAssertTrue(inlineText.goes(within: 10), "Sheet doesn't close after sending")
         finishEditing(app)
         let secondMarked = app.links.matching(NSPredicate(format: "label == %@", secondQuote)).firstMatch
-        XCTAssertTrue(secondMarked.waitForExistence(timeout: 10), "The second passage isn't marked")
+        XCTAssertTrue(secondMarked.appears(within: 10), "The second passage isn't marked")
         commentsButton.tap()
         let secondRow = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'comment-'"))
             .containing(NSPredicate(format: "label == %@", "Weg\(stamp)")).firstMatch
-        XCTAssertTrue(secondRow.waitForExistence(timeout: 10), "The second inline comment is missing from the comments")
+        XCTAssertTrue(secondRow.appears(within: 10), "The second inline comment is missing from the comments")
         let secondMenu = app.buttons["comment-menu-\(secondRow.identifier.dropFirst("comment-".count))"]
-        XCTAssertTrue(secondMenu.waitForExistence(timeout: 5), "The second inline comment has no menu")
+        XCTAssertTrue(secondMenu.appears(within: 5), "The second inline comment has no menu")
         secondMenu.tap()
         let deleteItem = button(app, labels: ["Delete", "Löschen"])
-        XCTAssertTrue(deleteItem.waitForExistence(timeout: 5), "“Delete” missing from the comment menu")
+        XCTAssertTrue(deleteItem.appears(within: 5), "“Delete” missing from the comment menu")
         deleteItem.tap()
         let confirmDelete = button(app, labels: ["Delete", "Löschen"])
-        XCTAssertTrue(confirmDelete.waitForExistence(timeout: 5), "Delete confirmation missing")
+        XCTAssertTrue(confirmDelete.appears(within: 5), "Delete confirmation missing")
         confirmDelete.tap()
-        XCTAssertTrue(secondRow.waitForNonExistence(timeout: 10), "The deleted inline comment remains")
+        XCTAssertTrue(secondRow.goes(within: 10), "The deleted inline comment remains")
         tapSheetBarButton(app.buttons["comments-done"], in: element(app, "comments-sheet"))
         // The first comment's mark stays: the server check reads it in the page content.
-        XCTAssertTrue(secondMarked.waitForNonExistence(timeout: 10), "The deleted comment's passage is still marked")
+        XCTAssertTrue(secondMarked.goes(within: 10), "The deleted comment's passage is still marked")
         snapshot(app, "33-deleted-inline-comment")
     }
 
@@ -1370,44 +1389,44 @@ import XCTest
         app.buttons["page-more"].tap()
         let openInBrowser = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label IN %@", ["Open in Browser", "Im Browser öffnen"])).firstMatch
-        XCTAssertTrue(openInBrowser.waitForExistence(timeout: 5), "“Open in Browser” missing from the page menu")
+        XCTAssertTrue(openInBrowser.appears(within: 5), "“Open in Browser” missing from the page menu")
         openInBrowser.tap()
-        XCTAssertTrue(close.waitForExistence(timeout: 10), "“Open in Browser” doesn't open the in-app browser")
+        XCTAssertTrue(close.appears(within: 10), "“Open in Browser” doesn't open the in-app browser")
         close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The in-app browser doesn't close")
+        XCTAssertTrue(close.goes(within: 5), "The in-app browser doesn't close")
 
         let web = app.links["Beispielseite"]
         XCTAssertTrue(scrollTo(web, in: app), "Web link missing")
         web.tap()
-        XCTAssertTrue(close.waitForExistence(timeout: 10), "The web link doesn't open the in-app browser")
+        XCTAssertTrue(close.appears(within: 10), "The web link doesn't open the in-app browser")
         close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The in-app browser doesn't close")
+        XCTAssertTrue(close.goes(within: 5), "The in-app browser doesn't close")
 
         app.links["Fremde App"].tap()
         let question = app.alerts.firstMatch
-        XCTAssertTrue(question.waitForExistence(timeout: 5), "A link to another app opens without asking")
+        XCTAssertTrue(question.appears(within: 5), "A link to another app opens without asking")
         XCTAssertTrue(question.staticTexts["diderot-uitest://open"].exists, "The question doesn't show the address")
         snapshot(app, "64-other-app")
         question.buttons.matching(NSPredicate(format: "label IN %@", ["Open", "Öffnen"])).firstMatch.tap()
         // The toast is a button: with VoiceOver it stays until a double-tap dismisses it.
         let notice = app.buttons.matching(NSPredicate(format: "label IN %@", ["No app can open this link.", "Keine App kann diesen Link öffnen."])).firstMatch
-        XCTAssertTrue(notice.waitForExistence(timeout: 5), "Nothing says that no app could open the link")
+        XCTAssertTrue(notice.appears(within: 5), "Nothing says that no app could open the link")
 
         app.links["Skript"].tap()
         // Says so, before the toast leaves (2.5 s).
         let blocked = app.buttons.matching(NSPredicate(format: "label IN %@", ["This link can't be opened.", "Dieser Link lässt sich nicht öffnen."])).firstMatch
-        XCTAssertTrue(blocked.waitForExistence(timeout: 2), "Nothing says that a script link can't be opened")
-        XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2), "A script link offers to open")
+        XCTAssertTrue(blocked.appears(within: 2), "Nothing says that a script link can't be opened")
+        XCTAssertFalse(app.alerts.firstMatch.appears(within: 2), "A script link offers to open")
         XCTAssertFalse(close.exists, "A script link opens the in-app browser")
 
         app.buttons["page-comments"].tap()
         let source = app.links["Quelle"]
-        XCTAssertTrue(source.waitForExistence(timeout: 10), "Link in Test-Kollegin's reply missing")
+        XCTAssertTrue(source.appears(within: 10), "Link in Test-Kollegin's reply missing")
         source.tap()
-        XCTAssertTrue(close.waitForExistence(timeout: 10), "A web link in a comment doesn't open the in-app browser")
+        XCTAssertTrue(close.appears(within: 10), "A web link in a comment doesn't open the in-app browser")
         snapshot(app, "64-comment-link")
         close.tap()
-        XCTAssertTrue(element(app, "comments-composer").waitForExistence(timeout: 5), "The comments close with the browser")
+        XCTAssertTrue(element(app, "comments-composer").appears(within: 5), "The comments close with the browser")
         tapSheetBarButton(app.buttons["comments-done"], in: element(app, "comments-sheet"))
     }
 
@@ -1418,19 +1437,19 @@ import XCTest
         func toggleWebLayout() {
             app.buttons["page-more"].tap()
             let toggle = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Web Layout", "Web-Layout"])).firstMatch
-            XCTAssertTrue(toggle.waitForExistence(timeout: 5), "“Web Layout” missing from the page menu")
+            XCTAssertTrue(toggle.appears(within: 5), "“Web Layout” missing from the page menu")
             toggle.tap()
         }
         toggleWebLayout()
         let link = app.webViews.links["Beispielseite"]
-        XCTAssertTrue(link.waitForExistence(timeout: 20), "The web layout doesn't show the page's links")
+        XCTAssertTrue(link.appears(within: 20), "The web layout doesn't show the page's links")
         for _ in 0..<6 where !link.isHittable { app.webViews.firstMatch.swipeUp() }
         snapshot(app, "66-web-layout")
         link.tap()
         let close = browserCloseButton(app)
-        XCTAssertTrue(close.waitForExistence(timeout: 10), "A link in the web layout doesn't open the in-app browser")
+        XCTAssertTrue(close.appears(within: 10), "A link in the web layout doesn't open the in-app browser")
         close.tap()
-        XCTAssertTrue(link.waitForExistence(timeout: 5), "The web layout left the page")
+        XCTAssertTrue(link.appears(within: 5), "The web layout left the page")
         toggleWebLayout()
     }
 
@@ -1440,10 +1459,10 @@ import XCTest
         let app = launchPage()
         app.buttons["page-more"].tap()
         let edit = button(app, labels: ["Edit in Web Editor", "Im Web-Editor bearbeiten"])
-        XCTAssertTrue(edit.waitForExistence(timeout: 5), "“Edit in Web Editor” missing from the page menu")
+        XCTAssertTrue(edit.appears(within: 5), "“Edit in Web Editor” missing from the page menu")
         edit.tap()
         let link = app.webViews.links["Beispielseite"]
-        XCTAssertTrue(link.waitForExistence(timeout: 40), "The web editor doesn't show the page")
+        XCTAssertTrue(link.appears(within: 40), "The web editor doesn't show the page")
         // By its frame: for a link below the screen, `isHittable` can fail the test instead of answering (“Activation
         // point invalid”).
         func onScreen() -> Bool {
@@ -1468,7 +1487,7 @@ import XCTest
         link.tap()
         // The popover's link shows its address (twice in the tree: the link and its text).
         let open = app.webViews.links["https://example.com/diderot-uitest"].firstMatch
-        XCTAssertTrue(open.waitForExistence(timeout: 5), "The link's popover doesn't open in the web editor")
+        XCTAssertTrue(open.appears(within: 5), "The link's popover doesn't open in the web editor")
         // The keyboard the tap brought can move the popover behind the bar all the same: a tap there went to the bar's
         // arrow, into the field before. The bar begins 102 points above the keyboard's frame, which leaves out the suggestions.
         let keyboard = app.keyboards.firstMatch
@@ -1477,10 +1496,10 @@ import XCTest
         open.tap()
         let close = browserCloseButton(app)
         // A tap while the page moves misses the popover's link.
-        if !close.waitForExistence(timeout: 3), open.exists { open.tap() }
-        XCTAssertTrue(close.waitForExistence(timeout: 10), "A link opened in the web editor doesn't use the in-app browser")
+        if !close.appears(within: 3), open.exists { open.tap() }
+        XCTAssertTrue(close.appears(within: 10), "A link opened in the web editor doesn't use the in-app browser")
         close.tap()
-        XCTAssertTrue(link.waitForExistence(timeout: 5), "The web editor left the page")
+        XCTAssertTrue(link.appears(within: 5), "The web editor left the page")
         tapSheetBarButton(button(app, labels: ["Done", "Fertig"]), in: app.webViews.firstMatch)
     }
 
@@ -1497,7 +1516,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 1.0)
         // The page's last callout, this test's: an earlier test's can still be on the screen in a short run.
         let boxes = app.otherElements.matching(NSPredicate(format: "label ENDSWITH[c] 'callout' OR label ENDSWITH 'Hinweis'"))
-        XCTAssertTrue(boxes.firstMatch.waitForExistence(timeout: 5), "Callout missing")
+        XCTAssertTrue(boxes.firstMatch.appears(within: 5), "Callout missing")
         let box = boxes.element(boundBy: boxes.count - 1)
         snapshot(app, "68-callout-long-text")
         XCTAssertLessThanOrEqual(editor.frame.maxY, box.frame.maxY + 1, "Text hangs out of the callout: editor \(editor.frame), box \(box.frame)")
@@ -1510,19 +1529,19 @@ import XCTest
         let app = openFixture("Fixture: Media")
         app.buttons["page-more"].tap()
         let history = button(app, labels: ["Page History", "Seitenverlauf"])
-        XCTAssertTrue(history.waitForExistence(timeout: 5), "Page menu shows no “Page History”")
+        XCTAssertTrue(history.appears(within: 5), "Page menu shows no “Page History”")
         history.tap()
         // The page behind the sheet has no list rows.
         let version = app.cells.firstMatch
         // A fresh dev instance: the server saves the first version about 5 minutes after Tools/seed-fixtures.py.
-        guard version.waitForExistence(timeout: 20) else {
+        guard version.appears(within: 20) else {
             throw XCTSkip("“Fixture: Media” has no version yet; the server saves one about 5 minutes after seeding")
         }
         version.tap()
         // Only inside the version: the page behind the sheet shows the same image.
         let header = NSPredicate(format: "label BEGINSWITH 'Version from' OR label BEGINSWITH 'Version vom'")
         let image = app.scrollViews.containing(header).buttons["Gradient test image"]
-        let loaded = image.waitForExistence(timeout: 20)
+        let loaded = image.appears(within: 20)
         snapshot(app, "49-version")
         XCTAssertTrue(loaded, "Image in the version doesn't load")
     }
@@ -1550,7 +1569,7 @@ import XCTest
         snapshot(app, "85-note-kept")
         let cancel = button(app, labels: ["Cancel", "Abbrechen"])
         cancel.tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Cancel doesn't close the sheet")
+        XCTAssertTrue(field.goes(within: 5), "Cancel doesn't close the sheet")
 
         field = openAppendNote(app)
         XCTAssertFalse((field.value as? String ?? "").contains(note), "Cancel kept the note: “\(field.value ?? "")”")
@@ -1559,7 +1578,7 @@ import XCTest
         field.tap()
         field.typeText(appended)
         button(app, labels: ["Append", "Anhängen"]).tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 20), "“Append” doesn't close the sheet")
+        XCTAssertTrue(field.goes(within: 20), "“Append” doesn't close the sheet")
         let block = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", appended)).firstMatch
         XCTAssertTrue(scrollTo(block, in: app, anchor: CGVector(dx: 0.5, dy: 0.5)), "The appended note doesn't show on the page")
         field = openAppendNote(app)
@@ -1580,7 +1599,7 @@ import XCTest
         }
         var app = launchScriptPage(page)
         var field = openAppendNote(app)
-        XCTAssertTrue(notice(app).waitForExistence(timeout: 15), "The sheet doesn't say that the page has footnotes")
+        XCTAssertTrue(notice(app).appears(within: 15), "The sheet doesn't say that the page has footnotes")
         field.tap()
         field.typeText(note)
         XCTAssertFalse(button(app, labels: ["Append", "Anhängen"]).isEnabled, "“Append” is enabled on a page with footnotes")
@@ -1593,9 +1612,9 @@ import XCTest
         field = openAppendNote(app)
         let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", note), object: field)
         XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 10), .completed, "The note isn't kept: “\(field.value ?? "")”")
-        XCTAssertTrue(notice(app).waitForExistence(timeout: 15), "The sheet doesn't say again that the page has footnotes")
+        XCTAssertTrue(notice(app).appears(within: 15), "The sheet doesn't say again that the page has footnotes")
         button(app, labels: ["Cancel", "Abbrechen"]).tap()
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Cancel doesn't close the sheet")
+        XCTAssertTrue(field.goes(within: 5), "Cancel doesn't close the sheet")
     }
 
     /// Opens a page the script makes anew each run, by its id, and waits for the engine sync ("Saved").
@@ -1609,10 +1628,10 @@ import XCTest
     private func openAppendNote(_ app: XCUIApplication) -> XCUIElement {
         app.buttons["page-more"].tap()
         let item = button(app, labels: ["Append Note", "Notiz anhängen"])
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "Page menu shows no “Append Note”")
+        XCTAssertTrue(item.appears(within: 5), "Page menu shows no “Append Note”")
         item.tap()
         let field = app.textViews["append-note-text"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "“Append Note” doesn't open")
+        XCTAssertTrue(field.appears(within: 10), "“Append Note” doesn't open")
         return field
     }
 
@@ -1622,10 +1641,10 @@ import XCTest
         let app = openFixture("Fixture: Text & Marks")
         app.buttons["page-more"].tap()
         let history = button(app, labels: ["Page History", "Seitenverlauf"])
-        XCTAssertTrue(history.waitForExistence(timeout: 5), "Page menu shows no “Page History”")
+        XCTAssertTrue(history.appears(within: 5), "Page menu shows no “Page History”")
         history.tap()
         let version = app.cells.firstMatch
-        guard version.waitForExistence(timeout: 20) else {
+        guard version.appears(within: 20) else {
             throw XCTSkip("“Fixture: Text & Marks” has no version yet; the server saves one about 5 minutes after seeding")
         }
         version.tap()
@@ -1633,7 +1652,7 @@ import XCTest
         let header = NSPredicate(format: "label BEGINSWITH 'Version from' OR label BEGINSWITH 'Version vom'")
         let content = app.scrollViews.containing(header).firstMatch
         let text = content.staticTexts.matching(NSPredicate(format: "label CONTAINS 'comment mark'")).firstMatch
-        XCTAssertTrue(text.waitForExistence(timeout: 20), "The version doesn't show the commented text")
+        XCTAssertTrue(text.appears(within: 20), "The version doesn't show the commented text")
         XCTAssertFalse(content.links["comment mark"].exists, "The comment mark in the version is a link")
     }
 
@@ -1643,7 +1662,7 @@ import XCTest
     func test81_ImageViewer() {
         let app = openFixture("Fixture: Media", extraEnvironment: ["DOCMOST_DEBUG_ENGINE_VISIBILITY": "1"])
         let image = app.buttons["Gradient test image"]
-        XCTAssertTrue(image.waitForExistence(timeout: 20), "Image on the page doesn't load")
+        XCTAssertTrue(image.appears(within: 20), "Image on the page doesn't load")
         // Which engine page the page has: the viewer covers the page without leaving it, so the engine stays.
         let probe = element(app, "engine-visibility")
         let numbered = NSPredicate(format: "value BEGINSWITH 'engine '")
@@ -1652,7 +1671,7 @@ import XCTest
         let engine = probe.value as? String
         image.doubleTap()
         let counter = app.staticTexts["media-viewer-counter"]
-        XCTAssertTrue(counter.waitForExistence(timeout: 5), "The image doesn't open full screen")
+        XCTAssertTrue(counter.appears(within: 5), "The image doesn't open full screen")
         // "1 of 6", "1 von 6".
         func shown() -> (number: Int, total: Int) {
             let numbers = counter.label.split(separator: " ").compactMap { Int($0) }
@@ -1661,7 +1680,7 @@ import XCTest
         XCTAssertEqual(shown().number, 1, "The viewer doesn't begin with the tapped image: \(counter.label)")
         XCTAssertGreaterThanOrEqual(shown().total, 2, "The viewer doesn't hold the page's other images: \(counter.label)")
         let share = app.buttons["media-viewer-share"]
-        XCTAssertTrue(share.waitForExistence(timeout: 20), "The image doesn't load full screen")
+        XCTAssertTrue(share.appears(within: 20), "The image doesn't load full screen")
         snapshot(app, "81-viewer")
 
         // Across four fifths of the screen, so that where the finger ends turns the page. A plain swipe began to turn it
@@ -1673,14 +1692,14 @@ import XCTest
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: second, object: nil)], timeout: 5), .completed,
                        "Swiping doesn't show the next image: \(counter.label)")
         // The fixture's second image is the same file: it shows once loaded, then a pull closes the viewer.
-        XCTAssertTrue(share.waitForExistence(timeout: 20), "The second image doesn't load")
+        XCTAssertTrue(share.appears(within: 20), "The second image doesn't load")
         // Down by nearly half the screen and held: the viewer closes past 80 points of pull, whatever the speed. A plain
         // swipe pulled the image about 60 points and let it spring back once (November 19, 2026, the screen recording).
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)), withVelocity: .default,
                    thenHoldForDuration: 0.1)
-        XCTAssertTrue(counter.waitForNonExistence(timeout: 5), "Pulling down doesn't close the viewer")
-        XCTAssertTrue(image.waitForExistence(timeout: 5), "The page doesn't show again")
+        XCTAssertTrue(counter.goes(within: 5), "Pulling down doesn't close the viewer")
+        XCTAssertTrue(image.appears(within: 5), "The page doesn't show again")
         // Long enough for an engine closed under the viewer to open again.
         Thread.sleep(forTimeInterval: 3)
         XCTAssertEqual(probe.value as? String, engine, "Viewing the image closed the page's engine, and the page connected again")
@@ -1693,10 +1712,10 @@ import XCTest
     private func appendBlock(_ app: XCUIApplication, labels: [String] = ["Paragraph", "Absatz"],
                              missing: String = "Menu item “Paragraph” missing", editable: String = "No active editor") -> XCUIElement {
         let add = app.buttons["page-add-block"]
-        XCTAssertTrue(add.waitForExistence(timeout: 10), "“+” button missing")
+        XCTAssertTrue(add.appears(within: 10), "“+” button missing")
         add.tap()
         let item = button(app, labels: labels)
-        XCTAssertTrue(item.waitForExistence(timeout: 5), missing)
+        XCTAssertTrue(item.appears(within: 5), missing)
         item.tap()
         return activeEditor(app, timeout: 10, editable)
     }
@@ -1711,7 +1730,7 @@ import XCTest
     @discardableResult
     private func activeEditor(_ app: XCUIApplication, timeout: TimeInterval = 8, _ message: String = "No active editor") -> XCUIElement {
         let editor = app.textViews["active-editor"].firstMatch
-        XCTAssertTrue(editor.waitForExistence(timeout: timeout), message)
+        XCTAssertTrue(editor.appears(within: timeout), message)
         return editor
     }
 
@@ -1719,13 +1738,13 @@ import XCTest
     private func slash(_ app: XCUIApplication, _ query: String, pick id: String) {
         activeEditor(app).typeText("/" + query)
         let item = app.buttons["slash-\(id)"]
-        XCTAssertTrue(item.waitForExistence(timeout: 8), "Slash menu doesn't show “\(id)” for “/\(query)”")
+        XCTAssertTrue(item.appears(within: 8), "Slash menu doesn't show “\(id)” for “/\(query)”")
         item.tap()
     }
 
     /// Waits until the sheet closes and the editor has the keyboard again (slow on a real device).
     private func editorAfterSheet(_ app: XCUIApplication, closing field: XCUIElement) -> XCUIElement {
-        XCTAssertTrue(field.waitForNonExistence(timeout: 8), "Sheet doesn't close")
+        XCTAssertTrue(field.goes(within: 8), "Sheet doesn't close")
         return focusedEditor(app)
     }
 
@@ -1750,7 +1769,7 @@ import XCTest
         let editor = appendParagraph(app)
         editor.typeText("/")
         let first = app.buttons["slash-block-paragraph"]
-        XCTAssertTrue(first.waitForExistence(timeout: 8), "Slash menu doesn't appear")
+        XCTAssertTrue(first.appears(within: 8), "Slash menu doesn't appear")
         for id in ["block-divider", "page-break", "subpages", "footnote", "synced-block", "columns-5", "math-block", "mermaid",
                    "drawio", "excalidraw", "status", "emoji", "date", "embed-youtube", "embed-gsheets"] {
             XCTAssertTrue(app.buttons["slash-\(id)"].exists, "Slash menu doesn't contain “\(id)”")
@@ -1769,7 +1788,7 @@ import XCTest
         snapshot(app, "34-menu-end")
 
         editor.typeText("trenn")
-        XCTAssertTrue(app.buttons["slash-block-divider"].waitForExistence(timeout: 5), "“/trenn” doesn't find the divider")
+        XCTAssertTrue(app.buttons["slash-block-divider"].appears(within: 5), "“/trenn” doesn't find the divider")
         XCTAssertFalse(app.buttons["slash-block-paragraph"].exists, "Filter keeps “Paragraph”")
         editor.typeText("\n")
         let next = activeEditor(app)
@@ -1792,7 +1811,7 @@ import XCTest
 
         slash(app, "status", pick: "status")
         let statusText = app.textFields["status-text"]
-        XCTAssertTrue(statusText.waitForExistence(timeout: 5), "Status sheet doesn't open")
+        XCTAssertTrue(statusText.appears(within: 5), "Status sheet doesn't open")
         statusText.typeText("Offen\(stamp)")
         app.buttons["status-color-green"].tap()
         snapshot(app, "35-status-sheet")
@@ -1802,7 +1821,7 @@ import XCTest
 
         slash(app, "mathi", pick: "math-inline")
         let latex = element(app, "math-latex")
-        XCTAssertTrue(latex.waitForExistence(timeout: 5), "Math sheet doesn't open")
+        XCTAssertTrue(latex.appears(within: 5), "Math sheet doesn't open")
         latex.typeText("x^2")
         app.buttons["math-apply"].tap()
         editor = editorAfterSheet(app, closing: latex)
@@ -1810,7 +1829,7 @@ import XCTest
 
         slash(app, "emoji", pick: "emoji")
         let emojiField = app.textFields["insert-emoji-field"]
-        XCTAssertTrue(emojiField.waitForExistence(timeout: 5), "Emoji keyboard doesn't open")
+        XCTAssertTrue(emojiField.appears(within: 5), "Emoji keyboard doesn't open")
         Thread.sleep(forTimeInterval: 1.0)
         emojiField.typeText("🎉")
         editor = focusedEditor(app)
@@ -1824,7 +1843,7 @@ import XCTest
 
         // Tapping the footnote number jumps to its text at the page end.
         let reference = app.links.matching(NSPredicate(format: "label CONTAINS '[1]'")).firstMatch
-        XCTAssertTrue(reference.waitForExistence(timeout: 10), "Footnote reference missing")
+        XCTAssertTrue(reference.appears(within: 10), "Footnote reference missing")
         reference.tap()
         editor = activeEditor(app)
         Thread.sleep(forTimeInterval: 0.8)
@@ -1837,7 +1856,7 @@ import XCTest
         let status = app.links.matching(NSPredicate(format: "label CONTAINS %@", "Offen\(stamp)")).firstMatch
         XCTAssertTrue(scrollTo(status, in: app), "Status isn't tappable")
         status.tap()
-        XCTAssertTrue(app.textFields["status-text"].waitForExistence(timeout: 5), "Tapping the status doesn't open a sheet")
+        XCTAssertTrue(app.textFields["status-text"].appears(within: 5), "Tapping the status doesn't open a sheet")
         app.buttons["status-color-red"].tap()
         app.buttons["status-apply"].tap()
         Thread.sleep(forTimeInterval: 1.0)
@@ -1857,23 +1876,23 @@ import XCTest
 
         slash(app, "matheb", pick: "math-block")
         let latex = element(app, "math-latex")
-        XCTAssertTrue(latex.waitForExistence(timeout: 5), "Math sheet doesn't open")
+        XCTAssertTrue(latex.appears(within: 5), "Math sheet doesn't open")
         latex.typeText("a^2+b^2=c^2")
         app.buttons["math-apply"].tap()
         _ = editorAfterSheet(app, closing: latex)
 
         slash(app, "drawio", pick: "drawio")
-        XCTAssertTrue(app.buttons["diagram-placeholder"].waitForExistence(timeout: 8), "Draw.io placeholder missing")
+        XCTAssertTrue(app.buttons["diagram-placeholder"].appears(within: 8), "Draw.io placeholder missing")
         _ = activeEditor(app)
         Thread.sleep(forTimeInterval: 0.8)
 
         slash(app, "youtube", pick: "embed-youtube")
         let link = app.textFields["embed-link"]
-        XCTAssertTrue(link.waitForExistence(timeout: 5), "Embed link sheet doesn't open")
+        XCTAssertTrue(link.appears(within: 5), "Embed link sheet doesn't open")
         link.typeText("https://example.com/video")
         app.buttons["embed-apply"].tap()
         let invalid = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'YouTube' AND (label CONTAINS 'Ungültig' OR label CONTAINS 'Invalid')")).firstMatch
-        XCTAssertTrue(invalid.waitForExistence(timeout: 5), "Invalid YouTube link isn't rejected")
+        XCTAssertTrue(invalid.appears(within: 5), "Invalid YouTube link isn't rejected")
         snapshot(app, "36-embed-invalid")
         link.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 30) + "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
         app.buttons["embed-apply"].tap()
@@ -1904,7 +1923,7 @@ import XCTest
         snapshot(app, "37-two-columns")
         tapToolbarButton(app, "columns-count-3")
         let legend = labeled(app, ["Spalte 2 von 3", "Column 2 of 3"])
-        XCTAssertTrue(legend.waitForExistence(timeout: 8), "Third column isn't added")
+        XCTAssertTrue(legend.appears(within: 8), "Third column isn't added")
         snapshot(app, "37-three-columns")
         legend.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: 24)).tap()
         editor = activeEditor(app)
@@ -1930,7 +1949,7 @@ import XCTest
         XCTAssertTrue(scrollTo(menu, in: app), "Synced block menu missing")
         menu.tap()
         let copy = labeled(app, ["Copy Synced Block", "Synchronisierten Block kopieren"])
-        XCTAssertTrue(copy.waitForExistence(timeout: 5), "“Copy” missing from the menu")
+        XCTAssertTrue(copy.appears(within: 5), "“Copy” missing from the menu")
         copy.tap()
         Thread.sleep(forTimeInterval: 1.0)
 
@@ -1938,13 +1957,13 @@ import XCTest
         // Tapping the cursor shows the edit menu; otherwise ⌘V (both trigger the same paste).
         editor.tap()
         let paste = labeled(app, ["Paste", "Einsetzen"])
-        if paste.waitForExistence(timeout: 3) {
+        if paste.appears(within: 3) {
             paste.tap()
         } else {
             editor.typeKey("v", modifierFlags: .command)
         }
         let reference = app.buttons["synced-reference-menu"].firstMatch
-        XCTAssertTrue(reference.waitForExistence(timeout: 10), "Pasted synced block doesn't appear")
+        XCTAssertTrue(reference.appears(within: 10), "Pasted synced block doesn't appear")
         snapshot(app, "38-pasted")
         Thread.sleep(forTimeInterval: 0.8)
         if app.textViews["active-editor"].exists { finishEditing(app) }
@@ -1960,12 +1979,17 @@ import XCTest
         // used to keep the original's block ids, and the edit landed in the original.
         let second = references.element(boundBy: references.count - 1)
         XCTAssertTrue(scrollTo(second, in: app), "The second embed's menu is missing")
-        second.tap()
         let unsync = button(app, labels: ["Unsync", "Synchronisierung aufheben"])
-        XCTAssertTrue(unsync.waitForExistence(timeout: 5), "“Unsync” missing from the embed's menu")
-        unsync.tap()
-        let one = expectation(for: NSPredicate(format: "count == 1"), evaluatedWith: references)
-        wait(for: [one], timeout: 15)
+        // The server knows a new source only once it has stored the page, about 10 s after the last change: it refuses
+        // until then ("Sync block not found").
+        for _ in 0..<12 where references.count > 1 {
+            second.tap()
+            XCTAssertTrue(unsync.appears(within: 5), "“Unsync” missing from the embed's menu")
+            unsync.tap()
+            let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"), object: references)
+            _ = XCTWaiter.wait(for: [one], timeout: 4)
+        }
+        XCTAssertEqual(references.count, 1, "“Unsync” leaves the embed")
         // The copy is the last text with the original's words: the original and the first embed come before it.
         let copies = app.staticTexts.matching(NSPredicate(format: "label == %@", "Sync\(stamp)"))
         let unsynced = copies.element(boundBy: copies.count - 1)
@@ -1982,7 +2006,7 @@ import XCTest
         editor.typeText("Wrap\(stamp)")
         app.buttons["editor-block-type"].tap()
         let wrap = app.buttons["type-synced-block"]
-        XCTAssertTrue(wrap.waitForExistence(timeout: 5), "“Synced block” missing under “Text”")
+        XCTAssertTrue(wrap.appears(within: 5), "“Synced block” missing under “Text”")
         wrap.tap()
         editor = activeEditor(app)
         Thread.sleep(forTimeInterval: 0.6)
@@ -1999,7 +2023,7 @@ import XCTest
         editor.typeText("Plus\(stamp)")
         app.buttons["editor-insert"].tap()
         let heading = app.buttons["slash-block-heading2"]
-        XCTAssertTrue(heading.waitForExistence(timeout: 5), "“+” doesn't show the insert list")
+        XCTAssertTrue(heading.appears(within: 5), "“+” doesn't show the insert list")
         snapshot(app, "39-plus-list")
         heading.tap()
         editor = activeEditor(app)
@@ -2010,10 +2034,10 @@ import XCTest
         // Floating "+" → In the Text → Date: a new paragraph with the date at the page end.
         app.buttons["page-add-block"].tap()
         let inText = labeled(app, ["In the Text", "Im Text"])
-        XCTAssertTrue(inText.waitForExistence(timeout: 5), "Group “In the Text” missing")
+        XCTAssertTrue(inText.appears(within: 5), "Group “In the Text” missing")
         inText.tap()
         let date = labeled(app, ["Date", "Datum"])
-        XCTAssertTrue(date.waitForExistence(timeout: 5), "“Date” missing")
+        XCTAssertTrue(date.appears(within: 5), "“Date” missing")
         date.tap()
         editor = activeEditor(app)
         Thread.sleep(forTimeInterval: 0.8)
@@ -2022,13 +2046,13 @@ import XCTest
 
         app.buttons["page-add-block"].tap()
         let more = labeled(app, ["More Blocks", "Weitere Blöcke"])
-        XCTAssertTrue(more.waitForExistence(timeout: 5), "Group “More Blocks” missing")
+        XCTAssertTrue(more.appears(within: 5), "Group “More Blocks” missing")
         more.tap()
         let database = labeled(app, ["Database (inline)", "Datenbank (inline)"])
-        XCTAssertTrue(database.waitForExistence(timeout: 5), "“Database (inline)” missing")
+        XCTAssertTrue(database.appears(within: 5), "“Database (inline)” missing")
         database.tap()
         let card = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'base-embed-' AND identifier != 'base-embed-'")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 20), "Embedded database doesn't appear")
+        XCTAssertTrue(card.appears(within: 20), "Embedded database doesn't appear")
         snapshot(app, "39-database")
         if app.textViews["active-editor"].exists { finishEditing(app) }
     }
@@ -2102,9 +2126,9 @@ import XCTest
     func test42_EditAfterReturningToPage() {
         let app = launchPage()
         let space = app.buttons["page-space"]
-        XCTAssertTrue(space.waitForExistence(timeout: 10), "Space chip missing")
+        XCTAssertTrue(space.appears(within: 10), "Space chip missing")
         space.tap()
-        XCTAssertTrue(app.textFields["space-search"].waitForExistence(timeout: 20), "Space doesn't open from the page")
+        XCTAssertTrue(app.textFields["space-search"].appears(within: 20), "Space doesn't open from the page")
         backButton(app).tap()
         waitForSync(app)
         let editor = edit(app, blockContaining: "Punkt eins")
@@ -2112,7 +2136,7 @@ import XCTest
         snapshot(app, "42-typed")
         finishEditing(app)
         let shown = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Erneut\(stamp)")).firstMatch
-        XCTAssertTrue(shown.waitForExistence(timeout: 5), "Reader doesn't show the typed text after going back")
+        XCTAssertTrue(shown.appears(within: 5), "Reader doesn't show the typed text after going back")
     }
 
     /// The toggle title's toolbar offers no block type or Duplicate (both would split the toggle). Return after the
@@ -2158,7 +2182,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 1.2)
         snapshot(app, "44-list-join")
         finishEditing(app)
-        XCTAssertTrue(app.staticTexts["Oben\(stamp)\(second)"].waitForExistence(timeout: 5), "Items aren't joined")
+        XCTAssertTrue(app.staticTexts["Oben\(stamp)\(second)"].appears(within: 5), "Items aren't joined")
     }
 
     /// Checklist via "/todo" with two items: the toolbar's trash in the second removes the item with its checkbox, where
@@ -2176,9 +2200,9 @@ import XCTest
         Thread.sleep(forTimeInterval: 1.0)
         tapToolbarButton(app, "editor-delete")
         let confirm = button(app, labels: ["Delete", "Löschen"])
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Delete confirmation missing")
+        XCTAssertTrue(confirm.appears(within: 5), "Delete confirmation missing")
         confirm.tap()
-        XCTAssertTrue(editor.waitForNonExistence(timeout: 8), "Editing goes on after the item is deleted")
+        XCTAssertTrue(editor.goes(within: 8), "Editing goes on after the item is deleted")
         let kept = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Bleibt\(stamp)")).firstMatch
         XCTAssertTrue(scrollTo(kept, in: app), "The first item is gone too")
         Thread.sleep(forTimeInterval: 1.0)
@@ -2212,7 +2236,7 @@ import XCTest
 
         _ = appendParagraph(app)
         slash(app, "code", pick: "block-codeBlock")
-        XCTAssertTrue(app.buttons["editor-language"].waitForExistence(timeout: 8), "No code block")
+        XCTAssertTrue(app.buttons["editor-language"].appears(within: 8), "No code block")
         Thread.sleep(forTimeInterval: 0.6)
         app.typeText("Code\(stamp)")
         finishEditing(app)
@@ -2249,7 +2273,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 1.2)
         slash(app, "drawio", pick: "drawio")
         let placeholders = app.buttons.matching(identifier: "diagram-placeholder")
-        XCTAssertTrue(placeholders.firstMatch.waitForExistence(timeout: 8), "Draw.io placeholder missing")
+        XCTAssertTrue(placeholders.firstMatch.appears(within: 8), "Draw.io placeholder missing")
         _ = activeEditor(app)
         Thread.sleep(forTimeInterval: 0.8)
         slash(app, "trenn", pick: "block-divider")
@@ -2267,7 +2291,7 @@ import XCTest
         snapshot(app, "116-blocks-in-callout")
         rule.tap()
         let removeRule = app.buttons["divider-delete"]
-        XCTAssertTrue(removeRule.waitForExistence(timeout: 5), "A tap on the divider shows no menu with Delete")
+        XCTAssertTrue(removeRule.appears(within: 5), "A tap on the divider shows no menu with Delete")
         XCTAssertFalse(app.buttons["divider-callout"].exists, "The divider's menu has the callout's actions, which the keyboard bar has")
         removeRule.tap()
         let gone = expectation(for: NSPredicate { _, _ in belowDiagram(rules).isEmpty }, evaluatedWith: nil)
@@ -2275,9 +2299,9 @@ import XCTest
         Thread.sleep(forTimeInterval: 1.0)
         diagram.tap()
         let remove = app.buttons["diagram-delete"]
-        XCTAssertTrue(remove.waitForExistence(timeout: 5), "A tap on the diagram shows no menu with Delete")
+        XCTAssertTrue(remove.appears(within: 5), "A tap on the diagram shows no menu with Delete")
         remove.tap()
-        XCTAssertTrue(diagram.waitForNonExistence(timeout: 5), "“Delete” in its menu leaves the diagram")
+        XCTAssertTrue(diagram.goes(within: 5), "“Delete” in its menu leaves the diagram")
         XCTAssertTrue(waitForCount(app, of: "Kasten\(stamp)", equals: 1), "The callout went with the diagram")
         snapshot(app, "116-deleted")
         waitForSync(app)
@@ -2340,12 +2364,12 @@ import XCTest
         try XCTSkipIf(page.isEmpty, "No page for the image menu (Tools/run-uitests.sh)")
         let app = launchScriptPage(page)
         let first = app.buttons["Erstes\(stamp)"]
-        XCTAssertTrue(first.waitForExistence(timeout: 20), "The first image doesn't load")
+        XCTAssertTrue(first.appears(within: 20), "The first image doesn't load")
         _ = edit(app, blockContaining: "Über den Bildern")
         first.tap()
         let menu = element(app, "image-menu")
-        XCTAssertTrue(menu.waitForExistence(timeout: 5), "A tap on the image shows no menu")
-        XCTAssertTrue(app.textViews["active-editor"].waitForNonExistence(timeout: 5), "Editing goes on with the image selected")
+        XCTAssertTrue(menu.appears(within: 5), "A tap on the image shows no menu")
+        XCTAssertTrue(app.textViews["active-editor"].goes(within: 5), "Editing goes on with the image selected")
         // Above the image, over the line before it: the image's frame as VoiceOver reads it takes in the menu. Once the page
         // stops moving with the keyboard going: each frame is read at its own moment.
         let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Über den Bildern")).firstMatch
@@ -2359,7 +2383,7 @@ import XCTest
         XCTAssertEqual(XCTWaiter().wait(for: [aligned], timeout: 10), .completed, "“Align Left” doesn't align the image")
         app.buttons["image-alt"].tap()
         let field = app.alerts.textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "“Alt Text” asks for no text")
+        XCTAssertTrue(field.appears(within: 5), "“Alt Text” asks for no text")
         if (field.value(forKey: "hasKeyboardFocus") as? Bool) != true { field.tap() }
         // After the alt text it has: brackets and the exclamation mark go, as on the web.
         field.typeText(" mit [Licht]!")
@@ -2367,9 +2391,9 @@ import XCTest
         save.tap()
         // After the typed keys iOS brings the on-screen keyboard back and the alert moves up with it (test69); a tap
         // during that move misses "Save".
-        if !app.alerts.firstMatch.waitForNonExistence(timeout: 3) { save.tap() }
+        if !app.alerts.firstMatch.goes(within: 3) { save.tap() }
         let described = app.buttons["Erstes\(stamp) mit Licht"].firstMatch
-        XCTAssertTrue(described.waitForExistence(timeout: 10), "The alt text isn't saved as the web saves it")
+        XCTAssertTrue(described.appears(within: 10), "The alt text isn't saved as the web saves it")
         XCTAssertTrue(menu.exists, "The menu went when the alt text changed")
         app.buttons["image-duplicate"].tap()
         let copies = app.buttons.matching(NSPredicate(format: "label == %@", "Erstes\(stamp) mit Licht"))
@@ -2378,21 +2402,21 @@ import XCTest
 
         let close = app.buttons["media-viewer-close"]
         app.buttons["image-enlarge"].tap()
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "“Enlarge” doesn't show the image full screen")
+        XCTAssertTrue(close.appears(within: 5), "“Enlarge” doesn't show the image full screen")
         close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The full-screen view doesn't close")
+        XCTAssertTrue(close.goes(within: 5), "The full-screen view doesn't close")
         described.doubleTap()
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "A double tap doesn't show the image full screen")
+        XCTAssertTrue(close.appears(within: 5), "A double tap doesn't show the image full screen")
         close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The full-screen view doesn't close")
+        XCTAssertTrue(close.goes(within: 5), "The full-screen view doesn't close")
 
         let second = app.buttons["Zweites\(stamp)"]
         XCTAssertTrue(scrollTo(second, in: app), "The second image isn't on the page")
         second.tap()
         let delete = app.buttons["image-delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "The second image shows no menu")
+        XCTAssertTrue(delete.appears(within: 5), "The second image shows no menu")
         delete.tap()
-        XCTAssertTrue(second.waitForNonExistence(timeout: 10), "“Delete” leaves the image")
+        XCTAssertTrue(second.goes(within: 10), "“Delete” leaves the image")
         XCTAssertFalse(menu.exists, "A menu stays without its image")
         snapshot(app, "118-deleted")
         waitForSync(app)
@@ -2410,7 +2434,7 @@ import XCTest
         func line(_ text: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch }
         let top = line("Über den Medien"), middle = line("Mitte"), bottom = line("Unter den Medien")
         let diagrams = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Diagramm\(stamp)"))
-        XCTAssertTrue(diagrams.firstMatch.waitForExistence(timeout: 20), "The diagram doesn't load")
+        XCTAssertTrue(diagrams.firstMatch.appears(within: 20), "The diagram doesn't load")
         // Between the lines around it: the video is no element of its own for the test, a player is in it.
         func tap(between upper: XCUIElement, and lower: XCUIElement) {
             let y = (upper.frame.maxY + lower.frame.minY) / 2
@@ -2419,8 +2443,8 @@ import XCTest
         let editor = edit(app, blockContaining: "Über den Medien")
         tap(between: editor, and: middle)
         let videoMenu = element(app, "video-menu")
-        XCTAssertTrue(videoMenu.waitForExistence(timeout: 5), "A tap on the video shows no menu")
-        XCTAssertTrue(app.textViews["active-editor"].waitForNonExistence(timeout: 5), "Editing goes on with the video selected")
+        XCTAssertTrue(videoMenu.appears(within: 5), "A tap on the video shows no menu")
+        XCTAssertTrue(app.textViews["active-editor"].goes(within: 5), "Editing goes on with the video selected")
         snapshot(app, "119-video-menu")
         let left = app.buttons["video-align-left"]
         left.tap()
@@ -2429,21 +2453,21 @@ import XCTest
         let alt = app.buttons["video-alt"]
         alt.tap()
         let field = app.alerts.textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "“Alt Text” asks for no text")
+        XCTAssertTrue(field.appears(within: 5), "“Alt Text” asks for no text")
         if (field.value(forKey: "hasKeyboardFocus") as? Bool) != true { field.tap() }
         field.typeText("Film\(stamp) [eins]!")
         let save = app.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Save", "Speichern"])).firstMatch
         save.tap()
         // As in test118: the alert moves up with the keyboard coming back, and a tap during that move misses.
-        if !app.alerts.firstMatch.waitForNonExistence(timeout: 3) { save.tap() }
+        if !app.alerts.firstMatch.goes(within: 3) { save.tap() }
         let described = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Film\(stamp) eins"), object: alt)
         XCTAssertEqual(XCTWaiter().wait(for: [described], timeout: 10), .completed, "The alt text isn't saved as the web saves it")
         XCTAssertTrue(videoMenu.exists, "The menu went when the alt text changed")
 
         tap(between: middle, and: bottom)
         let diagramMenu = element(app, "diagram-menu")
-        XCTAssertTrue(diagramMenu.waitForExistence(timeout: 5), "A tap on the diagram shows no menu")
-        XCTAssertTrue(videoMenu.waitForNonExistence(timeout: 5), "The video's menu stays with the diagram selected")
+        XCTAssertTrue(diagramMenu.appears(within: 5), "A tap on the diagram shows no menu")
+        XCTAssertTrue(videoMenu.goes(within: 5), "The video's menu stays with the diagram selected")
         snapshot(app, "119-diagram-menu")
         let right = app.buttons["diagram-align-right"]
         right.tap()
@@ -2456,19 +2480,19 @@ import XCTest
 
         let close = app.buttons["media-viewer-close"]
         app.buttons["diagram-enlarge"].tap()
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "“Enlarge” doesn't show the diagram full screen")
+        XCTAssertTrue(close.appears(within: 5), "“Enlarge” doesn't show the diagram full screen")
         close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The full-screen view doesn't close")
+        XCTAssertTrue(close.goes(within: 5), "The full-screen view doesn't close")
         diagrams.firstMatch.doubleTap()
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "A double tap doesn't show the diagram full screen")
+        XCTAssertTrue(close.appears(within: 5), "A double tap doesn't show the diagram full screen")
         close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The full-screen view doesn't close")
+        XCTAssertTrue(close.goes(within: 5), "The full-screen view doesn't close")
 
         let copy = diagrams.element(boundBy: 1)
         XCTAssertTrue(scrollTo(copy, in: app), "The copy isn't on the page")
         copy.tap()
         let delete = app.buttons["diagram-delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "The copy shows no menu")
+        XCTAssertTrue(delete.appears(within: 5), "The copy shows no menu")
         delete.tap()
         let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"), object: diagrams)
         XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 10), .completed, "“Delete” leaves the copy")
@@ -2488,15 +2512,15 @@ import XCTest
         try XCTSkipIf(page.isEmpty, "No page for the file and embed menus (Tools/run-uitests.sh)")
         let app = launchScriptPage(page)
         let middle = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Mitte'")).firstMatch
-        XCTAssertTrue(middle.waitForExistence(timeout: 20), "The page doesn't load")
+        XCTAssertTrue(middle.appears(within: 20), "The page doesn't load")
         let opens = app.buttons.matching(identifier: "pdf-open")
         let cards = app.descendants(matching: .any).matching(identifier: "attachment-card")
-        XCTAssertTrue(opens.firstMatch.waitForExistence(timeout: 20), "The PDF doesn't load")
+        XCTAssertTrue(opens.firstMatch.appears(within: 20), "The PDF doesn't load")
         let editor = edit(app, blockContaining: "Über den Dateien")
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.midX, dy: editor.frame.maxY + 80)).tap()
         let pdfMenu = element(app, "pdf-menu")
-        XCTAssertTrue(pdfMenu.waitForExistence(timeout: 5), "A tap on the PDF shows no menu")
-        XCTAssertTrue(app.textViews["active-editor"].waitForNonExistence(timeout: 5), "Editing goes on with the PDF selected")
+        XCTAssertTrue(pdfMenu.appears(within: 5), "A tap on the PDF shows no menu")
+        XCTAssertTrue(app.textViews["active-editor"].goes(within: 5), "Editing goes on with the PDF selected")
         snapshot(app, "120-pdf-menu")
         app.buttons["pdf-convert"].tap()
         let converted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: cards)
@@ -2508,74 +2532,74 @@ import XCTest
         XCTAssertTrue(scrollTo(attachment, in: app), "The attachment isn't on the page")
         attachment.tap()
         let attachmentMenu = element(app, "attachment-menu")
-        XCTAssertTrue(attachmentMenu.waitForExistence(timeout: 5), "A tap on the attachment shows no menu")
+        XCTAssertTrue(attachmentMenu.appears(within: 5), "A tap on the attachment shows no menu")
         XCTAssertTrue(app.buttons["attachment-download"].exists, "The attachment's menu has no “Download”")
         XCTAssertFalse(app.buttons["attachment-embed-audio"].exists, "A PDF file is offered as audio")
         snapshot(app, "120-attachment-menu")
         app.buttons["attachment-embed-pdf"].tap()
-        XCTAssertTrue(opens.firstMatch.waitForExistence(timeout: 20), "“Embed as PDF” shows no PDF")
+        XCTAssertTrue(opens.firstMatch.appears(within: 20), "“Embed as PDF” shows no PDF")
         XCTAssertEqual(cards.count, 1, "The attachment stays beside its PDF")
         XCTAssertTrue(scrollTo(opens.firstMatch, in: app), "The PDF isn't on the page")
         let fullScreen = app.navigationBars["Anhang\(stamp).pdf"]
         opens.firstMatch.tap()
-        XCTAssertTrue(fullScreen.waitForExistence(timeout: 10), "“Open” doesn't show the PDF full screen")
+        XCTAssertTrue(fullScreen.appears(within: 10), "“Open” doesn't show the PDF full screen")
         fullScreen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)), withVelocity: .fast,
                    thenHoldForDuration: 0)
-        XCTAssertTrue(fullScreen.waitForNonExistence(timeout: 5), "The PDF full screen doesn't close")
+        XCTAssertTrue(fullScreen.goes(within: 5), "The PDF full screen doesn't close")
 
         // A selected audio's player takes the taps: only an audio not selected is a button of its own.
         let sounds = app.buttons.matching(NSPredicate(format: "label == %@", "Ton\(stamp)"))
         XCTAssertTrue(scrollTo(sounds.firstMatch, in: app), "The audio isn't on the page")
         sounds.firstMatch.tap()
         let audioMenu = element(app, "audio-menu")
-        XCTAssertTrue(audioMenu.waitForExistence(timeout: 5), "A tap on the audio shows no menu")
+        XCTAssertTrue(audioMenu.appears(within: 5), "A tap on the audio shows no menu")
         XCTAssertTrue(app.buttons["audio-download"].exists, "The audio's menu has no “Download”")
-        XCTAssertTrue(sounds.firstMatch.waitForNonExistence(timeout: 5), "The selected audio's player doesn't take the taps")
+        XCTAssertTrue(sounds.firstMatch.goes(within: 5), "The selected audio's player doesn't take the taps")
         app.buttons["audio-duplicate"].tap()
-        XCTAssertTrue(sounds.firstMatch.waitForExistence(timeout: 10), "“Duplicate” doesn't copy the audio")
+        XCTAssertTrue(sounds.firstMatch.appears(within: 10), "“Duplicate” doesn't copy the audio")
         sounds.firstMatch.tap()
         let deleteSound = app.buttons["audio-delete"]
-        XCTAssertTrue(deleteSound.waitForExistence(timeout: 5), "The copy shows no menu")
+        XCTAssertTrue(deleteSound.appears(within: 5), "The copy shows no menu")
         deleteSound.tap()
-        XCTAssertTrue(audioMenu.waitForNonExistence(timeout: 5), "“Delete” leaves the copy")
+        XCTAssertTrue(audioMenu.goes(within: 5), "“Delete” leaves the copy")
 
         let embed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'example.com'")).firstMatch
         XCTAssertTrue(scrollTo(embed, in: app), "The embed isn't on the page")
         embed.tap()
         let embedMenu = element(app, "embed-menu")
-        XCTAssertTrue(embedMenu.waitForExistence(timeout: 5), "A tap on the embed shows no menu")
+        XCTAssertTrue(embedMenu.appears(within: 5), "A tap on the embed shows no menu")
         XCTAssertTrue(app.buttons["embed-open"].exists, "The embed's menu has no “Open”")
         snapshot(app, "120-embed-menu")
         app.buttons["embed-copy"].tap()
         // The toast is a button: with VoiceOver it stays until a double-tap dismisses it.
         let copied = app.buttons.matching(NSPredicate(format: "label IN %@", ["Link copied", "Link kopiert"])).firstMatch
-        XCTAssertTrue(copied.waitForExistence(timeout: 5), "“Copy Link” says nothing")
+        XCTAssertTrue(copied.appears(within: 5), "“Copy Link” says nothing")
         app.buttons["embed-edit"].tap()
         let link = app.textFields["embed-link"]
-        XCTAssertTrue(link.waitForExistence(timeout: 5), "“Change Link” opens no sheet")
+        XCTAssertTrue(link.appears(within: 5), "“Change Link” opens no sheet")
         XCTAssertEqual(link.value as? String, "https://example.com/karte\(stamp)", "The sheet doesn't show the embed's link")
         button(app, labels: ["Cancel", "Abbrechen"]).tap()
-        XCTAssertTrue(link.waitForNonExistence(timeout: 5), "The link sheet doesn't close")
+        XCTAssertTrue(link.goes(within: 5), "The link sheet doesn't close")
 
         let empty = element(app, "embed-placeholder")
         XCTAssertTrue(scrollTo(empty, in: app), "The embed without a link isn't on the page")
         empty.tap()
         // The other embed's menu goes first.
-        XCTAssertTrue(app.buttons["embed-open"].waitForNonExistence(timeout: 5), "The embed without a link offers to open it")
+        XCTAssertTrue(app.buttons["embed-open"].goes(within: 5), "The embed without a link offers to open it")
         XCTAssertTrue(app.buttons["embed-edit"].exists, "The embed without a link has no “Add Link”")
         app.buttons["embed-delete"].tap()
-        XCTAssertTrue(empty.waitForNonExistence(timeout: 5), "“Delete” leaves the embed without a link")
+        XCTAssertTrue(empty.goes(within: 5), "“Delete” leaves the embed without a link")
 
         // A PDF whose upload stalled (its uploader's tab closed) shows uploading for good: its menu deletes it.
         let stalled = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Haengt\(stamp)")).firstMatch
         XCTAssertTrue(scrollTo(stalled, in: app), "The stalled upload isn't on the page")
         stalled.tap()
         let removeStalled = app.buttons["pdf-delete"]
-        XCTAssertTrue(removeStalled.waitForExistence(timeout: 5), "A tap on the stalled upload shows no menu with “Delete”")
+        XCTAssertTrue(removeStalled.appears(within: 5), "A tap on the stalled upload shows no menu with “Delete”")
         XCTAssertFalse(app.buttons["pdf-convert"].exists, "The stalled upload offers to convert a file it doesn't have")
         removeStalled.tap()
-        XCTAssertTrue(stalled.waitForNonExistence(timeout: 5), "“Delete” leaves the stalled upload")
+        XCTAssertTrue(stalled.goes(within: 5), "“Delete” leaves the stalled upload")
         XCTAssertTrue(scrollTo(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Unter den Dateien'")).firstMatch, in: app),
                       "The page's last line isn't there")
         snapshot(app, "120-done")
@@ -2592,12 +2616,12 @@ import XCTest
         try XCTSkipIf(page.isEmpty, "No page for the keyboard bar's block actions (Tools/run-uitests.sh)")
         let app = launchScriptPage(page)
         let quote = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Zitat\(stamp)")).firstMatch
-        XCTAssertTrue(quote.waitForExistence(timeout: 20), "The page doesn't load")
+        XCTAssertTrue(quote.appears(within: 20), "The page doesn't load")
 
         // In the toggle's list: the list's button, then the toggle's.
         _ = edit(app, blockContaining: "Innen\(stamp)")
         let list = app.buttons["editor-list"], toggle = app.buttons["editor-toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "No “Toggle” in the bar in the toggle's list")
+        XCTAssertTrue(toggle.appears(within: 5), "No “Toggle” in the bar in the toggle's list")
         XCTAssertTrue(list.exists && list.frame.minX < toggle.frame.minX, "“List” doesn't come before “Toggle”")
         snapshot(app, "122-bar")
         tapToolbarButton(app, "editor-toggle")
@@ -2611,7 +2635,7 @@ import XCTest
 
         // In the nested list: one button for the list and the list it's in.
         _ = edit(app, blockContaining: "Verschachtelt\(stamp)")
-        XCTAssertTrue(list.waitForExistence(timeout: 5), "No “List” in the bar in the nested list")
+        XCTAssertTrue(list.appears(within: 5), "No “List” in the bar in the nested list")
         XCTAssertEqual(app.buttons.matching(identifier: "editor-list").count, 1, "A nested list has a button of its own")
         tapToolbarButton(app, "editor-list")
         snapshot(app, "122-list-row")
@@ -2641,12 +2665,12 @@ import XCTest
         try XCTSkipIf(page.isEmpty, "No page for the keyboard bar's box actions (Tools/run-uitests.sh)")
         let app = launchScriptPage(page)
         let callout = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Hinweis\(stamp)")).firstMatch
-        XCTAssertTrue(callout.waitForExistence(timeout: 20), "The page doesn't load")
+        XCTAssertTrue(callout.appears(within: 20), "The page doesn't load")
 
         _ = edit(app, blockContaining: "Hinweis\(stamp)")
         tapToolbarButton(app, "editor-callout")
         let info = app.buttons["callout-info"], warning = app.buttons["callout-warning"]
-        XCTAssertTrue(info.waitForExistence(timeout: 5) && info.isSelected, "The callout's row doesn't mark its type")
+        XCTAssertTrue(info.appears(within: 5) && info.isSelected, "The callout's row doesn't mark its type")
         tapToolbarButton(app, "callout-warning")
         wait(for: [expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: warning)], timeout: 8)
         snapshot(app, "123-callout-row")
@@ -2664,7 +2688,7 @@ import XCTest
 
         _ = edit(app, blockContaining: "Zelle\(stamp)")
         let table = app.buttons["editor-table"], tabs = app.buttons["editor-tabs"]
-        XCTAssertTrue(tabs.waitForExistence(timeout: 5), "No “Tabs” in the bar in a tab's table")
+        XCTAssertTrue(tabs.appears(within: 5), "No “Tabs” in the bar in a tab's table")
         XCTAssertTrue(table.exists && table.frame.minX < tabs.frame.minX, "“Table” doesn't come before “Tabs”")
         snapshot(app, "123-table-in-tabs")
         tapToolbarButton(app, "editor-tabs")
@@ -2679,19 +2703,19 @@ import XCTest
         XCTAssertTrue(scrollTo(shows, in: app), "The Mermaid diagram has no “Show source”")
         shows.tap()
         let source = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "A\(stamp) --> B")).firstMatch
-        XCTAssertTrue(source.waitForExistence(timeout: 5) && scrollTo(source, in: app), "“Show source” doesn't show the diagram's code")
+        XCTAssertTrue(source.appears(within: 5) && scrollTo(source, in: app), "“Show source” doesn't show the diagram's code")
         source.tap()
         _ = activeEditor(app, "A tap on the Mermaid diagram's source doesn't open its code")
         finishEditing(app)
         let diagram = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["Mermaid diagram", "Mermaid-Diagramm"])).firstMatch
-        XCTAssertTrue(diagram.waitForExistence(timeout: 10) && scrollTo(diagram, in: app), "The Mermaid diagram isn't on the page")
+        XCTAssertTrue(diagram.appears(within: 10) && scrollTo(diagram, in: app), "The Mermaid diagram isn't on the page")
         diagram.tap()
         let code = activeEditor(app, "A tap on the Mermaid diagram doesn't open its code")
         XCTAssertTrue((code.value as? String)?.contains("A\(stamp) --> B") == true, "The editor doesn't show the diagram's code")
         snapshot(app, "123-mermaid")
         tapToolbarButton(app, "editor-delete")
         confirmDelete(app)
-        XCTAssertTrue(diagram.waitForNonExistence(timeout: 8), "The bar's Delete leaves the Mermaid diagram")
+        XCTAssertTrue(diagram.goes(within: 8), "The bar's Delete leaves the Mermaid diagram")
 
         let dividers = app.descendants(matching: .any).matching(identifier: "divider")
         func expect(_ count: Int, _ message: String) {
@@ -2705,10 +2729,10 @@ import XCTest
                 dividers.firstMatch.tap()
             }
             let around = app.buttons["divider-columns"]
-            XCTAssertTrue(around.waitForExistence(timeout: 5), "The menu of a divider in columns without text has no “Columns”")
+            XCTAssertTrue(around.appears(within: 5), "The menu of a divider in columns without text has no “Columns”")
             around.tap()
             let action = button(app, labels: labels)
-            XCTAssertTrue(action.waitForExistence(timeout: 5), "“Columns” in the divider's menu lacks \(labels[0])")
+            XCTAssertTrue(action.appears(within: 5), "“Columns” in the divider's menu lacks \(labels[0])")
             snapshot(app, "123-columns-\(left)")
             action.tap()
             expect(left, message)
@@ -2726,7 +2750,7 @@ import XCTest
         try XCTSkipIf(page.isEmpty, "No page for the formula's editor (Tools/run-uitests.sh)")
         let app = launchScriptPage(page)
         let formulas = app.descendants(matching: .any).matching(identifier: "math-block")
-        XCTAssertTrue(formulas.firstMatch.waitForExistence(timeout: 20), "The page doesn't load")
+        XCTAssertTrue(formulas.firstMatch.appears(within: 20), "The page doesn't load")
         func expect(_ count: Int, _ message: String) {
             let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == %d", count), object: formulas)
             XCTAssertEqual(XCTWaiter().wait(for: [counted], timeout: 10), .completed, message)
@@ -2734,28 +2758,28 @@ import XCTest
         let latex = element(app, "math-latex"), duplicate = app.buttons["math-duplicate"]
         // The callout's formula is the last one.
         formulas.firstMatch.tap()
-        XCTAssertTrue(duplicate.waitForExistence(timeout: 8), "The formula's editor has no “Duplicate Equation”")
+        XCTAssertTrue(duplicate.appears(within: 8), "The formula's editor has no “Duplicate Equation”")
         snapshot(app, "124-editor")
         duplicate.tap()
-        XCTAssertTrue(latex.waitForNonExistence(timeout: 5), "“Duplicate Equation” leaves the editor open")
+        XCTAssertTrue(latex.goes(within: 5), "“Duplicate Equation” leaves the editor open")
         expect(3, "“Duplicate Equation” doesn't copy the formula")
 
         formulas.element(boundBy: 1).tap()
-        XCTAssertTrue(latex.waitForExistence(timeout: 8), "A tap on the copy doesn't open its editor")
+        XCTAssertTrue(latex.appears(within: 8), "A tap on the copy doesn't open its editor")
         latex.typeText("+1")
         XCTAssertFalse(duplicate.isEnabled, "“Duplicate Equation” would drop what was typed")
         app.buttons["math-apply"].tap()
-        XCTAssertTrue(latex.waitForNonExistence(timeout: 5), "“Done” leaves the editor open")
+        XCTAssertTrue(latex.goes(within: 5), "“Done” leaves the editor open")
         formulas.firstMatch.tap()
         let delete = app.buttons["math-delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: 8), "The formula's editor has no “Delete Equation”")
+        XCTAssertTrue(delete.appears(within: 8), "The formula's editor has no “Delete Equation”")
         delete.tap()
         expect(2, "“Delete Equation” leaves the formula")
 
         let video = app.buttons.matching(NSPredicate(format: "label == 'YouTube'"))
         XCTAssertTrue(scrollTo(video.firstMatch, in: app), "The YouTube block isn't on the page")
         video.firstMatch.tap()
-        XCTAssertTrue(element(app, "embed-menu").waitForExistence(timeout: 5), "A tap on the YouTube block shows no menu")
+        XCTAssertTrue(element(app, "embed-menu").appears(within: 5), "A tap on the YouTube block shows no menu")
         XCTAssertTrue(app.buttons["embed-open"].exists && app.buttons["embed-copy"].exists, "The YouTube block's menu lacks its link")
         XCTAssertFalse(app.buttons["embed-edit"].exists, "The YouTube block offers to change its link, which the engine refuses")
         snapshot(app, "124-youtube-menu")
@@ -2767,32 +2791,32 @@ import XCTest
         XCTAssertTrue(scrollTo(boxed, in: app), "The formula in the callout isn't on the page")
         boxed.tap()
         let box = button(app, labels: ["Callout", "Hinweis"])
-        XCTAssertTrue(box.waitForExistence(timeout: 8), "The formula's editor lacks the callout around it")
+        XCTAssertTrue(box.appears(within: 8), "The formula's editor lacks the callout around it")
         latex.typeText("+1")
         XCTAssertFalse(box.isEnabled, "The callout's actions would drop what was typed")
         // Opened anew: after typed keys the keyboard folds away and comes back, under a tap that is on its way.
         button(app, labels: ["Cancel", "Abbrechen"]).tap()
-        XCTAssertTrue(latex.waitForNonExistence(timeout: 5), "“Cancel” leaves the editor open")
+        XCTAssertTrue(latex.goes(within: 5), "“Cancel” leaves the editor open")
         boxed.tap()
-        XCTAssertTrue(box.waitForExistence(timeout: 8), "The formula's editor lacks the callout around it")
+        XCTAssertTrue(box.appears(within: 8), "The formula's editor lacks the callout around it")
         waitForKeyboard(app)
         XCTAssertTrue(box.isEnabled, "The callout's actions are off with the formula as it is")
         box.tap()
         let deleteBox = button(app, labels: ["Delete callout", "Hinweis löschen"])
-        XCTAssertTrue(deleteBox.waitForExistence(timeout: 5), "“Callout” in the formula's editor lacks Delete")
+        XCTAssertTrue(deleteBox.appears(within: 5), "“Callout” in the formula's editor lacks Delete")
         snapshot(app, "124-callout")
         deleteBox.tap()
-        XCTAssertTrue(latex.waitForNonExistence(timeout: 5), "“Delete callout” leaves the editor open")
+        XCTAssertTrue(latex.goes(within: 5), "“Delete callout” leaves the editor open")
         expect(1, "“Delete callout” in the formula's editor leaves the callout")
         let menus = app.buttons.matching(identifier: "synced-reference-menu")
         XCTAssertTrue(scrollTo(menus.firstMatch, in: app), "The synced blocks aren't on the page")
         XCTAssertEqual(menus.count, 2)
         menus.firstMatch.tap()
         let columns = button(app, labels: ["Columns", "Spalten"])
-        XCTAssertTrue(columns.waitForExistence(timeout: 5), "The synced block's menu lacks the columns around it")
+        XCTAssertTrue(columns.appears(within: 5), "The synced block's menu lacks the columns around it")
         columns.tap()
         let copyBox = button(app, labels: ["Duplicate columns", "Spalten duplizieren"])
-        XCTAssertTrue(copyBox.waitForExistence(timeout: 5), "“Columns” in the synced block's menu lacks Duplicate")
+        XCTAssertTrue(copyBox.appears(within: 5), "“Columns” in the synced block's menu lacks Duplicate")
         snapshot(app, "124-synced-menu")
         copyBox.tap()
         let doubled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 4"), object: menus)
@@ -2811,12 +2835,12 @@ import XCTest
         edit(app, blockContaining: "Zelle\(stamp)").typeText(" ")
         slash(app, "matheb", pick: "math-block")
         let latex = element(app, "math-latex")
-        XCTAssertTrue(latex.waitForExistence(timeout: 5), "The formula's sheet doesn't open")
+        XCTAssertTrue(latex.appears(within: 5), "The formula's sheet doesn't open")
         latex.typeText("x^2")
         app.buttons["math-apply"].tap()
         _ = editorAfterSheet(app, closing: latex)
         let formula = app.descendants(matching: .any).matching(identifier: "math-block").firstMatch
-        XCTAssertTrue(formula.waitForExistence(timeout: 8), "The formula isn't on the page")
+        XCTAssertTrue(formula.appears(within: 8), "The formula isn't on the page")
 
         edit(app, blockContaining: "Liste\(stamp)").typeText("\n")
         Thread.sleep(forTimeInterval: 1.2)
@@ -2826,13 +2850,13 @@ import XCTest
         snapshot(app, "125-cells")
         slash(app, "trenn", pick: "block-divider")
         let divider = app.descendants(matching: .any).matching(identifier: "divider").firstMatch
-        XCTAssertTrue(divider.waitForExistence(timeout: 8), "The divider isn't on the page")
+        XCTAssertTrue(divider.appears(within: 8), "The divider isn't on the page")
         if app.textViews["active-editor"].exists { finishEditing(app) }
         let headings = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Subpages", "Unterseiten"]))
         XCTAssertTrue(scrollTo(headings.firstMatch, in: app), "The subpages in the cell are out of sight")
         headings.firstMatch.tap()
         let copy = app.buttons["subpages-duplicate"]
-        XCTAssertTrue(copy.waitForExistence(timeout: 5), "A tap on the subpages in the cell shows no menu")
+        XCTAssertTrue(copy.appears(within: 5), "A tap on the subpages in the cell shows no menu")
         snapshot(app, "125-menu")
         copy.tap()
         let doubled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: headings)
@@ -2852,15 +2876,15 @@ import XCTest
         try XCTSkipIf(page.isEmpty, "No page for the block menus (Tools/run-uitests.sh)")
         let app = launchScriptPage(page)
         let middle = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Mitte'")).firstMatch
-        XCTAssertTrue(middle.waitForExistence(timeout: 20), "The page doesn't load")
+        XCTAssertTrue(middle.appears(within: 20), "The page doesn't load")
         _ = edit(app, blockContaining: "Über den Blöcken")
 
         let dividers = app.descendants(matching: .any).matching(identifier: "divider")
         XCTAssertEqual(dividers.count, 1, "The divider isn't on the page")
         dividers.firstMatch.tap()
         let dividerMenu = element(app, "divider-menu")
-        XCTAssertTrue(dividerMenu.waitForExistence(timeout: 5), "A tap on the divider shows no menu")
-        XCTAssertTrue(app.textViews["active-editor"].waitForNonExistence(timeout: 5), "Editing goes on with the divider selected")
+        XCTAssertTrue(dividerMenu.appears(within: 5), "A tap on the divider shows no menu")
+        XCTAssertTrue(app.textViews["active-editor"].goes(within: 5), "Editing goes on with the divider selected")
         snapshot(app, "121-divider-menu")
         app.buttons["divider-duplicate"].tap()
         let copied = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: dividers)
@@ -2868,11 +2892,11 @@ import XCTest
         // A tap in the space above the line selects the divider too, here 2 points below “Über den Blöcken” and 10
         // above the line: the line alone is hard to hit.
         _ = edit(app, blockContaining: "Mitte")
-        XCTAssertTrue(dividerMenu.waitForNonExistence(timeout: 5), "Editing “Mitte” leaves the divider selected")
+        XCTAssertTrue(dividerMenu.goes(within: 5), "Editing “Mitte” leaves the divider selected")
         let above = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Über den Blöcken'")).firstMatch
         let gap = CGVector(dx: above.frame.midX, dy: above.frame.maxY + 2)
         app.coordinate(withNormalizedOffset: .zero).withOffset(gap).tap()
-        XCTAssertTrue(dividerMenu.waitForExistence(timeout: 5), "A tap just above the divider's line shows no menu")
+        XCTAssertTrue(dividerMenu.appears(within: 5), "A tap just above the divider's line shows no menu")
         app.buttons["divider-delete"].tap()
         let deleted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"), object: dividers)
         XCTAssertEqual(XCTWaiter().wait(for: [deleted], timeout: 10), .completed, "“Delete” leaves the divider")
@@ -2881,29 +2905,29 @@ import XCTest
         XCTAssertTrue(pageBreak.exists, "The page break isn't on the page")
         pageBreak.tap()
         let removeBreak = app.buttons["page-break-delete"]
-        XCTAssertTrue(removeBreak.waitForExistence(timeout: 5), "A tap on the page break shows no menu with “Delete”")
+        XCTAssertTrue(removeBreak.appears(within: 5), "A tap on the page break shows no menu with “Delete”")
         removeBreak.tap()
-        XCTAssertTrue(pageBreak.waitForNonExistence(timeout: 5), "“Delete” leaves the page break")
+        XCTAssertTrue(pageBreak.goes(within: 5), "“Delete” leaves the page break")
 
         let linkCard = element(app, "link-card")
         XCTAssertTrue(scrollTo(linkCard, in: app), "The link card isn't on the page")
         linkCard.tap()
-        XCTAssertTrue(element(app, "link-card-menu").waitForExistence(timeout: 5), "A tap on the link card shows no menu")
+        XCTAssertTrue(element(app, "link-card-menu").appears(within: 5), "A tap on the link card shows no menu")
         XCTAssertTrue(app.buttons["link-card-open"].exists, "The link card's menu has no “Open Link”")
         snapshot(app, "121-link-card-menu")
         app.buttons["link-card-delete"].tap()
-        XCTAssertTrue(linkCard.waitForNonExistence(timeout: 5), "“Delete” leaves the link card")
+        XCTAssertTrue(linkCard.goes(within: 5), "“Delete” leaves the link card")
 
         let integration = element(app, "integration-card")
         XCTAssertTrue(scrollTo(integration, in: app), "The integration card isn't on the page")
         integration.tap()
-        XCTAssertTrue(element(app, "integration-card-menu").waitForExistence(timeout: 5), "A tap on the integration card shows no menu")
+        XCTAssertTrue(element(app, "integration-card-menu").appears(within: 5), "A tap on the integration card shows no menu")
         XCTAssertTrue(app.buttons["integration-card-open"].exists && app.buttons["integration-card-mention"].exists,
                       "The integration card's menu has no “Open Link” or “Show as Mention”")
         app.buttons["integration-card-url"].tap()
-        XCTAssertTrue(integration.waitForNonExistence(timeout: 8), "“Show as URL” leaves the card")
+        XCTAssertTrue(integration.goes(within: 8), "“Show as URL” leaves the card")
         let url = app.links.matching(NSPredicate(format: "label CONTAINS %@", "issues/\(stamp)")).firstMatch
-        XCTAssertTrue(url.waitForExistence(timeout: 8), "The card doesn't turn into its link")
+        XCTAssertTrue(url.appears(within: 8), "The card doesn't turn into its link")
 
         // A tap beside the pages of a page list, on its heading.
         for (heading, kind) in [("Kinder\(stamp)", "subpages"), ("Etiketten\(stamp)", "pages-by-label")] {
@@ -2911,16 +2935,16 @@ import XCTest
             XCTAssertTrue(scrollTo(list, in: app), "The page list “\(heading)” isn't on the page")
             list.tap()
             let remove = app.buttons["\(kind)-delete"]
-            XCTAssertTrue(remove.waitForExistence(timeout: 5), "A tap on the heading of “\(heading)” shows no menu with “Delete”")
+            XCTAssertTrue(remove.appears(within: 5), "A tap on the heading of “\(heading)” shows no menu with “Delete”")
             snapshot(app, "121-\(kind)-menu")
             remove.tap()
-            XCTAssertTrue(list.waitForNonExistence(timeout: 5), "“Delete” leaves the page list “\(heading)”")
+            XCTAssertTrue(list.goes(within: 5), "“Delete” leaves the page list “\(heading)”")
         }
 
         let folders = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Ordner\(stamp)"))
         XCTAssertTrue(scrollTo(folders.firstMatch, in: app), "The SharePoint folder isn't on the page")
         folders.firstMatch.tap()
-        XCTAssertTrue(element(app, "microsoft-folder-menu").waitForExistence(timeout: 5), "A tap on the SharePoint folder shows no menu")
+        XCTAssertTrue(element(app, "microsoft-folder-menu").appears(within: 5), "A tap on the SharePoint folder shows no menu")
         XCTAssertTrue(app.buttons["microsoft-folder-open"].exists, "The SharePoint folder's menu has no “Open”")
         app.buttons["microsoft-folder-duplicate"].tap()
         let twoFolders = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: folders)
@@ -2929,20 +2953,20 @@ import XCTest
         XCTAssertTrue(scrollTo(file, in: app), "The SharePoint file isn't on the page")
         file.tap()
         let removeFile = app.buttons["microsoft-file-delete"]
-        XCTAssertTrue(removeFile.waitForExistence(timeout: 5), "A tap on the SharePoint file shows no menu with “Delete”")
+        XCTAssertTrue(removeFile.appears(within: 5), "A tap on the SharePoint file shows no menu with “Delete”")
         removeFile.tap()
-        XCTAssertTrue(file.waitForNonExistence(timeout: 5), "“Delete” leaves the SharePoint file")
+        XCTAssertTrue(file.goes(within: 5), "“Delete” leaves the SharePoint file")
 
         let database = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'base-embed-' AND identifier != 'base-embed-'")).firstMatch
         XCTAssertTrue(scrollTo(database, in: app), "The database isn't on the page")
         database.tap()
-        XCTAssertTrue(element(app, "database-menu").waitForExistence(timeout: 5), "A tap on the database shows no menu")
+        XCTAssertTrue(element(app, "database-menu").appears(within: 5), "A tap on the database shows no menu")
         XCTAssertTrue(app.buttons["database-open"].exists, "The database's menu has no “Open”")
         snapshot(app, "121-database-menu")
         app.buttons["database-copy"].tap()
         // The toast is a button: with VoiceOver it stays until a double-tap dismisses it.
         let toast = app.buttons.matching(NSPredicate(format: "label IN %@", ["Link copied", "Link kopiert"])).firstMatch
-        XCTAssertTrue(toast.waitForExistence(timeout: 5), "“Copy Link” says nothing")
+        XCTAssertTrue(toast.appears(within: 5), "“Copy Link” says nothing")
         XCTAssertTrue(scrollTo(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Unter den Blöcken'")).firstMatch, in: app),
                       "The page's last line isn't there")
         snapshot(app, "121-done")
@@ -3131,7 +3155,7 @@ import XCTest
                 editor.typeText("\n")
                 Thread.sleep(forTimeInterval: 1.2)
                 slash(app, kind, pick: id)
-                XCTAssertTrue(button.waitForExistence(timeout: 8), "The cursor isn't in the new \(kind)")
+                XCTAssertTrue(button.appears(within: 8), "The cursor isn't in the new \(kind)")
                 Thread.sleep(forTimeInterval: 0.8)
             }
             func backspace() {
@@ -3143,15 +3167,15 @@ import XCTest
                 // Also by its own row, as the other blocks with text in them (test122, test123).
                 insert()
                 deleteThroughBar(app, kind)
-                XCTAssertTrue(button.waitForNonExistence(timeout: 8), "“Delete table” leaves the table")
+                XCTAssertTrue(button.goes(within: 8), "“Delete table” leaves the table")
                 editor = edit(app, blockContaining: "Vor\(kind)\(stamp)")
             }
             insert()
             tapToolbarButton(app, "editor-delete")
-            XCTAssertTrue(labeled(app, question).waitForExistence(timeout: 5), "The trash doesn't say that it deletes the \(kind)")
+            XCTAssertTrue(labeled(app, question).appears(within: 5), "The trash doesn't say that it deletes the \(kind)")
             snapshot(app, "126-\(kind)-question")
             confirmDelete(app)
-            XCTAssertTrue(app.textViews["active-editor"].waitForNonExistence(timeout: 8), "Editing goes on after the \(kind) is deleted")
+            XCTAssertTrue(app.textViews["active-editor"].goes(within: 8), "Editing goes on after the \(kind) is deleted")
 
             editor = edit(app, blockContaining: "Vor\(kind)\(stamp)")
             insert()
@@ -3171,7 +3195,7 @@ import XCTest
             default: break
             }
             backspace()
-            XCTAssertTrue(button.waitForNonExistence(timeout: 5), "Backspace leaves the empty \(kind)")
+            XCTAssertTrue(button.goes(within: 5), "Backspace leaves the empty \(kind)")
             editor = activeEditor(app, "No editor where the \(kind) stood")
             editor.typeText("Statt\(kind)\(stamp)\n")
             Thread.sleep(forTimeInterval: 1.2)
@@ -3276,7 +3300,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 1.5)
         editor = activeEditor(app, "No editor in the code block a mark made")
         XCTAssertEqual(editor.value as? String, "Mdcode\(stamp)", "Letters typed right after “``` ” were lost, or the mark stayed")
-        XCTAssertTrue(app.buttons["editor-language"].waitForExistence(timeout: 5), "“``` ” didn't make a code block of the line")
+        XCTAssertTrue(app.buttons["editor-language"].appears(within: 5), "“``` ” didn't make a code block of the line")
         XCTAssertEqual(keyboardHides(app), hidesBeforeCode, "The keyboard hid when a mark turned a line into a code block")
         snapshot(app, "94-code")
         finishEditing(app)
@@ -3291,14 +3315,14 @@ import XCTest
         editor.doubleTap()
         // On a narrow screen the menu shows Cut, Copy and Paste first; its arrow opens all of its entries.
         let next = app.buttons.matching(NSPredicate(format: "label IN %@", ["Nächste Seite", "Next Page", "Next page"])).firstMatch
-        XCTAssertTrue(next.waitForExistence(timeout: 5), "No selection menu after a double tap on a word")
+        XCTAssertTrue(next.appears(within: 5), "No selection menu after a double tap on a word")
         next.tap()
         let format = app.buttons["Format"]
-        XCTAssertTrue(format.waitForExistence(timeout: 5), "No “Format” in the selection menu")
+        XCTAssertTrue(format.appears(within: 5), "No “Format” in the selection menu")
         format.tap()
         // The system's entries have no identifier; the toolbar's Bold and the page's "…" ("More") have one.
         let bold = app.buttons.matching(NSPredicate(format: "identifier == '' AND label IN %@", ["Fett", "Bold"])).firstMatch
-        XCTAssertTrue(bold.waitForExistence(timeout: 5), "“Format” doesn't offer bold")
+        XCTAssertTrue(bold.appears(within: 5), "“Format” doesn't offer bold")
         snapshot(app, "95-format")
         let more = app.buttons.matching(NSPredicate(format: "identifier == '' AND (label BEGINSWITH 'Mehr' OR label BEGINSWITH 'More')"))
         XCTAssertEqual(more.count, 0, "“Format” offers the system's formatting panel, whose fonts, sizes and colors aren't saved")
@@ -3313,16 +3337,16 @@ import XCTest
         let app = launchPage()
         var editor = appendParagraph(app)
         let placeholder = app.staticTexts["editor-placeholder"]
-        XCTAssertTrue(placeholder.waitForExistence(timeout: 5), "No placeholder on the new empty line")
+        XCTAssertTrue(placeholder.appears(within: 5), "No placeholder on the new empty line")
         XCTAssertTrue(placeholder.label.contains("/"), "The placeholder doesn't point at “/”: \(placeholder.label)")
         snapshot(app, "96-paragraph")
         editor.typeText("# ")
         Thread.sleep(forTimeInterval: 1.5)
         editor = activeEditor(app, "No editor in the heading “# ” made")
-        XCTAssertTrue(placeholder.waitForExistence(timeout: 5), "No placeholder in the empty heading")
+        XCTAssertTrue(placeholder.appears(within: 5), "No placeholder in the empty heading")
         XCTAssertTrue(["Überschrift 1", "Heading 1"].contains(placeholder.label), "Wrong placeholder in a heading: \(placeholder.label)")
         editor.typeText("Platzhalter\(stamp)")
-        XCTAssertTrue(placeholder.waitForNonExistence(timeout: 3), "The placeholder stays over typed text")
+        XCTAssertTrue(placeholder.goes(within: 3), "The placeholder stays over typed text")
         snapshot(app, "96-typed")
         finishEditing(app)
     }
@@ -3334,18 +3358,18 @@ import XCTest
         let editor = appendParagraph(app)
         editor.typeText("Zentriert\(stamp)")
         let alignment = app.buttons["editor-alignment"]
-        XCTAssertTrue(alignment.waitForExistence(timeout: 5), "No “Alignment” in a paragraph's toolbar")
+        XCTAssertTrue(alignment.appears(within: 5), "No “Alignment” in a paragraph's toolbar")
         // The formats come first: on an iPhone bold, italic and underline show without scrolling the toolbar.
         let bold = app.buttons["format-bold"], done = app.buttons["editor-done"]
         XCTAssertLessThan(app.buttons["format-underline"].frame.maxX, done.frame.minX, "Underline isn't on the toolbar's first screen")
         XCTAssertLessThan(bold.frame.minX, app.buttons["format-underline"].frame.minX)
         tapToolbarButton(app, "editor-alignment")
         let center = app.buttons["align-center"]
-        XCTAssertTrue(center.waitForExistence(timeout: 5), "No “Align center” in the alignment row")
+        XCTAssertTrue(center.appears(within: 5), "No “Align center” in the alignment row")
         center.tap()
         // The row goes back to the toolbar's main row once the paragraph has its new alignment.
         let indent = app.buttons["editor-block-indent"]
-        XCTAssertTrue(indent.waitForExistence(timeout: 5), "No “Indent” in a paragraph's toolbar")
+        XCTAssertTrue(indent.appears(within: 5), "No “Indent” in a paragraph's toolbar")
         let outdent = app.buttons["editor-block-outdent"]
         XCTAssertFalse(outdent.isEnabled, "“Outdent” enabled in a paragraph that isn't indented")
         tapToolbarButton(app, "editor-block-indent")
@@ -3370,9 +3394,9 @@ import XCTest
         func pick(_ id: String) {
             tapToolbarButton(app, "format-color")
             let swatch = app.buttons[id]
-            XCTAssertTrue(swatch.waitForExistence(timeout: 5), "No “\(id)” in the color row")
+            XCTAssertTrue(swatch.appears(within: 5), "No “\(id)” in the color row")
             swatch.tap()
-            XCTAssertTrue(app.buttons["format-bold"].waitForExistence(timeout: 5), "The color row stays after a pick")
+            XCTAssertTrue(app.buttons["format-bold"].appears(within: 5), "The color row stays after a pick")
         }
         pick("text-color-blue")
         editor.typeText("Blau\(stamp)")
@@ -3405,7 +3429,7 @@ import XCTest
         editor.typeText("Liste\(stamp)")
         waitForKeyboard(app)
         editor.typeKey("8", modifierFlags: [.command, .shift])
-        XCTAssertTrue(app.buttons["editor-indent"].waitForExistence(timeout: 5), "⌘⇧8 didn't make a list item of the line")
+        XCTAssertTrue(app.buttons["editor-indent"].appears(within: 5), "⌘⇧8 didn't make a list item of the line")
         editor = activeEditor(app)
         editor.typeText("\n")
         Thread.sleep(forTimeInterval: 1.2)
@@ -3512,7 +3536,7 @@ import XCTest
         Thread.sleep(forTimeInterval: 1.5)
         editor = activeEditor(app, "No editor after Return in the empty nested item")
         let indent = app.buttons["editor-indent"]
-        XCTAssertTrue(indent.waitForExistence(timeout: 5), "Return in the empty nested item left the list")
+        XCTAssertTrue(indent.appears(within: 5), "Return in the empty nested item left the list")
         wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: indent)], timeout: 8)
         editor.typeText("Hoch\(stamp)\n")
         Thread.sleep(forTimeInterval: 1.2)
@@ -3549,7 +3573,7 @@ import XCTest
             Thread.sleep(forTimeInterval: 0.8)
             tapToolbarButton(app, "editor-callout")
             let button = app.buttons["callout-icon"]
-            XCTAssertTrue(button.waitForExistence(timeout: 5), "The callout's row has no emoji button")
+            XCTAssertTrue(button.appears(within: 5), "The callout's row has no emoji button")
             button.tap()
             let field = app.textFields["insert-emoji-field"]
             let focused = NSPredicate(format: "hasKeyboardFocus == true")
@@ -3614,15 +3638,15 @@ import XCTest
         editor.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 14, dy: 12)).doubleTap()
         let commentItem = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier != 'format-comment' AND label IN %@", ["Comment", "Kommentieren"])).firstMatch
-        XCTAssertTrue(commentItem.waitForExistence(timeout: 5), "“Comment” missing from the selection menu")
+        XCTAssertTrue(commentItem.appears(within: 5), "“Comment” missing from the selection menu")
         commentItem.tap()
         let inlineText = element(app, "inline-comment-text")
-        XCTAssertTrue(inlineText.waitForExistence(timeout: 5), "Sheet for the inline comment doesn't open")
+        XCTAssertTrue(inlineText.appears(within: 5), "Sheet for the inline comment doesn't open")
         let quote = app.staticTexts["inline-comment-quote"].label
         XCTAssertEqual(quote, "Ziel\(stamp)", "The comment isn't on the last item's word")
         inlineText.typeText("Gezeigt\(stamp)")
         app.buttons["inline-comment-send"].tap()
-        XCTAssertTrue(inlineText.waitForNonExistence(timeout: 10), "Sheet doesn't close after sending")
+        XCTAssertTrue(inlineText.goes(within: 10), "Sheet doesn't close after sending")
 
         // Editing far above, with the keyboard up: the passage is out of sight.
         _ = edit(app, blockContaining: "Erster Absatz")
@@ -3633,16 +3657,16 @@ import XCTest
         app.buttons["page-comments"].tap()
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'comment-'"))
             .containing(NSPredicate(format: "label == %@", "Gezeigt\(stamp)")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "The inline comment is missing from the comments")
+        XCTAssertTrue(row.appears(within: 10), "The inline comment is missing from the comments")
         let showOnPage = row.buttons.matching(NSPredicate(format: "label IN %@", ["Show on Page", "Auf der Seite zeigen"])).firstMatch
-        XCTAssertTrue(showOnPage.waitForExistence(timeout: 5), "The inline comment has no “Show on Page”")
+        XCTAssertTrue(showOnPage.appears(within: 5), "The inline comment has no “Show on Page”")
         showOnPage.tap()
-        XCTAssertTrue(element(app, "comments-composer").waitForNonExistence(timeout: 5), "“Show on Page” doesn't close the comments")
+        XCTAssertTrue(element(app, "comments-composer").goes(within: 5), "“Show on Page” doesn't close the comments")
         // The editor keeps its block and gets the keyboard back. Once the page stays put, the passage lies between the
         // navigation bar and the keyboard's bar.
         _ = focusedEditor(app)
         waitForKeyboard(app)
-        XCTAssertTrue(marked.waitForExistence(timeout: 5), "“Show on Page” doesn't bring the passage into sight")
+        XCTAssertTrue(marked.appears(within: 5), "“Show on Page” doesn't bring the passage into sight")
         func inFreeArea(_ frame: CGRect) -> Bool {
             var bottom = app.windows.firstMatch.frame.maxY
             for blocker in [app.keyboards.firstMatch, app.buttons["editor-done"]] where blocker.exists {
@@ -3663,17 +3687,17 @@ import XCTest
 
         // The comment goes again: test33, after this one, finds its own comments where it expects them.
         app.buttons["page-comments"].tap()
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "The inline comment is missing from the comments")
+        XCTAssertTrue(row.appears(within: 10), "The inline comment is missing from the comments")
         let menu = app.buttons["comment-menu-\(row.identifier.dropFirst("comment-".count))"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 5), "The inline comment has no menu")
+        XCTAssertTrue(menu.appears(within: 5), "The inline comment has no menu")
         menu.tap()
         let delete = button(app, labels: ["Delete", "Löschen"])
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "“Delete” missing from the comment menu")
+        XCTAssertTrue(delete.appears(within: 5), "“Delete” missing from the comment menu")
         delete.tap()
         let confirm = button(app, labels: ["Delete", "Löschen"])
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Delete confirmation missing")
+        XCTAssertTrue(confirm.appears(within: 5), "Delete confirmation missing")
         confirm.tap()
-        XCTAssertTrue(row.waitForNonExistence(timeout: 10), "The inline comment stays")
+        XCTAssertTrue(row.goes(within: 10), "The inline comment stays")
         tapSheetBarButton(app.buttons["comments-done"], in: element(app, "comments-sheet"))
     }
 
@@ -3685,7 +3709,7 @@ import XCTest
         let app = launch(openPage: true, extraEnvironment: ["DOCMOST_DEBUG_ENGINE_VISIBILITY": "1"])
         waitForSync(app)
         let probe = element(app, "engine-visibility")
-        XCTAssertTrue(probe.waitForExistence(timeout: 10), "The page doesn't say how visible its engine is")
+        XCTAssertTrue(probe.appears(within: 10), "The page doesn't say how visible its engine is")
         let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "visible"), object: probe)
         if XCTWaiter().wait(for: [visible], timeout: 10) != .completed {
             XCTFail("WebKit counts the engine's page as “\(probe.label)”, not as visible: the page view doesn't show it")
@@ -3714,15 +3738,15 @@ import XCTest
     private func findTheLongListsLastItem(_ app: XCUIApplication, shot: String) {
         app.buttons["page-more"].tap()
         let item = button(app, labels: ["Find on Page", "Auf der Seite suchen"])
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "“Find on Page” missing from the menu")
+        XCTAssertTrue(item.appears(within: 5), "“Find on Page” missing from the menu")
         item.tap()
         let field = app.textFields["page-find-field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "Find bar doesn't appear")
+        XCTAssertTrue(field.appears(within: 5), "Find bar doesn't appear")
         field.typeText("Qwert")
         let count = app.staticTexts["page-find-count"]
         XCTAssertTrue(waitForLabel(count, matching: "^1 (von|of) 1$"), "“Qwert” isn't found once in the list: \(count.label)")
         let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Qwertpunkt")).firstMatch
-        XCTAssertTrue(match.waitForExistence(timeout: 5), "The list's last item isn't built: the page didn't go to the list")
+        XCTAssertTrue(match.appears(within: 5), "The list's last item isn't built: the page didn't go to the list")
         // Once the page and the bar stay put: between the navigation bar and the find bar.
         let top = app.navigationBars.firstMatch.frame.maxY - 1
         var inSight = false
@@ -3745,12 +3769,12 @@ import XCTest
         let app = launchPage()
         _ = appendParagraph(app)
         slash(app, "code", pick: "block-codeBlock")
-        XCTAssertTrue(app.buttons["editor-language"].waitForExistence(timeout: 8), "No code block")
+        XCTAssertTrue(app.buttons["editor-language"].appears(within: 8), "No code block")
         var editor = activeEditor(app, "No editor in the code block")
         Thread.sleep(forTimeInterval: 1.2)
         var hides = keyboardHides(app)
         editor.typeText(XCUIKeyboardKey.delete.rawValue)
-        XCTAssertTrue(app.buttons["editor-language"].waitForNonExistence(timeout: 5), "Backspace leaves the empty code block a code block")
+        XCTAssertTrue(app.buttons["editor-language"].goes(within: 5), "Backspace leaves the empty code block a code block")
         editor = activeEditor(app, "No editor after Backspace in the empty code block")
         Thread.sleep(forTimeInterval: 1.2)
         XCTAssertEqual(keyboardHides(app), hides, "The keyboard hid on Backspace in the empty code block")
@@ -3789,31 +3813,31 @@ import XCTest
         editor = activeEditor(app, "No editor in the toggle's content")
         editor.typeText("Versteckt\(stamp)")
         let title = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Zu\(stamp)")).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 5), "Toggle title missing")
+        XCTAssertTrue(title.appears(within: 5), "Toggle title missing")
         // The chevron in the title's row (toggles of other tests may be on the page too).
         let row = title.frame.midY
         guard let chevron = app.buttons.matching(NSPredicate(format: "label IN %@", ["Collapse", "Einklappen"])).allElementsBoundByIndex
             .min(by: { abs($0.frame.midY - row) < abs($1.frame.midY - row) })
         else { return XCTFail("Collapse button missing") }
         chevron.tap()
-        XCTAssertTrue(editor.waitForNonExistence(timeout: 5), "Editor stays after collapsing")
+        XCTAssertTrue(editor.goes(within: 5), "Editor stays after collapsing")
         let line = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Versteckt\(stamp)")).firstMatch
-        XCTAssertTrue(line.waitForNonExistence(timeout: 5), "Content still shown after collapsing")
-        XCTAssertTrue(app.buttons["page-add-block"].waitForExistence(timeout: 5), "Line stays active after collapsing")
+        XCTAssertTrue(line.goes(within: 5), "Content still shown after collapsing")
+        XCTAssertTrue(app.buttons["page-add-block"].appears(within: 5), "Line stays active after collapsing")
         snapshot(app, "45-toggle-collapsed")
 
         app.buttons["page-more"].tap()
         let findItem = button(app, labels: ["Find on Page", "Auf der Seite suchen"])
-        XCTAssertTrue(findItem.waitForExistence(timeout: 5), "“Find on Page” missing from the menu")
+        XCTAssertTrue(findItem.appears(within: 5), "“Find on Page” missing from the menu")
         findItem.tap()
         let field = app.textFields["page-find-field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "Find bar doesn't appear")
+        XCTAssertTrue(field.appears(within: 5), "Find bar doesn't appear")
         field.typeText("Versteckt\(stamp)")
         XCTAssertTrue(waitForLabel(app.staticTexts["page-find-count"], matching: "^1 (von|of) 1$"), "No match in the collapsed toggle")
-        XCTAssertTrue(line.waitForExistence(timeout: 5), "The match in the collapsed toggle doesn't show")
+        XCTAssertTrue(line.appears(within: 5), "The match in the collapsed toggle doesn't show")
         snapshot(app, "45-found-in-collapsed")
         app.buttons["page-find-done"].tap()
-        XCTAssertTrue(line.waitForNonExistence(timeout: 5), "The toggle's content still shows after the search")
+        XCTAssertTrue(line.goes(within: 5), "The toggle's content still shows after the search")
     }
 
     /// Embed via "/iframe": "Open" in its menu, which a tap shows (test120), opens Safari; after closing Safari, the first
@@ -3823,7 +3847,7 @@ import XCTest
         _ = appendParagraph(app)
         slash(app, "iframe", pick: "embed-iframe")
         let link = app.textFields["embed-link"]
-        XCTAssertTrue(link.waitForExistence(timeout: 5), "Embed link sheet doesn't open")
+        XCTAssertTrue(link.appears(within: 5), "Embed link sheet doesn't open")
         link.typeText("https://example.com/embed")
         app.buttons["embed-apply"].tap()
         editorAfterSheet(app, closing: link).typeText("NachEinbettung\(stamp)")
@@ -3832,14 +3856,14 @@ import XCTest
         XCTAssertTrue(scrollTo(card, in: app), "Embed card missing")
         card.tap()
         let open = app.buttons["embed-open"]
-        XCTAssertTrue(open.waitForExistence(timeout: 5), "A tap on the embed shows no menu with “Open”")
+        XCTAssertTrue(open.appears(within: 5), "A tap on the embed shows no menu with “Open”")
         open.tap()
         let close = browserCloseButton(app)
-        let opened = close.waitForExistence(timeout: 10)
+        let opened = close.appears(within: 10)
         snapshot(app, "46-safari")
         XCTAssertTrue(opened, "“Open” in the embed's menu doesn't open Safari")
         close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "Safari doesn't close")
+        XCTAssertTrue(close.goes(within: 5), "Safari doesn't close")
         _ = edit(app, blockContaining: "NachEinbettung\(stamp)")
         snapshot(app, "46-editing")
         finishEditing(app)
@@ -3852,10 +3876,10 @@ import XCTest
         let app = launchPage()
         app.buttons["page-more"].tap()
         let item = button(app, labels: ["Presentation Mode", "Präsentationsmodus"])
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "“Presentation Mode” missing from the menu")
+        XCTAssertTrue(item.appears(within: 5), "“Presentation Mode” missing from the menu")
         item.tap()
         let counter = app.staticTexts["presentation-counter"]
-        XCTAssertTrue(counter.waitForExistence(timeout: 5), "The presentation doesn't open")
+        XCTAssertTrue(counter.appears(within: 5), "The presentation doesn't open")
         snapshot(app, "76-title")
         let titleSlide = app.staticTexts["presentation-title"]
         XCTAssertTrue(titleSlide.isHittable && titleSlide.label == "Editor-Test", "The first slide doesn't show the page title: “\(titleSlide.label)”")
@@ -3909,7 +3933,7 @@ import XCTest
         XCTAssertFalse(app.staticTexts["Kopf A"].firstMatch.isHittable, "The table and the paragraph after it share a slide")
 
         app.buttons["presentation-close"].tap()
-        XCTAssertTrue(counter.waitForNonExistence(timeout: 5), "✕ doesn't end the presentation")
+        XCTAssertTrue(counter.goes(within: 5), "✕ doesn't end the presentation")
         XCTAssertTrue(element(app, "page-title").isHittable, "The page isn't back after the presentation")
     }
 
@@ -3929,8 +3953,10 @@ import XCTest
         // such as `typeText` sends (a hardware keyboard's too) can go nowhere until something is typed on the on-screen
         // keyboard or the cursor moves (BACKLOG).
         let space = app.keyboards.keys.matching(NSPredicate(format: "label IN %@", ["space", "Leerzeichen"])).firstMatch
-        XCTAssertTrue(space.waitForExistence(timeout: 5), "No space key on the keyboard")
+        XCTAssertTrue(space.appears(within: 5), "No space key on the keyboard")
         waitForKeyboard(app)
+        // Tapped within a second of the paste, the space arrives, but the keys after it still go nowhere.
+        Thread.sleep(forTimeInterval: 2)
         space.tap()
         let typed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in ((editor.value as? String) ?? "").count > title.count }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 5), .completed, "The space typed after the mention is lost: “\(editor.value ?? "")”")
@@ -3951,9 +3977,12 @@ import XCTest
         XCTAssertFalse((editor.value as? String ?? "").contains("Zeile2\(stamp)"), "The pasted lines stay in one line: “\(editor.value ?? "")”")
         // The space as a tap on the on-screen keyboard: key events after a paste can go nowhere until then (test74).
         let space = app.keyboards.keys.matching(NSPredicate(format: "label IN %@", ["space", "Leerzeichen"])).firstMatch
-        XCTAssertTrue(space.waitForExistence(timeout: 5), "No space key on the keyboard")
+        XCTAssertTrue(space.appears(within: 5), "No space key on the keyboard")
         waitForKeyboard(app)
+        // Tapped within a second of the paste, the space arrives, but the keys after it still go nowhere.
+        Thread.sleep(forTimeInterval: 2)
         space.tap()
+        XCTAssertTrue(waitForText(editor, contains: "Zeile3\(stamp) "), "The space key does nothing after the paste")
         editor.typeText("Ende\(stamp)")
         XCTAssertTrue(waitForText(editor, contains: "Zeile3\(stamp) Ende\(stamp)"), "Typing doesn't go on where the paste ends: “\(editor.value ?? "")”")
         snapshot(app, "83-pasted-lines")
@@ -4008,38 +4037,38 @@ import XCTest
         let app = launchPage()
         app.buttons["page-more"].tap()
         let item = button(app, labels: ["Attachments", "Anhänge"])
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "“Attachments” missing from the menu")
+        XCTAssertTrue(item.appears(within: 5), "“Attachments” missing from the menu")
         item.tap()
         let search = app.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 10), "The attachments list doesn't open")
+        XCTAssertTrue(search.appears(within: 10), "The attachments list doesn't open")
         search.tap()
         search.typeText("Anhang\(stamp)")
         let file = app.staticTexts["Anhang\(stamp).txt"]
-        XCTAssertTrue(file.waitForExistence(timeout: 10), "The uploaded file isn't listed")
+        XCTAssertTrue(file.appears(within: 10), "The uploaded file isn't listed")
         snapshot(app, "77-attachments")
 
         file.tap()
         let content = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@",
                                                                              "UI-Test \(stamp)", "UI-Test \(stamp)")).firstMatch
-        XCTAssertTrue(content.waitForExistence(timeout: 10), "Quick Look doesn't show the file")
+        XCTAssertTrue(content.appears(within: 10), "Quick Look doesn't show the file")
         snapshot(app, "77-quick-look")
         // Quick Look closes with an ✕ ("Close"); it had "Done" only before iOS 26.
         button(app, labels: ["Close", "Schließen"]).tap()
-        XCTAssertTrue(content.waitForNonExistence(timeout: 5), "Quick Look doesn't close")
+        XCTAssertTrue(content.goes(within: 5), "Quick Look doesn't close")
 
         file.swipeLeft()
         let deleteLabels = ["Delete", "Löschen"]
         let swipeDelete = app.buttons.matching(NSPredicate(format: "label IN %@", deleteLabels)).firstMatch
         guard serverHasDocmost097 else {
-            XCTAssertFalse(swipeDelete.waitForExistence(timeout: 3), "Swiping offers “Delete”, which Docmost 0.96 can't do")
+            XCTAssertFalse(swipeDelete.appears(within: 3), "Swiping offers “Delete”, which Docmost 0.96 can't do")
             return
         }
-        XCTAssertTrue(swipeDelete.waitForExistence(timeout: 5), "Swiping shows no “Delete”")
+        XCTAssertTrue(swipeDelete.appears(within: 5), "Swiping shows no “Delete”")
         swipeDelete.tap()
         let confirm = app.popovers.firstMatch.buttons.matching(NSPredicate(format: "label IN %@", deleteLabels)).firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Deleting asks nothing")
+        XCTAssertTrue(confirm.appears(within: 5), "Deleting asks nothing")
         confirm.tap()
-        XCTAssertTrue(file.waitForNonExistence(timeout: 10), "The deleted file stays in the list")
+        XCTAssertTrue(file.goes(within: 10), "The deleted file stays in the list")
     }
 
     /// Two clients: the PDF read full screen stays open while a collaborator adds a block above it. The editor keys the
@@ -4054,7 +4083,7 @@ import XCTest
         XCTAssertTrue(scrollTo(open, in: app), "No Open button at the PDF")
         open.tap()
         let fullScreen = app.navigationBars["Zwei-Seiten.pdf"]
-        XCTAssertTrue(fullScreen.waitForExistence(timeout: 10), "The PDF doesn't open full screen")
+        XCTAssertTrue(fullScreen.appears(within: 10), "The PDF doesn't open full screen")
 
         let text = "Kollegin\(stamp)", folder = URL(fileURLWithPath: colleague)
         try JSONSerialization.data(withJSONObject: ["pageId": page, "content": text, "operation": "prepend", "format": "markdown"])
@@ -4072,9 +4101,9 @@ import XCTest
         let title = fullScreen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         title.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)), withVelocity: .fast,
                     thenHoldForDuration: 0)
-        XCTAssertTrue(fullScreen.waitForNonExistence(timeout: 5), "The PDF full screen doesn't close")
+        XCTAssertTrue(fullScreen.goes(within: 5), "The PDF full screen doesn't close")
         let theirs = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssertTrue(theirs.waitForExistence(timeout: 10), "The colleague's block isn't on the page")
+        XCTAssertTrue(theirs.appears(within: 10), "The colleague's block isn't on the page")
     }
 
     // MARK: - Docmost 0.98 (`PORT=3002 Tools/run-uitests.sh`; skipped on older servers)
@@ -4103,10 +4132,10 @@ import XCTest
         XCTAssertEqual(dates.count, 2, "The paragraph doesn't show two date chips with \(year)")
         let second = try XCTUnwrap(dates.max { $0.frame.minX < $1.frame.minX }, "No date to tap")
         second.tap()
-        XCTAssertTrue(element(app, "date-picker").waitForExistence(timeout: 5), "Tapping the date doesn't open its sheet")
+        XCTAssertTrue(element(app, "date-picker").appears(within: 5), "Tapping the date doesn't open its sheet")
         snapshot(app, "109-date-sheet")
         button(app, labels: ["Remove Date", "Datum entfernen"]).tap()
-        XCTAssertTrue(element(app, "date-picker").waitForNonExistence(timeout: 5), "The sheet stays open")
+        XCTAssertTrue(element(app, "date-picker").goes(within: 5), "The sheet stays open")
         Thread.sleep(forTimeInterval: 1.0)
     }
 
@@ -4117,26 +4146,26 @@ import XCTest
         try requireDocmost098()
         let app = launchPage()
         let add = element(app, "page-add-cover")
-        XCTAssertTrue(add.waitForExistence(timeout: 10), "No “Add Cover” above the title")
+        XCTAssertTrue(add.appears(within: 10), "No “Add Cover” above the title")
         add.tap()
         let band = element(app, "page-cover")
-        XCTAssertTrue(band.waitForExistence(timeout: 10), "“Add Cover” shows no cover")
-        XCTAssertTrue(add.waitForNonExistence(timeout: 10), "“Add Cover” stays beside the cover")
+        XCTAssertTrue(band.appears(within: 10), "“Add Cover” shows no cover")
+        XCTAssertTrue(add.goes(within: 10), "“Add Cover” stays beside the cover")
         snapshot(app, "111-gradient")
 
         app.buttons["page-change-cover"].tap()
         let red = app.buttons["cover-preset-color-red"]
-        XCTAssertTrue(red.waitForExistence(timeout: 5), "“Change Cover” shows no gallery")
+        XCTAssertTrue(red.appears(within: 5), "“Change Cover” shows no gallery")
         red.tap()
         XCTAssertTrue(red.wait(for: \.isSelected, toEqual: true, timeout: 10), "Red isn't marked as the cover")
         snapshot(app, "111-gallery")
         app.buttons["cover-picker-done"].tap()
-        XCTAssertTrue(red.waitForNonExistence(timeout: 5), "The gallery stays open")
+        XCTAssertTrue(red.goes(within: 5), "The gallery stays open")
         XCTAssertFalse(app.buttons["page-reposition-cover"].exists, "A color offers “Reposition”")
 
         app.buttons["page-remove-cover"].tap()
-        XCTAssertTrue(band.waitForNonExistence(timeout: 10), "The cover stays after removing it")
-        XCTAssertTrue(add.waitForExistence(timeout: 10), "“Add Cover” doesn't come back")
+        XCTAssertTrue(band.goes(within: 10), "The cover stays after removing it")
+        XCTAssertTrue(add.appears(within: 10), "“Add Cover” doesn't come back")
     }
 
     // MARK: - Docmost 0.98.1 (`PORT=3003 Tools/run-uitests.sh`; skipped on older servers)
@@ -4155,7 +4184,7 @@ import XCTest
         }
         let headers = ["Spalte 3", "Spalte 1", "Spalte 2"].map(label)
         for (header, text) in zip(headers, ["Spalte 3", "Spalte 1", "Spalte 2"]) {
-            XCTAssertTrue(header.waitForExistence(timeout: 10), "The table shows no “\(text)”")
+            XCTAssertTrue(header.appears(within: 10), "The table shows no “\(text)”")
         }
         let lefts = headers.map(\.frame.minX)
         XCTAssertTrue(zip(lefts, lefts.dropFirst()).allSatisfy { $0 < $1 }, "The columns don't show in the order 3, 1, 2: \(lefts)")
@@ -4192,13 +4221,13 @@ import XCTest
         activeEditor(app, "No cursor in the first tab").typeText("Reiter\(stamp)")
         finishEditing(app)
         let text = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Reiter\(stamp)")).firstMatch
-        XCTAssertTrue(text.waitForExistence(timeout: 5), "The first tab doesn't show its text")
+        XCTAssertTrue(text.appears(within: 5), "The first tab doesn't show its text")
 
         let add = app.buttons["tabs-add"]
         XCTAssertTrue(scrollTo(add, in: app), "The tabs' “+” is missing")
         add.tap()
         let name = app.alerts.textFields.firstMatch
-        XCTAssertTrue(name.waitForExistence(timeout: 8), "Adding a tab doesn't ask for its name")
+        XCTAssertTrue(name.appears(within: 8), "Adding a tab doesn't ask for its name")
         if (name.value(forKey: "hasKeyboardFocus") as? Bool) != true { name.tap() }
         // The field holds the web's name "Tab 3".
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + "Dritter\(stamp)")
@@ -4206,15 +4235,15 @@ import XCTest
         rename.tap()
         // After the typed keys iOS brings the on-screen keyboard back and the alert moves up with it; a tap during that
         // move misses "Rename".
-        if !app.alerts.firstMatch.waitForNonExistence(timeout: 3) { rename.tap() }
+        if !app.alerts.firstMatch.goes(within: 3) { rename.tap() }
         let third = app.buttons["tab-Dritter\(stamp)"]
-        XCTAssertTrue(third.waitForExistence(timeout: 8), "The renamed tab doesn't show")
+        XCTAssertTrue(third.appears(within: 8), "The renamed tab doesn't show")
         XCTAssertTrue(third.isSelected, "The new tab isn't the one shown")
         XCTAssertFalse(text.exists, "The first tab's text shows in the new tab")
 
         third.press(forDuration: 1.0)
         let moveLeft = button(app, labels: ["Move Left", "Nach links verschieben"])
-        XCTAssertTrue(moveLeft.waitForExistence(timeout: 5), "“Move Left” is missing from the tab menu")
+        XCTAssertTrue(moveLeft.appears(within: 5), "“Move Left” is missing from the tab menu")
         moveLeft.tap()
         let first = app.buttons["tab-Tab 1"], second = app.buttons["tab-Tab 2"]
         let order = NSPredicate { _, _ in first.frame.minX < third.frame.minX && third.frame.minX < second.frame.minX }
@@ -4223,27 +4252,27 @@ import XCTest
 
         add.tap()
         let cancel = app.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "Abbrechen"])).firstMatch
-        XCTAssertTrue(cancel.waitForExistence(timeout: 8), "Adding a tab doesn't ask for its name")
+        XCTAssertTrue(cancel.appears(within: 8), "Adding a tab doesn't ask for its name")
         cancel.tap()
         let fourth = app.buttons["tab-Tab 4"]
-        XCTAssertTrue(fourth.waitForExistence(timeout: 8), "The added tab “Tab 4” doesn't show")
+        XCTAssertTrue(fourth.appears(within: 8), "The added tab “Tab 4” doesn't show")
         fourth.press(forDuration: 1.0)
         let delete = button(app, labels: ["Delete Tab", "Tab löschen"])
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "“Delete Tab” is missing from the tab menu")
+        XCTAssertTrue(delete.appears(within: 5), "“Delete Tab” is missing from the tab menu")
         delete.tap()
-        XCTAssertTrue(fourth.waitForNonExistence(timeout: 8), "The deleted tab remains")
+        XCTAssertTrue(fourth.goes(within: 8), "The deleted tab remains")
 
         // Undo takes back an added tab. The ids for the new tab came in a transaction kept from the history, which took
         // the insert with it: Undo reverted the change before, here the deletion, and the tab stayed.
         add.tap()
-        XCTAssertTrue(cancel.waitForExistence(timeout: 8), "Adding a tab doesn't ask for its name")
+        XCTAssertTrue(cancel.appears(within: 8), "Adding a tab doesn't ask for its name")
         cancel.tap()
-        XCTAssertTrue(fourth.waitForExistence(timeout: 8), "The added tab “Tab 4” doesn't show")
+        XCTAssertTrue(fourth.appears(within: 8), "The added tab “Tab 4” doesn't show")
         first.tap()
-        XCTAssertTrue(text.waitForExistence(timeout: 5), "The first tab doesn't show its text again")
+        XCTAssertTrue(text.appears(within: 5), "The first tab doesn't show its text again")
         _ = edit(app, blockContaining: "Reiter\(stamp)")
         tapToolbarButton(app, "editor-undo")
-        XCTAssertTrue(fourth.waitForNonExistence(timeout: 8), "Undo doesn't take back the added tab")
+        XCTAssertTrue(fourth.goes(within: 8), "Undo doesn't take back the added tab")
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-'")).count, 3, "Undo brought a tab back")
         finishEditing(app)
         snapshot(app, "69-tabs")
@@ -4290,7 +4319,7 @@ import XCTest
         XCTAssertTrue(scrollTo(sort, in: app), "The sub-pages' sort menu is missing")
         sort.tap()
         let titles = button(app, labels: ["A–Z"])
-        XCTAssertTrue(titles.waitForExistence(timeout: 5), "“A–Z” is missing from the sort menu")
+        XCTAssertTrue(titles.appears(within: 5), "“A–Z” is missing from the sort menu")
         titles.tap()
         XCTAssertTrue(waitForLabel(sort, matching: ".*A–Z.*", timeout: 8), "The menu doesn't show the new order: “\(sort.label)”")
         // This block's rows are the last ones of each page.
@@ -4309,22 +4338,22 @@ import XCTest
         let app = launchPage()
         app.buttons["page-comments"].tap()
         let composer = element(app, "comments-composer")
-        XCTAssertTrue(composer.waitForExistence(timeout: 10), "Comments sheet doesn't open")
+        XCTAssertTrue(composer.appears(within: 10), "Comments sheet doesn't open")
         // Test-Kollegin's reply (seed-notifications.py).
         let reply = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'comment-'"))
             .containing(NSPredicate(format: "label == 'Nachtrag der Kollegin'")).firstMatch
-        XCTAssertTrue(reply.waitForExistence(timeout: 10), "Test-Kollegin's reply is missing")
+        XCTAssertTrue(reply.appears(within: 10), "Test-Kollegin's reply is missing")
         let replyId = String(reply.identifier.dropFirst("comment-".count))
         app.buttons["comment-menu-\(replyId)"].tap()
         let copy = button(app, labels: ["Copy Link", "Link kopieren"])
-        XCTAssertTrue(copy.waitForExistence(timeout: 5), "“Copy Link” is missing from the comment menu")
+        XCTAssertTrue(copy.appears(within: 5), "“Copy Link” is missing from the comment menu")
         copy.tap()
 
         // The link, pasted into the composer (and not sent).
         composer.tap()
         composer.tap()
         let paste = labeled(app, ["Paste", "Einsetzen"])
-        XCTAssertTrue(paste.waitForExistence(timeout: 5), "No “Paste” in the composer")
+        XCTAssertTrue(paste.appears(within: 5), "No “Paste” in the composer")
         paste.tap()
         let copied = NSPredicate { _, _ in (composer.value as? String)?.contains("commentId=\(replyId)") == true }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: copied, object: nil)], timeout: 5), .completed,
@@ -4332,17 +4361,17 @@ import XCTest
         let link = (composer.value as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         XCTAssertTrue(link.contains("/p/"), "The copied link isn't a page's web address: \(link)")
         tapSheetBarButton(app.buttons["comments-done"], in: element(app, "comments-sheet"))
-        XCTAssertTrue(composer.waitForNonExistence(timeout: 5), "The comments don't close")
+        XCTAssertTrue(composer.goes(within: 5), "The comments don't close")
         backButton(app).tap()
-        XCTAssertTrue(app.buttons["page-comments"].waitForNonExistence(timeout: 5), "The page doesn't close")
+        XCTAssertTrue(app.buttons["page-comments"].goes(within: 5), "The page doesn't close")
 
         var deepLink = URLComponents()
         deepLink.scheme = "diderot"
         deepLink.host = "open"
         deepLink.queryItems = [URLQueryItem(name: "url", value: link)]
         openAsLink(try XCTUnwrap(deepLink.url), in: app)
-        XCTAssertTrue(composer.waitForExistence(timeout: 20), "The comment link doesn't open the comments")
-        XCTAssertTrue(reply.waitForExistence(timeout: 10), "The comments don't show the linked thread")
+        XCTAssertTrue(composer.appears(within: 20), "The comment link doesn't open the comments")
+        XCTAssertTrue(reply.appears(within: 10), "The comments don't show the linked thread")
         snapshot(app, "71-comment-link")
         tapSheetBarButton(app.buttons["comments-done"], in: element(app, "comments-sheet"))
     }
@@ -4360,29 +4389,29 @@ import XCTest
         let app = launchPage()
         paste(into: appendParagraph(app), in: app)
         let card = button(app, labels: ["Card", "Karte"])
-        XCTAssertTrue(card.waitForExistence(timeout: 8), "Pasting a GitHub link doesn't ask how to show it")
+        XCTAssertTrue(card.appears(within: 8), "Pasting a GitHub link doesn't ask how to show it")
         XCTAssertTrue(button(app, labels: ["Mention", "Erwähnung"]).exists, "“Mention” is missing from “Paste As”")
         XCTAssertTrue(button(app, labels: ["URL"]).exists, "“URL” is missing from “Paste As”")
         snapshot(app, "72-paste-as")
         card.tap()
         let connect = app.buttons["integration-connect"]
-        XCTAssertTrue(connect.waitForExistence(timeout: 15), "The card doesn't offer to connect a GitHub account")
+        XCTAssertTrue(connect.appears(within: 15), "The card doesn't offer to connect a GitHub account")
         if app.textViews["active-editor"].exists { finishEditing(app) }
         XCTAssertTrue(scrollTo(connect, in: app), "The card's “Connect” is out of reach")
         snapshot(app, "72-card")
         connect.tap()
         let done = app.buttons["integration-connect-done"]
-        XCTAssertTrue(done.waitForExistence(timeout: 10), "“Connect” doesn't open the web's settings")
+        XCTAssertTrue(done.appears(within: 10), "“Connect” doesn't open the web's settings")
         // The web's dialog "Connect GitHub to Docmost" (its language may differ) hides the page behind it from VoiceOver.
         let settings = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'GitHub' AND label CONTAINS 'Docmost'")).firstMatch
-        XCTAssertTrue(settings.waitForExistence(timeout: 20), "The web's connection settings don't load")
+        XCTAssertTrue(settings.appears(within: 20), "The web's connection settings don't load")
         snapshot(app, "72-connect")
         done.tap()
-        XCTAssertTrue(done.waitForNonExistence(timeout: 5), "The settings don't close")
+        XCTAssertTrue(done.goes(within: 5), "The settings don't close")
 
         paste(into: appendParagraph(app), in: app)
         let mention = button(app, labels: ["Mention", "Erwähnung"])
-        XCTAssertTrue(mention.waitForExistence(timeout: 8), "The second paste doesn't ask how to show the link")
+        XCTAssertTrue(mention.appears(within: 8), "The second paste doesn't ask how to show the link")
         mention.tap()
         Thread.sleep(forTimeInterval: 1.0)
         let afterMention = activeEditor(app)
@@ -4393,10 +4422,10 @@ import XCTest
         XCTAssertTrue(scrollTo(shown, in: app), "The mention doesn't show")
         shown.tap()
         let asLink = button(app, labels: ["Show as URL", "Als URL anzeigen"])
-        XCTAssertTrue(asLink.waitForExistence(timeout: 5), "Tapping the mention doesn't offer “Show as URL”")
+        XCTAssertTrue(asLink.appears(within: 5), "Tapping the mention doesn't offer “Show as URL”")
         asLink.tap()
         let plain = app.links.matching(NSPredicate(format: "label == %@", link)).firstMatch
-        XCTAssertTrue(plain.waitForExistence(timeout: 8), "The mention doesn't turn into the link")
+        XCTAssertTrue(plain.appears(within: 8), "The mention doesn't turn into the link")
         snapshot(app, "72-link")
     }
 
@@ -4404,7 +4433,7 @@ import XCTest
     private func paste(into editor: XCUIElement, in app: XCUIApplication) {
         editor.tap()
         let paste = labeled(app, ["Paste", "Einsetzen"])
-        if paste.waitForExistence(timeout: 3) {
+        if paste.appears(within: 3) {
             paste.tap()
         } else {
             editor.typeKey("v", modifierFlags: .command)

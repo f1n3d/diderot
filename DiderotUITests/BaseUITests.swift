@@ -15,7 +15,7 @@ import XCTest
     private func closeDetailIfOpen(_ app: XCUIApplication) {
         guard element(app, "base-row-detail").exists else { return }
         tapSheetBarButton(element(app, "base-detail-done"), in: element(app, "base-row-detail"))
-        XCTAssertTrue(element(app, "base-row-detail").waitForNonExistence(timeout: 8), "Detail sheet doesn't close")
+        XCTAssertTrue(element(app, "base-row-detail").goes(within: 8), "Detail sheet doesn't close")
     }
 
     private let stamp = ProcessInfo.processInfo.environment["DOCMOST_STAMP"] ?? String(Int(Date().timeIntervalSince1970) % 100_000)
@@ -66,17 +66,17 @@ import XCTest
     @discardableResult
     private func openView(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         let tab = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'base-view-' AND label CONTAINS %@", name)).firstMatch
-        XCTAssertTrue(tab.waitForExistence(timeout: 30), "Tab “\(name)” missing")
+        XCTAssertTrue(tab.appears(within: 30), "Tab “\(name)” missing")
         tab.tap()
         return tab
     }
 
     /// Database "Kanban-Test": kanban view with at least one card, no editor engine.
     private func assertBaseScreen(_ app: XCUIApplication, _ message: String) {
-        XCTAssertTrue(element(app, "base-screen").waitForExistence(timeout: 30), message)
-        XCTAssertTrue(element(app, "base-kanban").waitForExistence(timeout: 15), "Kanban view missing")
+        XCTAssertTrue(element(app, "base-screen").appears(within: 30), message)
+        XCTAssertTrue(element(app, "base-kanban").appears(within: 15), "Kanban view missing")
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'base-card-'")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 15), "No card in the kanban view")
+        XCTAssertTrue(card.appears(within: 15), "No card in the kanban view")
         // No document, no engine: the page view's status pill is absent.
         XCTAssertFalse(element(app, "page-status").exists, "Database page starts the editor engine")
     }
@@ -86,17 +86,17 @@ import XCTest
         let app = launch()
         let slug = environment["DOCMOST_UITEST_SPACE_SLUG"] ?? "demo"
         let space = app.buttons["space-\(slug)"]
-        XCTAssertTrue(space.waitForExistence(timeout: 30), "Space “\(slug)” missing from the home screen")
+        XCTAssertTrue(space.appears(within: 30), "Space “\(slug)” missing from the home screen")
         space.tap()
         let row = app.buttons["page-\(environment["DOCMOST_UITEST_BASE"]!)"]
-        XCTAssertTrue(row.waitForExistence(timeout: 20), "Database missing from the page tree")
+        XCTAssertTrue(row.appears(within: 20), "Database missing from the page tree")
         for _ in 0..<6 where !row.isHittable { app.swipeUp() }
         row.tap()
         assertBaseScreen(app, "Database page shows no overview")
         snapshot(app, "22-base-page")
         app.buttons["page-more"].tap()
         let favorite = button(app, labels: ["Add to Favorites", "Remove from Favorites", "Zu Favoriten hinzufügen", "Aus Favoriten entfernen"])
-        XCTAssertTrue(favorite.waitForExistence(timeout: 5), "Page menu did not open")
+        XCTAssertTrue(favorite.appears(within: 5), "Page menu did not open")
         let appendNote = button(app, labels: ["Append Note", "Notiz anhängen"])
         XCTAssertFalse(appendNote.exists, "Menu offers “Append Note” for a database")
         snapshot(app, "22-base-menu")
@@ -107,7 +107,7 @@ import XCTest
     func test23_BaseEmbedOpensBase() {
         let app = launch(page: environment["DOCMOST_UITEST_BASE_HOST"])
         let card = app.buttons["base-embed-\(environment["DOCMOST_UITEST_BASE"]!)"]
-        XCTAssertTrue(card.waitForExistence(timeout: 40), "Embedded database card missing")
+        XCTAssertTrue(card.appears(within: 40), "Embedded database card missing")
         let titled = expectation(for: NSPredicate(format: "label CONTAINS %@", "Kanban-Test"), evaluatedWith: card)
         wait(for: [titled], timeout: 15)
         snapshot(app, "23-embed-card")
@@ -125,9 +125,9 @@ import XCTest
         let app = launch(page: environment["DOCMOST_UITEST_BASE_FULL"])
         openView(app, "Tabelle")
         let table = element(app, "base-table")
-        XCTAssertTrue(table.waitForExistence(timeout: 15), "Table view missing")
+        XCTAssertTrue(table.appears(within: 15), "Table view missing")
         let row = button(app, labelContains: "Aufgabe 05")
-        XCTAssertTrue(row.waitForExistence(timeout: 15), "Row “Aufgabe 05” missing")
+        XCTAssertTrue(row.appears(within: 15), "Row “Aufgabe 05” missing")
         snapshot(app, "24-table")
         let title05 = app.staticTexts["Aufgabe 05"]
         Thread.sleep(forTimeInterval: 1.0)
@@ -172,17 +172,17 @@ import XCTest
         let rowFrame = row.frame
         row.press(forDuration: 1.2)
         let delete = button(app, labels: ["Delete Entry", "Eintrag löschen"])
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "Long press on the row shows no “Delete Entry”")
+        XCTAssertTrue(delete.appears(within: 5), "Long press on the row shows no “Delete Entry”")
         delete.tap()
         assertPopover(app, at: rowFrame)
         dismissPopover(app)
         row.tap()
-        XCTAssertTrue(element(app, "base-row-detail").waitForExistence(timeout: 10), "Detail sheet doesn't open")
+        XCTAssertTrue(element(app, "base-row-detail").appears(within: 10), "Detail sheet doesn't open")
         snapshot(app, "24-detail")
         // Aufwand (effort) 3.5 → formula "Doppelt" = 7, computed by the server; the field sits further down the sheet.
         let formula = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Doppelt' AND label CONTAINS '7'")).firstMatch
         for _ in 0..<5 where !formula.exists { app.swipeUp() }
-        XCTAssertTrue(formula.waitForExistence(timeout: 5), "Formula value missing from the detail sheet")
+        XCTAssertTrue(formula.appears(within: 5), "Formula value missing from the detail sheet")
         snapshot(app, "24-detail-scrolled")
         // The arrows step through the view's entries, as in the web's entry header.
         let title = element(app, "base-row-title")
@@ -200,18 +200,18 @@ import XCTest
         let app = launch(page: environment["DOCMOST_UITEST_BASE_FULL"])
         openView(app, "Tabelle")
         let row = button(app, labelContains: "Aufgabe 06")
-        XCTAssertTrue(row.waitForExistence(timeout: 15), "Row “Aufgabe 06” missing")
+        XCTAssertTrue(row.appears(within: 15), "Row “Aufgabe 06” missing")
         row.tap()
         let detail = element(app, "base-row-detail")
-        XCTAssertTrue(detail.waitForExistence(timeout: 10), "Detail sheet doesn't open")
+        XCTAssertTrue(detail.appears(within: 10), "Detail sheet doesn't open")
         let openLink = app.links.matching(NSPredicate(format: "label IN %@", ["Open Link", "Link öffnen"])).firstMatch
         for _ in 0..<5 where !openLink.isHittable { app.swipeUp() }
         openLink.tap()
         let close = browserCloseButton(app)
-        XCTAssertTrue(close.waitForExistence(timeout: 10), "The link field doesn't open the in-app browser")
+        XCTAssertTrue(close.appears(within: 10), "The link field doesn't open the in-app browser")
         snapshot(app, "65-link-field")
         close.tap()
-        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "The in-app browser doesn't close")
+        XCTAssertTrue(close.goes(within: 5), "The in-app browser doesn't close")
         XCTAssertTrue(detail.exists, "The entry closes with the browser")
     }
 
@@ -228,8 +228,8 @@ import XCTest
         // iOS may ask whether to open the link in the app.
         let confirm = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons
             .matching(NSPredicate(format: "label IN %@", ["Open", "Öffnen"])).firstMatch
-        if confirm.waitForExistence(timeout: 3) { confirm.tap() }
-        XCTAssertTrue(element(app, "base-row-detail").waitForExistence(timeout: 20), "The linked entry doesn't open")
+        if confirm.appears(within: 3) { confirm.tap() }
+        XCTAssertTrue(element(app, "base-row-detail").appears(within: 20), "The linked entry doesn't open")
         let shown = expectation(for: NSPredicate(format: "value == %@", "Aufgabe 27"), evaluatedWith: element(app, "base-row-title"))
         XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 8), .completed, "Another entry opened")
         snapshot(app, "57-entry-link")
@@ -240,15 +240,15 @@ import XCTest
         let app = launch(page: environment["DOCMOST_UITEST_BASE_FULL"])
         let boardTab = openView(app, "Board")
         let board = element(app, "base-kanban")
-        XCTAssertTrue(board.waitForExistence(timeout: 15), "Kanban view missing")
-        XCTAssertTrue(app.staticTexts["Offen"].waitForExistence(timeout: 15), "Column “Offen” missing")
+        XCTAssertTrue(board.appears(within: 15), "Kanban view missing")
+        XCTAssertTrue(app.staticTexts["Offen"].appears(within: 15), "Column “Offen” missing")
         snapshot(app, "25-kanban")
         let noValue = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["No value", "Ohne Wert"])).firstMatch
         for _ in 0..<4 where !(noValue.exists && noValue.isHittable) { board.swipeLeft() }
         XCTAssertTrue(noValue.isHittable, "Column “No value” missing")
         snapshot(app, "25-kanban-end")
         let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'base-card-'")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 5), "No card in the column")
+        XCTAssertTrue(card.appears(within: 5), "No card in the column")
 
         // Landscape: the page header goes away and only the tabs remain, leaving more height for the columns.
         addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
@@ -260,7 +260,7 @@ import XCTest
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 1.5)
         card.tap()
-        XCTAssertTrue(element(app, "base-row-detail").waitForExistence(timeout: 10), "Detail sheet doesn't open")
+        XCTAssertTrue(element(app, "base-row-detail").appears(within: 10), "Detail sheet doesn't open")
         snapshot(app, "25-detail")
     }
 
@@ -275,15 +275,15 @@ import XCTest
         let title = "UITest-Eintrag\(stamp)"
         let app = launch(page: environment["DOCMOST_UITEST_BASE_FULL"])
         openView(app, "Tabelle")
-        XCTAssertTrue(element(app, "base-table").waitForExistence(timeout: 15), "Table view missing")
+        XCTAssertTrue(element(app, "base-table").appears(within: 15), "Table view missing")
         let add = element(app, "base-new-entry")
-        XCTAssertTrue(add.waitForExistence(timeout: 10), "“+” for new entries missing")
+        XCTAssertTrue(add.appears(within: 10), "“+” for new entries missing")
         add.tap()
 
         // Title: the cursor is already in it; Return commits.
         let titleField = element(app, "base-row-title")
-        XCTAssertTrue(titleField.waitForExistence(timeout: 10), "New entry's detail sheet doesn't open")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Title doesn't get the cursor for a new entry")
+        XCTAssertTrue(titleField.appears(within: 10), "New entry's detail sheet doesn't open")
+        XCTAssertTrue(app.keyboards.firstMatch.appears(within: 5), "Title doesn't get the cursor for a new entry")
         titleField.typeText(title + "\n")
         snapshot(app, "26-title")
 
@@ -291,24 +291,24 @@ import XCTest
         let status = element(app, "base-field-\(statusId)")
         status.tap()
         let inProgress = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'base-choice-' AND label == 'In Arbeit'")).firstMatch
-        XCTAssertTrue(inProgress.waitForExistence(timeout: 5), "Status list doesn't open")
+        XCTAssertTrue(inProgress.appears(within: 5), "Status list doesn't open")
         snapshot(app, "26-status-picker")
         inProgress.tap()
         XCTAssertTrue(waitForLabel(status, contains: "In Arbeit"), "Status doesn't show the selected value")
         // Back in the sheet the title must not grab the cursor again (regression: focus re-ran on every reappearance).
-        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2), "Title grabs the cursor again after the picker list")
+        XCTAssertFalse(app.keyboards.firstMatch.appears(within: 2), "Title grabs the cursor again after the picker list")
 
         // Create a new tag option; it is selected afterwards.
         element(app, "base-field-\(tagsId)").tap()
         let search = app.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 5), "Tag list without a search field")
+        XCTAssertTrue(search.appears(within: 5), "Tag list without a search field")
         search.tap()
         search.typeText("UITest-Option\(stamp)")
         let addOption = element(app, "base-add-option")
-        XCTAssertTrue(addOption.waitForExistence(timeout: 5), "“Add Option” missing")
+        XCTAssertTrue(addOption.appears(within: 5), "“Add Option” missing")
         addOption.tap()
         let option = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'base-choice-' AND label CONTAINS %@", "UITest-Option\(stamp)")).firstMatch
-        XCTAssertTrue(option.waitForExistence(timeout: 10), "New option doesn't appear")
+        XCTAssertTrue(option.appears(within: 10), "New option doesn't appear")
         XCTAssertTrue(option.isSelected, "New option isn't selected")
         snapshot(app, "26-tags")
         backButton(app).tap()
@@ -331,7 +331,7 @@ import XCTest
         reveal(person, in: app)
         person.tap()
         let colleague = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'base-person-' AND label CONTAINS 'Test-Kollegin'")).firstMatch
-        XCTAssertTrue(colleague.waitForExistence(timeout: 10), "Person list without Test-Kollegin")
+        XCTAssertTrue(colleague.appears(within: 10), "Person list without Test-Kollegin")
         colleague.tap()
         XCTAssertTrue(waitForLabel(person, contains: "Test-Kollegin"), "Person doesn't show the selection")
         // Link without scheme gets https:// (the server rejects "docmost.com"); run-uitests.sh checks the stored value.
@@ -343,18 +343,18 @@ import XCTest
         XCTAssertTrue(waitForValue(link, "https://docmost.com/uitest-\(stamp)"), "Link without a scheme doesn't get https://")
         let formula = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Doppelt' AND label CONTAINS '9'")).firstMatch
         reveal(formula, in: app)
-        XCTAssertTrue(formula.waitForExistence(timeout: 10), "Formula isn't recomputed after entering the number")
+        XCTAssertTrue(formula.appears(within: 10), "Formula isn't recomputed after entering the number")
         snapshot(app, "26-detail-edited")
 
         // Close: the row shows in the table. A tap on its status cell jumps to the status field.
         tapSheetBarButton(element(app, "base-detail-done"), in: element(app, "base-row-detail"))
         let titleCell = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "base-cell-\(titleId)", title)).firstMatch
-        XCTAssertTrue(titleCell.waitForExistence(timeout: 10), "New entry missing from the table")
+        XCTAssertTrue(titleCell.appears(within: 10), "New entry missing from the table")
         snapshot(app, "26-table")
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'base-row-'"))
             .containing(NSPredicate(format: "label == %@", title)).firstMatch
         row.buttons["base-cell-\(statusId)"].tap()
-        XCTAssertTrue(element(app, "base-row-detail").waitForExistence(timeout: 10), "Detail sheet doesn't open")
+        XCTAssertTrue(element(app, "base-row-detail").appears(within: 10), "Detail sheet doesn't open")
         Thread.sleep(forTimeInterval: 1.2)
         snapshot(app, "26-jump")
         // After the jump, status is at the top and the title scrolled away above it. Not via isHittable:
@@ -370,9 +370,9 @@ import XCTest
         XCTAssertTrue(!status.exists || statusTop - status.frame.minY > 60, "Dragging doesn't scroll the detail sheet")
         let before = tags.frame.minY
         tags.tap()
-        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5), "Tag list doesn't open")
+        XCTAssertTrue(app.searchFields.firstMatch.appears(within: 5), "Tag list doesn't open")
         backButton(app).tap()
-        XCTAssertTrue(tags.waitForExistence(timeout: 5), "Detail sheet missing after the tag list")
+        XCTAssertTrue(tags.appears(within: 5), "Detail sheet missing after the tag list")
         Thread.sleep(forTimeInterval: 1.0)
         XCTAssertLessThan(abs(tags.frame.minY - before), 40, "Detail sheet jumps back to status after the picker list")
         closeDetailIfOpen(app)
@@ -394,13 +394,13 @@ import XCTest
         // Menu: "Move to" → "In Arbeit".
         element(app, cardId).press(forDuration: 1.2)
         let move = button(app, labels: ["Move to", "Verschieben nach"])
-        XCTAssertTrue(move.waitForExistence(timeout: 5), "Menu without “Move to”")
+        XCTAssertTrue(move.appears(within: 5), "Menu without “Move to”")
         snapshot(app, "27-menu")
         move.tap()
         let target = app.buttons.matching(NSPredicate(format: "label == 'In Arbeit'")).firstMatch
-        XCTAssertTrue(target.waitForExistence(timeout: 5), "Column “In Arbeit” missing from the menu")
+        XCTAssertTrue(target.appears(within: 5), "Column “In Arbeit” missing from the menu")
         target.tap()
-        XCTAssertTrue(openColumn.buttons[cardId].waitForNonExistence(timeout: 10), "Card still in “Offen”")
+        XCTAssertTrue(openColumn.buttons[cardId].goes(within: 10), "Card still in “Offen”")
         let moved = findCard(app, cardId, inColumn: inProgress)
         XCTAssertTrue(moved.exists, "Card didn't arrive in “In Arbeit”")
         snapshot(app, "27-moved")
@@ -409,11 +409,11 @@ import XCTest
         let movedFrame = moved.frame
         moved.press(forDuration: 1.2)
         let delete = button(app, labels: ["Delete Entry", "Eintrag löschen"])
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "Menu without “Delete Entry”")
+        XCTAssertTrue(delete.appears(within: 5), "Menu without “Delete Entry”")
         delete.tap()
         assertPopover(app, at: movedFrame)
         confirmDelete(app)
-        XCTAssertTrue(element(app, cardId).waitForNonExistence(timeout: 10), "Card still there after deletion")
+        XCTAssertTrue(element(app, cardId).goes(within: 10), "Card still there after deletion")
         snapshot(app, "27-deleted")
     }
 
@@ -447,23 +447,23 @@ import XCTest
             forDuration: 0.8, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.6)),
             withVelocity: .fast, thenHoldForDuration: 0.2
         )
-        XCTAssertTrue(openColumn.buttons[cardId].waitForNonExistence(timeout: 10), "Card still in “Offen” after dragging")
+        XCTAssertTrue(openColumn.buttons[cardId].goes(within: 10), "Card still in “Offen” after dragging")
         let moved = findCard(app, cardId, inColumn: inProgress)
         XCTAssertTrue(moved.exists, "Card not in “In Arbeit” after dragging")
         snapshot(app, "28-moved")
 
         // Delete in the detail sheet via "…".
         moved.tap()
-        XCTAssertTrue(element(app, "base-row-detail").waitForExistence(timeout: 10), "Detail sheet doesn't open")
+        XCTAssertTrue(element(app, "base-row-detail").appears(within: 10), "Detail sheet doesn't open")
         let menuFrame = element(app, "base-row-menu").frame
         element(app, "base-row-menu").tap()
         let delete = button(app, labels: ["Delete Entry", "Eintrag löschen"])
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "Detail sheet menu without “Delete Entry”")
+        XCTAssertTrue(delete.appears(within: 5), "Detail sheet menu without “Delete Entry”")
         delete.tap()
         assertPopover(app, at: menuFrame)
         confirmDelete(app)
-        XCTAssertTrue(element(app, "base-row-detail").waitForNonExistence(timeout: 10), "Detail sheet stays open after deletion")
-        XCTAssertTrue(element(app, cardId).waitForNonExistence(timeout: 10), "Card still there after deletion")
+        XCTAssertTrue(element(app, "base-row-detail").goes(within: 10), "Detail sheet stays open after deletion")
+        XCTAssertTrue(element(app, cardId).goes(within: 10), "Card still there after deletion")
     }
 
     /// Kanban as first view of a database under another page (breadcrumbs above the title), as the web's kanban
@@ -472,9 +472,9 @@ import XCTest
     func test29_BaseKanbanHeaderKeepsTitle() throws {
         guard let pageId = environment["DOCMOST_UITEST_BASE_NESTED"] else { throw XCTSkip("DOCMOST_UITEST_BASE_NESTED missing") }
         let app = launch(page: pageId)
-        XCTAssertTrue(element(app, "base-kanban").waitForExistence(timeout: 30), "Kanban view missing")
+        XCTAssertTrue(element(app, "base-kanban").appears(within: 30), "Kanban view missing")
         let title = element(app, "page-title")
-        XCTAssertTrue(title.waitForExistence(timeout: 10), "Title missing")
+        XCTAssertTrue(title.appears(within: 10), "Title missing")
         snapshot(app, "29-kanban-header")
         // One line of the large title is just over 40 points tall; squeezed, about 10.
         XCTAssertGreaterThan(title.frame.height, 34, "Title above the kanban board is squeezed")
@@ -485,9 +485,9 @@ import XCTest
         guard let pageId = environment["DOCMOST_UITEST_BASE_NESTED"] else { throw XCTSkip("DOCMOST_UITEST_BASE_NESTED missing") }
         let app = launch(page: pageId)
         let board = element(app, "base-kanban")
-        XCTAssertTrue(board.waitForExistence(timeout: 30), "Kanban view missing")
+        XCTAssertTrue(board.appears(within: 30), "Kanban view missing")
         let columns = app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'base-column-[^-]+'"))
-        XCTAssertTrue(columns.firstMatch.waitForExistence(timeout: 15), "No column on the board")
+        XCTAssertTrue(columns.firstMatch.appears(within: 15), "No column on the board")
         let edge: CGFloat = 16
         let first = visibleColumns(columns, in: board)
         XCTAssertEqual(first.first?.minX ?? 0, board.frame.minX + edge, accuracy: 2, "First column isn't flush left")
@@ -518,15 +518,15 @@ import XCTest
         try requireDocmost098()
         guard let calendar = ids["base:Kalender-Test"] else { throw XCTSkip("Calendar database missing (Tools/seed-bases.py)") }
         let app = launch(page: calendar)
-        XCTAssertTrue(element(app, "base-calendar").waitForExistence(timeout: 30), "Calendar view missing")
+        XCTAssertTrue(element(app, "base-calendar").appears(within: 30), "Calendar view missing")
         // The day chosen in an earlier run stays, as on the web: back to today first.
         let today = element(app, "base-calendar-today")
-        XCTAssertTrue(today.waitForExistence(timeout: 15), "“Today” missing")
+        XCTAssertTrue(today.appears(within: 15), "“Today” missing")
         today.tap()
         let todayCell = element(app, "base-calendar-day-\(calendarDay(0))")
-        XCTAssertTrue(todayCell.waitForExistence(timeout: 5), "Today missing from the month")
+        XCTAssertTrue(todayCell.appears(within: 5), "Today missing from the month")
         XCTAssertTrue(waitFor(todayCell, "isSelected == true"), "Today isn't the chosen day")
-        XCTAssertTrue(calendarEntry(app, "Termin heute").waitForExistence(timeout: 15), "Today's entry missing from the day's list")
+        XCTAssertTrue(calendarEntry(app, "Termin heute").appears(within: 15), "Today's entry missing from the day's list")
         snapshot(app, "111-calendar-today")
 
         let month = element(app, "base-calendar-month")
@@ -540,33 +540,33 @@ import XCTest
         // The day after tomorrow lies in the three-day entry (in the next month's first days, which tapping shows).
         element(app, "base-calendar-day-\(calendarDay(2))").tap()
         let threeDays = calendarEntry(app, "Drei Tage")
-        XCTAssertTrue(threeDays.waitForExistence(timeout: 15), "The three-day entry is missing from its middle day")
+        XCTAssertTrue(threeDays.appears(within: 15), "The three-day entry is missing from its middle day")
         threeDays.tap()
-        XCTAssertTrue(element(app, "base-row-detail").waitForExistence(timeout: 10), "Entry doesn't open")
+        XCTAssertTrue(element(app, "base-row-detail").appears(within: 10), "Entry doesn't open")
         snapshot(app, "111-calendar-detail")
         closeDetailIfOpen(app)
 
         let title = "UITest-Termin\(stamp)"
         let add = element(app, "base-new-entry")
-        XCTAssertTrue(add.waitForExistence(timeout: 10), "“New Entry” missing on the calendar")
+        XCTAssertTrue(add.appears(within: 10), "“New Entry” missing on the calendar")
         add.tap()
         let titleField = element(app, "base-row-title")
-        XCTAssertTrue(titleField.waitForExistence(timeout: 10), "New entry's detail sheet doesn't open")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Title doesn't get the cursor for a new entry")
+        XCTAssertTrue(titleField.appears(within: 10), "New entry's detail sheet doesn't open")
+        XCTAssertTrue(app.keyboards.firstMatch.appears(within: 5), "Title doesn't get the cursor for a new entry")
         titleField.typeText(title + "\n")
         closeDetailIfOpen(app)
         let created = calendarEntry(app, title)
-        XCTAssertTrue(created.waitForExistence(timeout: 10), "New entry missing from the chosen day")
+        XCTAssertTrue(created.appears(within: 10), "New entry missing from the chosen day")
         snapshot(app, "111-calendar-new-entry")
 
         created.tap()
-        XCTAssertTrue(element(app, "base-row-detail").waitForExistence(timeout: 10), "Detail sheet doesn't open")
+        XCTAssertTrue(element(app, "base-row-detail").appears(within: 10), "Detail sheet doesn't open")
         element(app, "base-row-menu").tap()
         let delete = button(app, labels: ["Delete Entry", "Eintrag löschen"])
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "Detail sheet menu without “Delete Entry”")
+        XCTAssertTrue(delete.appears(within: 5), "Detail sheet menu without “Delete Entry”")
         delete.tap()
         confirmDelete(app)
-        XCTAssertTrue(created.waitForNonExistence(timeout: 10), "New entry still on the calendar after deletion")
+        XCTAssertTrue(created.goes(within: 10), "New entry still on the calendar after deletion")
     }
 
     /// The day `offset` days from today as the calendar's day cells name it (`YYYY-MM-DD`, in the device's time zone).
@@ -597,15 +597,15 @@ import XCTest
     private func createCard(_ app: XCUIApplication, title: String, in columnId: String) -> (XCUIElement, String) {
         openView(app, "Board")
         let column = element(app, "base-column-\(columnId)")
-        XCTAssertTrue(column.waitForExistence(timeout: 15), "Column missing")
+        XCTAssertTrue(column.appears(within: 15), "Column missing")
         element(app, "base-column-new-\(columnId)").tap()
         let titleField = element(app, "base-row-title")
-        XCTAssertTrue(titleField.waitForExistence(timeout: 10), "New card's detail sheet doesn't open")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Title doesn't get the cursor for a new card")
+        XCTAssertTrue(titleField.appears(within: 10), "New card's detail sheet doesn't open")
+        XCTAssertTrue(app.keyboards.firstMatch.appears(within: 5), "Title doesn't get the cursor for a new card")
         titleField.typeText(title + "\n")
         closeDetailIfOpen(app)
         let card = column.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'base-card-' AND label CONTAINS %@", title)).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 10), "New card missing from the column")
+        XCTAssertTrue(card.appears(within: 10), "New card missing from the column")
         let first = column.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'base-card-'")).element(boundBy: 0)
         XCTAssertEqual(first.identifier, card.identifier, "New card isn't at the top of the column")
         return (column, card.identifier)
@@ -630,9 +630,9 @@ import XCTest
     private func confirmDelete(_ app: XCUIApplication) {
         // The menu item has the same label as the dialog's button: wait for the dialog's title first.
         let title = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Delete entry?", "Eintrag löschen?"])).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 5), "Delete confirmation missing")
+        XCTAssertTrue(title.appears(within: 5), "Delete confirmation missing")
         let confirm = button(app, labels: ["Delete Entry", "Eintrag löschen"])
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Delete confirmation missing")
+        XCTAssertTrue(confirm.appears(within: 5), "Delete confirmation missing")
         confirm.tap()
     }
 
