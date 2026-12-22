@@ -1470,9 +1470,9 @@ import XCTest
         let open = app.webViews.links["https://example.com/diderot-uitest"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 5), "The link's popover doesn't open in the web editor")
         // The keyboard the tap brought can move the popover behind the bar all the same: a tap there went to the bar's
-        // arrow, into the field before.
+        // arrow, into the field before. The bar begins 102 points above the keyboard's frame, which leaves out the suggestions.
         let keyboard = app.keyboards.firstMatch
-        if keyboard.exists, open.frame.maxY > keyboard.frame.minY - 60 { scroll(by: -150) }
+        if keyboard.exists, open.frame.maxY > keyboard.frame.minY - 110 { scroll(by: -150) }
         snapshot(app, "67-web-editor-link")
         open.tap()
         let close = browserCloseButton(app)
