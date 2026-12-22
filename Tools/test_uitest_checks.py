@@ -55,7 +55,7 @@ class Shared(unittest.TestCase):
         output = io.StringIO()
         with mock.patch.object(uitest_checks, "CHECKS", [broken, whole]), mock.patch.object(uitest_checks, "session"), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
-            self.assertFalse(uitest_checks.main("page", "123456", "0.98.2", "", "2026-12-22"))
+            self.assertEqual(uitest_checks.main("page", "123456", "0.98.2", "", "2026-12-22"), 2)
         self.assertIn("first", output.getvalue())
         self.assertIn("second", output.getvalue())
 

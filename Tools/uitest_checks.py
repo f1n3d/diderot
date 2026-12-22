@@ -6,7 +6,8 @@ the API (Tools/dev_api.py signs in).
 
 Each check names its test; those of tests that didn't run are left out (ONLY). The pages Tools/uitest_pages.py made come in
 the tests' environment (TEST_RUNNER_DOCMOST_UITEST_…); without its page a test skips, and so do its checks. A check
-function yields (test, label, passed) and cleans up after its last one. It ends with 1 if a check failed.
+function yields (test, label, passed) and cleans up after its last one. It ends with 1 if a check failed, with 2 if one
+broke: which tests it would have found is unknown then.
 """
 import datetime
 import json
@@ -768,7 +769,10 @@ def tree_order(run):
 
 
 def main(*words):
-    run, passed, left_out = Run(*words), True, 0
+    """The exit code."""
+    run, result, left_out = Run(*words), 0, 0
+    # The tests with a missing check, for the second run of what failed (Tools/run-uitests.sh).
+    missing = os.environ.get("FAILED_TESTS") or os.devnull
     for function in CHECKS:
         try:
             for test, label, ok in function(run):
@@ -776,18 +780,21 @@ def main(*words):
                     left_out += 1
                     continue
                 print(("OK     " if ok else "MISSING") + " " + label)
-                passed = passed and ok
+                if not ok:
+                    result = result or 1
+                    with open(missing, "a") as names:
+                        print(test, file=names)
         except Exception:
             # The other checks still say what they found.
             print(f"MISSING {function.__name__}: the check itself failed", flush=True)
             traceback.print_exc()
-            passed = False
+            result = 2
     if left_out:
         print(f"Checks of tests that didn't run, left out: {left_out}")
-    return passed
+    return result
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 6:
         sys.exit(__doc__)
-    sys.exit(0 if main(*sys.argv[1:]) else 1)
+    sys.exit(main(*sys.argv[1:]))
