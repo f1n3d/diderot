@@ -61,6 +61,8 @@ final class BaseModel {
     /// Rows outside what the view shows: board rows edited into a hidden column (or one added since loading), and an
     /// entry opened from a link that the table's loaded rows or filter leave out. Their open detail sheet keeps them.
     private var offBoardRows: [String: BaseRow] = [:]
+    /// The entry whose detail sheet is open, set by the sheet: a load whose rows leave it out keeps it (`replaceRows`).
+    @ObservationIgnored var openRowId: String?
     private(set) var users: [String: UserRef] = [:]
     private(set) var pages: [String: PageRef] = [:]
     private(set) var isLoadingRows = false
@@ -258,9 +260,11 @@ final class BaseModel {
             case .table:
                 let page = try await fetch(filter: BaseLayout.filter(of: view), sorts: BaseLayout.sorts(of: view), cursor: nil)
                 guard selectedView == view, load == startedLoads else { return }
-                table = BaseRowList(rows: page.items, cursor: page.meta.nextCursor, hasMore: page.meta.hasNextPage)
+                replaceRows {
+                    table = BaseRowList(rows: page.items.filter { !deletedRowIds.contains($0.id) }, cursor: page.meta.nextCursor,
+                                        hasMore: page.meta.hasNextPage)
+                }
                 failedMore = []
-                table.rows.removeAll { deletedRowIds.contains($0.id) }
                 merge(page.references)
                 reapplyOwnChanges()
             case .kanban:
@@ -299,7 +303,7 @@ final class BaseModel {
                 if let current = groupByProperty {
                     loaded = Self.kanbanColumns(view: view, groupBy: current, keeping: loaded)
                 }
-                columns = loaded
+                replaceRows { columns = loaded }
                 failedMore = []
                 reapplyOwnChanges()
             case .calendar:
@@ -314,18 +318,39 @@ final class BaseModel {
                 ))
                 // Moved to another month meanwhile: its own load shows its rows.
                 guard selectedView == view, calendarMonth == month, load == startedLoads else { return }
-                calendar = BaseCalendarList(
-                    from: month.from.value, rows: answer.items.filter { !deletedRowIds.contains($0.id) }, total: answer.meta.total,
-                    truncated: answer.meta.truncated, timeZone: answer.meta.timeZone
-                )
+                replaceRows {
+                    calendar = BaseCalendarList(
+                        from: month.from.value, rows: answer.items.filter { !deletedRowIds.contains($0.id) }, total: answer.meta.total,
+                        truncated: answer.meta.truncated, timeZone: answer.meta.timeZone
+                    )
+                }
                 merge(answer.references)
                 reapplyOwnChanges()
             }
             await storeSnapshot()
+            await refreshOpenEntry()
         } catch is CancellationError {
         } catch {
             if selectedView == view, load == startedLoads { showRowsError(error) }
         }
+    }
+
+    /// Shows rows loaded anew, and keeps the entry whose sheet is open should they leave it out (past the first page, or
+    /// the filter no longer takes it): the sheet said "Entry not found", and what was typed in it was gone.
+    private func replaceRows(_ replace: () -> Void) {
+        let open = openRowId.flatMap { row(id: $0) }
+        replace()
+        if let open, !deletedRowIds.contains(open.id), row(id: open.id) == nil { offBoardRows[open.id] = open }
+    }
+
+    /// The open entry as the server has it now, where the rows loaded leave it out. Changes made meanwhile stay; should it
+    /// be gone, the next save says so.
+    private func refreshOpenEntry() async {
+        guard let id = openRowId, offBoardRows[id] != nil,
+              let current = try? await send(Endpoints.Bases.rowInfo(pageId: pageId, rowId: id)),
+              offBoardRows[id] != nil, pending.overlay(rowId: id) == nil, savedDuringLoad[id] == nil
+        else { return }
+        offBoardRows[id] = current
     }
 
     private func loadEnded() {
@@ -792,7 +817,12 @@ final class BaseModel {
     private func write(rowId: String, cells: [String: JSONValue], position: String?, typed input: TypedInput? = nil,
                        onServersRow: (@MainActor @Sendable (BaseRow) -> [String: JSONValue])? = nil) async {
         // Not `canEdit`: a field that saves as the database turns read-only offline still tries, so its text is kept.
-        guard base?.canEdit == true, ownSession?.entitlements.has("bases") == true, let current = row(id: rowId) else { return }
+        guard let current = row(id: rowId) else { return }
+        guard base?.canEdit == true, ownSession?.entitlements.has("bases") == true else {
+            // Its session ended (401) or lost the right to edit while the field was typed in: the text waits, as a title's.
+            if let input { await keep(input, rowId: rowId, value: cells[input.propertyId] ?? .null) }
+            return
+        }
         let view = selectedView
         let change = pending.begin(current, cells: cells, position: position)
         place(pending.overlay(rowId: rowId))
@@ -812,13 +842,12 @@ final class BaseModel {
             if rowsBeingDeleted[rowId] != nil { rowsBeingDeleted[rowId] = pending.overlay(rowId: rowId) }
             toast = failureMessage(error, cells: cells)
             if let input {
-                unsavedDrafts["\(rowId)/\(input.propertyId)"] = input.text
                 // Kept for the server, like a page's title, unless it can never go (entry deleted, value refused).
                 if UnsentChanges.isFinal(error) {
+                    unsavedDrafts["\(rowId)/\(input.propertyId)"] = input.text
                     if input.replacesKept { await forgetUnsent(rowId: rowId, propertyId: input.propertyId) }
-                } else if await keepUnsent(rowId: rowId, propertyId: input.propertyId, value: cells[input.propertyId] ?? .null, typed: input.text) {
-                    keptDraftKeys.insert("\(rowId)/\(input.propertyId)")
-                    toast = String(localized: "The change goes to the server once it can be reached.")
+                } else {
+                    await keep(input, rowId: rowId, value: cells[input.propertyId] ?? .null)
                 }
             }
         }
@@ -908,6 +937,15 @@ final class BaseModel {
     }
 
     // MARK: - Kept for the server
+
+    /// A field's text the server didn't get: its field shows it again, and it goes once the server can be reached.
+    private func keep(_ input: TypedInput, rowId: String, value: JSONValue) async {
+        let key = "\(rowId)/\(input.propertyId)"
+        unsavedDrafts[key] = input.text
+        guard await keepUnsent(rowId: rowId, propertyId: input.propertyId, value: value, typed: input.text) else { return }
+        keptDraftKeys.insert(key)
+        toast = String(localized: "The change goes to the server once it can be reached.")
+    }
 
     /// Keeps a field's input for the server (`UnsentCell`; `AppSession.sendUnsentCells` sends it); false if it can't be
     /// kept. In the store of the sign-in the database was opened with, also after a switch: it goes once that is back.

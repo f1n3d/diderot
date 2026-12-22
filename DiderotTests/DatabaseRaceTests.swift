@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Synchronization
 import Testing
 import DocmostKit
@@ -159,6 +159,106 @@ extension AppSessionRaceTests {
             #expect(dropped.map(\.name) == ["neu"] && dropped.map(\.reason) == ["Row not found"])
             #expect(try await keptCells(session).isEmpty)
             await removeCaches()
+        }
+
+        /// Typed in an entry's field as its session ended (401): the text waits for the next sign-in there. It was gone.
+        @Test func inputOfAnEndedSessionIsKept() async throws {
+            let (model, session) = try await editableBase()
+            defer { UnsentChanges.removeAll(server: a) }
+            let store = try #require(session.ready?.unsentChanges)
+            session.handleUnauthorized()
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("neu"), typed: "neu")
+            let kept = try await store.read([String: UnsentCell].self, key: CacheKey.unsentCells) ?? [:]
+            #expect(kept.values.map(\.typed) == ["neu"])
+            #expect(model.unsavedDraft(rowId: "r1", propertyId: "p1") == "neu")
+            await removeCaches()
+        }
+
+        /// A reload whose rows leave out the entry whose sheet is open (past the first page, filtered out) keeps it, as the
+        /// server has it now: the sheet said "Entry not found", and what was typed in it went nowhere.
+        @Test func reloadKeepsTheOpenEntry() async throws {
+            let (model, session) = try await editableBase()
+            let info = "a.example.com/api/bases/rows/info", update = "a.example.com/api/bases/rows/update"
+            model.openRowId = "r1"
+            StubURLProtocol.body.withLock { $0 = Self.rows("r2") }
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = info }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = {
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p2": "ihre"}}}"# }
+            } }
+            await model.loadRows()
+            #expect(model.table.rows.map(\.id) == ["r2"])
+            #expect(model.row(id: "r1")?.cells["p2"] == .string("ihre"))
+
+            StubURLProtocol.bodies.withLock { $0[update] = nil }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("neu"), typed: "neu")
+            let sent = StubURLProtocol.bodies.withLock { $0[update] }.flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: $0) }
+            #expect(sent?["cells"]?["p1"] == .string("neu"))
+
+            await model.deleteRow("r1")
+            StubURLProtocol.body.withLock { $0 = Self.rows("r2") }
+            await model.loadRows()
+            #expect(model.row(id: "r1") == nil, "deleted, it doesn't come back")
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// A field with the cursor in it takes a newer value from the server until it is typed in, line breaks and all: the
+        /// next letter saved the older text over it. Typed in, its own text stays.
+        @Test(.timeLimit(.minutes(1))) func aFocusedFieldTakesTheNewerValue() async throws {
+            let (model, session) = try await editableBase()
+            func answer(_ text: String) {
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [{"id": "r1", "cells": {"p1": "\#(text)"}}], "meta": {"hasNextPage": false}}}"# }
+            }
+            answer("alt")
+            await model.loadRows()
+            let property = try #require(model.base?.property(id: "p1"))
+            let host = UIHostingController(rootView: Field(model: model, property: property).environment(session))
+            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            #expect(await until(timeout: .seconds(10)) { input(in: host.view)?.text == "alt" })
+            let field = try #require(input(in: host.view))
+            field.becomeFirstResponder()
+            try await Task.sleep(for: .milliseconds(300))
+
+            StubURLProtocol.bodies.withLock { $0 = [:] }
+            answer(#"neu\nvon ihr"#)
+            await model.loadRows()
+            #expect(await until(timeout: .seconds(5)) { field.text == "neu\nvon ihr" })
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(field.isFirstResponder, "its line break isn't a Return")
+
+            field.insertText("!")
+            answer("noch neuer")
+            await model.loadRows()
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(field.text.contains("!"))
+            let update = "a.example.com/api/bases/rows/update"
+            #expect(StubURLProtocol.bodies.withLock { $0[update] } == nil, "nothing saved by itself")
+
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "ok"}}}"# }
+            field.resignFirstResponder()
+            #expect(await until(timeout: .seconds(5)) { model.row(id: "r1")?.cells["p1"] == .string("ok") }, "saved once left")
+            StubURLProtocol.body.withLock { $0 = nil }
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        private struct Field: View {
+            let model: BaseModel
+            let property: BaseProperty
+
+            var body: some View {
+                if let row = model.row(id: "r1") {
+                    BaseTextFieldEditor(model: model, rowId: row.id, property: property, stored: row.cells[property.id], displayRow: row)
+                }
+            }
+        }
+
+        private func input(in view: UIView) -> UITextView? {
+            view.layoutIfNeeded()
+            return view as? UITextView ?? view.subviews.lazy.compactMap { input(in: $0) }.first
         }
 
         /// A write queued while a's server didn't answer goes nowhere after a switch to b, with a notice: it used to reach b,
