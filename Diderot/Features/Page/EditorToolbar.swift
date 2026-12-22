@@ -137,10 +137,12 @@ struct EditorToolbar: View {
             // On the button: iOS shows the confirmation as a popover from the view it's attached to.
             .confirmationDialog(Text(BlockContainer.question(deleting: deleted?.type)), isPresented: $confirmsDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    guard let deleted else { return }
+                    // Where it is now: a collaborator may have moved it while the question showed. Another kind of block
+                    // than the question named stays.
+                    guard let target = model.trashTarget, target.type == deleted?.type else { return }
                     // Of a block around the line, what was typed goes in first: Undo then brings all of it back.
-                    if deleted != model.active?.ref { model.deactivate() }
-                    Task { await model.delete(deleted) }
+                    if target != model.active?.ref { model.deactivate() }
+                    Task { await model.delete(target) }
                 }
             }
     }

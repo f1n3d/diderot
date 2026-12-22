@@ -63,15 +63,16 @@ function emptyBoxAround($line: ResolvedPos): number | undefined {
 }
 
 /**
- * Whether `block` holds nothing but empty lines, `line` aside, whose text the caller knows better: no text and no block
- * without content (an image, a divider …). A tab's name counts once it isn't the one it began with ("Tab 1").
+ * Whether `block` holds nothing but empty lines, `line` aside, whose text the caller knows better: no text, no block
+ * without content (an image, a divider …) and no synced block, which other pages may show. A tab's name counts once it
+ * isn't the one it began with ("Tab 1").
  */
 function holdsNothing(block: PMNode, line?: PMNode | null): boolean {
   let nothing = true;
   block.descendants((node) => {
     if (node === line || !nothing) return false;
     if (node.type.name === "tabLabel") nothing = /^(Tab \d+)?$/.test(node.textContent);
-    else if (node.isAtom) nothing = false;
+    else if (node.isAtom || node.type.name === "transclusionSource") nothing = false;
     return node.type.name !== "tabLabel";
   });
   return nothing;

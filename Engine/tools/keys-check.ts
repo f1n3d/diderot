@@ -320,8 +320,10 @@ expect("empty tabs, one renamed", "nothing", backspace(betweenLines(tabs(["Tab 1
 expect("a table that holds nothing", "Vor ∅ Nach @1:0", backspace(betweenLines(table(empty("a"), empty("b"))), [1, 0, 1, 0]));
 expect("…in a callout", "Vor callout(∅) Nach @1.0:0", backspace(betweenLines(callout(table(empty("a"), empty("b")))), [1, 0, 0, 0, 0]));
 expect("an empty cell beside one with text", "nothing", backspace(betweenLines(table(empty("a"), paragraph("b", "B"))), [1, 0, 0, 0]));
-expect("a synced block that holds nothing stays: other pages may show it", "nothing",
-  backspace(betweenLines({ type: "transclusionSource", attrs: { id: "s" }, content: [empty("a")] }), [1, 0]));
+const synced: JSONContent = { type: "transclusionSource", attrs: { id: "s" }, content: [empty("s1")] };
+expect("a synced block that holds nothing stays: other pages may show it", "nothing", backspace(betweenLines(synced), [1, 0]));
+expect("…and so do columns with one", "nothing", backspace(betweenLines(columns([empty("a")], [synced])), [1, 0, 0]));
+expect("…and the one in a toggle that goes", "Vor ∅ transclusionSource(∅) Nach @1:0", backspace(betweenLines(toggle(true, "", synced)), [1, 0]));
 // Asked ahead for a line emptied since: the engine still holds its text, which doesn't count, unlike another column's.
 expect("what Backspace does, asked ahead", [{ kind: "plain" }, { kind: "none" }],
   [true, false].map((emptied) => backspacePlan(betweenLines(columns([paragraph("a", "A")], [empty("b")])), { id: "a" }, emptied)));
