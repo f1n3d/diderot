@@ -23,6 +23,17 @@ import DocmostKit
         #expect(editor.view.selectedRange == NSRange(location: 4, length: 0), "the caret isn't after the letters")
     }
 
+    /// The keyboard hears of letters that waited: it didn't type them, and stayed at the line's start, with capital letters.
+    @Test(.timeLimit(.minutes(1))) func theKeyboardHearsOfLettersThatWaited() async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        let keyboard = Keyboard()
+        editor.view.inputDelegate = keyboard
+        try await editor.type("Eins\nZwei", pace: 0)
+        await until(timeout: .seconds(10)) { editor.lines == ["Eins", "Zwei"] }
+        #expect(keyboard.heard.last == "Zwei")
+    }
+
     /// The line is left while letters wait for its turn, by Done or a tap into another line: they are saved with it, and
     /// don't go into the other one.
     @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aLineLeftMeanwhileKeepsItsLetters(done: Bool) async throws {
@@ -183,6 +194,17 @@ import DocmostKit
         #expect(editor.view.text == "M")
         #expect(editor.view.selectedRange == NSRange(location: 1, length: 0))
         await editor.turn()
+    }
+
+    /// Notes the text at each change it is told of.
+    private final class Keyboard: NSObject, UITextInputDelegate {
+        private(set) var heard: [String?] = []
+
+        func textWillChange(_ input: (any UITextInput)?) {}
+        func textDidChange(_ input: (any UITextInput)?) { heard.append((input as? UITextView)?.text) }
+        func selectionWillChange(_ input: (any UITextInput)?) {}
+        func selectionDidChange(_ input: (any UITextInput)?) {}
+        func conversationContext(_ context: UIConversationContext?, didChange input: (any UITextInput)?) {}
     }
 
     /// An empty paragraph being edited in `ActiveTextEditor`, focused in a window of its own. The engine turns the line
