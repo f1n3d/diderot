@@ -178,6 +178,7 @@ DOCMOST_DEBUG_PAGE=<pageId> DOCMOST_DEBUG_EDIT="Neuer Absatz" Tools/run-sim.sh
 # such a key until its effect shows (test2, test101).
 Tools/run-uitests.sh
 ONLY=TypingUITests/test16_ExitListKeepsKeyboard,HomeUITests Tools/run-uitests.sh   # selected tests and their API checks
+AREA=auto Tools/run-uitests.sh      # the tests for the files changed since origin/main (Tools/uitest_areas.py)
 AREA=schnell Tools/run-uitests.sh   # one area: schnell (10 core tests), editor, bloecke, seiten, datenbanken, server
 PORT=3001 Tools/run-uitests.sh      # against a second dev instance with a newer Docmost (tests of its content skip on older servers)
 PORT=3002 Tools/run-uitests.sh      # against a third with Docmost 0.98
@@ -230,7 +231,7 @@ Debug builds and tests talk to the dev instance (`http://localhost:3000`, from a
 - One change per pull request, small enough to read in one go.
 - A bug fix comes with a test that fails without it; a feature with tests of what it promises.
 - Before the pull request opens, someone reviews its diff: `/code-review` in Claude Code (medium for content, the engine or the session; low for small changes), or a person. What the review finds is fixed or answered in the pull request.
-- The touched area's UI tests run (`AREA=… Tools/run-uitests.sh`). The whole suite runs before a release, against the Docmost version of the demo instance for Apple's App Review (0.98.2 since 1.3.0: `PORT=3004 Tools/run-uitests.sh`).
+- The UI tests for what changed run (`AREA=auto Tools/run-uitests.sh`, or an area by name). The whole suite runs before a release, against the Docmost version of the demo instance for Apple's App Review (0.98.2 since 1.3.0: `PORT=3004 Tools/run-uitests.sh`).
 - `Tools/check-app.sh` passes on the Mac for the commit to merge, and so does CI on GitHub. CI runs on Linux and checks the engine and the project files only: since December 22, 2026 it doesn't build the app any more, as GitHub had no Mac for it for hours that day. So a green CI doesn't mean that the app builds.
 - A finding that waits goes to BACKLOG.md with why. A review of the whole code is for an occasion, such as a release or a big redesign, not for a schedule. Its document lives in `Docs/` while its fixes are open; once they are done it goes, and what waits is in BACKLOG.md.
 
