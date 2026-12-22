@@ -4,7 +4,7 @@
 // Exits with 1 on any difference.
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { Node as PMNode } from "@tiptap/pm/model";
-import { initProseMirrorDoc, prosemirrorJSONToYDoc } from "@tiptap/y-tiptap";
+import { initProseMirrorDoc, prosemirrorJSONToYDoc, updateYFragment } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import { bindingChanges, checkAttributes, checkBlocks, unchanged } from "../src/guards";
 import { holdsChildOrder, installChildOrder } from "../src/order";
@@ -240,6 +240,18 @@ const moved = page(element("table", [row()], { docmostTableColumns: [2, 1] as un
 installChildOrder(moved);
 expect("moved columns show in their order (else run Tools/build-engine.sh: y-tiptap lacks its patch)", "BA",
   initProseMirrorDoc(moved.getXmlFragment("default"), schema).doc.textContent);
+// References a, b and d deleted at once: the binding makes note a into c in place, so for a moment two notes are c. The
+// page kept note b, without a reference, and lost note c.
+const notes = (...ids: string[]) => schema.nodeFromJSON({ type: "doc", content: [
+  { type: "paragraph", content: ids.map((id, index) => ({ type: "footnoteReference", attrs: { "data-id": id, referenceNumber: String(index + 1) } })) },
+  { type: "footnotes", content: ids.map((id, index) => ({ type: "footnote", attrs: { id: `fn:${index + 1}`, "data-id": id }, content: [{ type: "paragraph", content: [{ type: "text", text: `note ${id}` }] }] })) },
+] });
+const noted = prosemirrorJSONToYDoc(schema, notes("a", "b", "c", "d").toJSON(), "default");
+const notedPage = noted.getXmlFragment("default");
+(notedPage.get(1) as Y.XmlElement).setAttribute("docmostFootnoteOrder", ["a", "b", "c", "d"] as unknown as string);
+installChildOrder(noted);
+updateYFragment(noted, notedPage, notes("c"), initProseMirrorDoc(notedPage, schema).meta);
+expect("deleting several references keeps the note of the one that stays", notes("c").toJSON(), initProseMirrorDoc(notedPage, schema).doc.toJSON());
 // Only a server from 0.98.1 writes an order, so a page that holds one is read by it where the app doesn't know the version.
 const held = (make: () => Y.Doc) => holdsChildOrder(make().getXmlFragment("default"));
 expect("a page with moved columns holds an order", true, held(layoutPages[0][1]));
