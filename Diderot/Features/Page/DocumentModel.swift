@@ -2761,11 +2761,15 @@ final class DocumentModel {
     /// The bar's trash, once its question is answered, which named a block of `type`: a collaborator may have changed the
     /// page since, and another kind of block stays. One around the line is found from the line, by its id (`deleteBlock`).
     func trash(_ type: String?) async {
+        guard let engine, let asked = active?.ref.identity else { return }
         // What was typed goes in first: Undo then brings it back.
         await flush()
-        guard let engine, let line = active?.ref, let target = trashTarget, target.type == type else { return }
-        session.dropActive()
-        report(await engine.deleteBlock(line.target, around: target == line ? nil : type))
+        // Editing may have moved on to another line meanwhile.
+        guard let line = active?.ref, line.identity == asked, let target = trashTarget, target.type == type else { return }
+        let result = await engine.deleteBlock(line.target, around: target == line ? nil : type)
+        // Only now: without an engine to take the deletion, the line stays, and so does its input.
+        if result.isApplied, active?.ref.identity == asked { session.dropActive() }
+        report(result)
     }
 
     func delete(_ ref: NodeRef) async {

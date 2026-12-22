@@ -2699,6 +2699,43 @@ struct DocumentModelTests {
         #expect(model.active == nil)
     }
 
+    /// With no engine to take the deletion (its web process ended), the line stays with what was typed, which goes in once
+    /// the engine is back.
+    @Test func theTrashKeepsInputWithoutAnEngine() async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Eins")])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "callout", content: [line])]))
+        engine.savesUnavailable = true
+        engine.deletionResult = .unavailable
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0, 0], node: line), node: line)
+        model.activeText.append(AttributedString("!"))
+        model.activeTextChanged()
+        await model.trash("callout")
+        #expect(engine.deletedAround == ["callout"])
+        #expect(String(model.activeText.characters) == "Eins!")
+        #expect(model.session.overrides["a"]?.plainText == "Eins!", "The input is gone, and the line isn't")
+    }
+
+    /// A tap into another line while the trash still saves the first: neither goes. The other one went, being a paragraph too.
+    @Test(.timeLimit(.minutes(1))) func theTrashLeavesALineTappedMeanwhile() async throws {
+        func line(_ id: String, _ text: String) -> PMNode {
+            PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: text)])
+        }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line("a", "Eins"), line("b", "Zwei")]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line("a", "Eins")), node: line("a", "Eins"))
+        model.activeText.append(AttributedString("!"))
+        model.activeTextChanged()
+        engine.holdsNextSave = true
+        let trash = Task { await model.trash("paragraph") }
+        while engine.heldSave == nil { try await Task.sleep(for: .milliseconds(10)) }
+        model.activate(NodeRef(path: [1], node: line("b", "Zwei")), node: line("b", "Zwei"))
+        engine.heldSave?.resume()
+        await trash.value
+        #expect(engine.deleted.isEmpty)
+        #expect(model.active?.ref.id == "b")
+    }
+
     /// Backspace in an empty line after a divider marks the divider first, as the web selects it, and the line stays with
     /// the keyboard: nothing goes to the engine. The next Backspace names it, the engine removes it, and the line, moved up
     /// into its place, stays the block being edited (Engine/tools/keys-check.ts).
@@ -3474,6 +3511,8 @@ final class FakeDocumentEngine: DocumentEngine {
     private(set) var deleted: [BlockTarget] = []
     /// The type of the block around each of them that went instead; nil for the block itself.
     private(set) var deletedAround: [String?] = []
+    /// What `deleteBlock` answers.
+    var deletionResult = EngineResult.applied
     /// The next save waits until the test resumes `heldSave`, like a slow engine roundtrip.
     var holdsNextSave = false
     private(set) var heldSave: CheckedContinuation<Void, Never>?
@@ -3644,7 +3683,7 @@ final class FakeDocumentEngine: DocumentEngine {
         deleted.append(target)
         deletedAround.append(type)
         lifecycle.append("delete after \(saved.count)")
-        return .applied
+        return deletionResult
     }
     /// The list items moved a level in or out, as the model sent them, and what the engine says about the active one.
     private(set) var itemLevelMoves: [(target: BlockTarget, inward: Bool)] = []
