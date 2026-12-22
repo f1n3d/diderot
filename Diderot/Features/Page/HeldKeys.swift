@@ -19,7 +19,7 @@ import UIKit
     private let view: () -> UITextView?
     private var keys: [Key] = []
     /// The held keys are being typed: they aren't held again.
-    private var isTyping = false
+    private(set) var isTyping = false
 
     init(waits: @escaping () -> Bool, takeIn: @escaping () -> Void, view: @escaping () -> UITextView?) {
         self.waits = waits
@@ -48,6 +48,11 @@ import UIKit
     func takeAll() -> [Key] {
         defer { keys = [] }
         return keys
+    }
+
+    /// Waits until the keys that wait are typed, a second at most: before the page's input is saved.
+    func typed() async {
+        for _ in 0..<100 where !keys.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
     private func type() async {

@@ -42,6 +42,18 @@ import DocmostKit
         #expect(String(editor.model.activeText.characters).isEmpty || done, "the letters went into the other line")
     }
 
+    /// Left right after Return, before its line is there: what was typed for it stays behind a break in the line before. An
+    /// accent of its own joins its letter (the caret was counted past the end).
+    @Test(.timeLimit(.minutes(1))) func leftRightAfterReturnTheLettersStay() async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        try await editor.type("Eins\nZe\u{301}", pace: 0)
+        editor.model.deactivate()
+        await until { editor.engine.saved.last?.children.count == 3 }
+        #expect(editor.engine.saved.last?.children.map(\.type) == ["text", "hardBreak", "text"])
+        #expect(editor.engine.saved.last?.children.last?.text == "Ze\u{301}")
+    }
+
     /// Shift-Return behind letters that wait comes after them, and the letters behind it after the break.
     @Test(.timeLimit(.minutes(1))) func anEditorKeyComesAfterTheLettersBeforeIt() async throws {
         let editor = try await Editor()

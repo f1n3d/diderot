@@ -108,7 +108,9 @@ struct ActiveTextEditor: View {
                     }
                     TextInputHooks.holdsKey = { [weak model] view, key in
                         guard let model, view === model.editorTextView, model.active != nil else { return false }
-                        return model.heldKeys.take(key)
+                        // Not with a keyboard that composes letters: the first of them would go in on its own.
+                        let language = view.textInputMode?.primaryLanguage ?? ""
+                        return !["ja", "zh", "yue", "ko"].contains { language.hasPrefix($0) } && model.heldKeys.take(key)
                     }
                     // The page's selection, which the comment sheet quotes, as the toolbar's Comment button does.
                     TextInputHooks.commentsOnSelection = { [weak model] view in

@@ -219,18 +219,15 @@ final class DocumentModel {
     @ObservationIgnored private var typingSwitches = 0
     /// Since when the last of them is over: the text view may still show the line before (`showsTheLine`).
     @ObservationIgnored private var switchedAt: ContinuousClock.Instant?
-    /// Return or Backspace is on its way, and the line it goes to isn't the active one yet.
-    @ObservationIgnored private var lineIsComing = false
-    /// The user went to another block meanwhile, or ended editing: keys that wait for that line go nowhere else.
-    @ObservationIgnored private var leftBeforeTheLine = false
+    /// Return is on its way, and its new line isn't the active one yet.
+    @ObservationIgnored private var returnIsUnderway = false
     /// Keys typed meanwhile.
     @ObservationIgnored private(set) lazy var heldKeys = HeldKeys { [weak self] in
         self?.goesToAnotherLine ?? false
     } takeIn: { [weak self] in
         self?.takeInTypedText()
     } view: { [weak self] in
-        guard let self, active != nil, !leftBeforeTheLine else { return nil }
-        return editorTextView
+        self?.active == nil ? nil : self?.editorTextView
     }
     /// The active text when it last changed: a Markdown mark turns its line only when typing completed it, not when
     /// deleting what follows leaves one behind (`applyTypedShortcut`).
@@ -435,7 +432,7 @@ final class DocumentModel {
         typingSwitches -= 1
         guard typingSwitches == 0 else { return }
         switchedAt = .now
-        lineIsComing = false
+        returnIsUnderway = false
         followMovedBlocks()
         // A collaborator's change a document event brought meanwhile shows now: it waited for the key, and without another
         // event it stayed hidden. Backspace in a line the page had empty can join their words into the block before.
@@ -484,7 +481,7 @@ final class DocumentModel {
         // Only text and code: the editor's text would replace any other block (a list, quote or image) on the next key.
         guard isEditable, PMNode.editableTextTypes.contains(node.type) || node.type == "codeBlock" else { return }
         if active?.ref == ref { return }
-        if byKey { (lineIsComing, leftBeforeTheLine) = (false, false) } else { typeHeldKeys() }
+        if byKey { returnIsUnderway = false } else if !heldKeys.isTyping { typeHeldKeys() }
         if active != nil { session.commitPendingNow() }
         unmark()
         // Another block before the command's had focus: it goes nowhere.
@@ -535,26 +532,36 @@ final class DocumentModel {
         endEditing()
     }
 
-    /// The line is being left while keys wait (`HeldKeys`): they go into it, to be saved with it. Those after Return or
-    /// Backspace wait on for the line that comes, where editing goes on.
+    /// The line is being left while keys wait (`HeldKeys`): they go into it, to be saved with it. Return's new line isn't
+    /// there yet, so what was typed for it goes behind a break here.
     private func typeHeldKeys() {
-        guard !lineIsComing else { return leftBeforeTheLine = true }
         let keys = heldKeys.takeAll()
-        guard active != nil, !keys.isEmpty else { return }
+        guard let active, !keys.isEmpty else { return }
+        let index = switch cursorRequest {
+        case .start: activeText.startIndex
+        case .offset(let offset): activeText.characters.index(activeText.startIndex, offsetBy: min(offset, activeText.characters.count))
+        case .end, .point: activeText.endIndex
+        case nil: returnIsUnderway ? activeText.endIndex : insertionIndex()
+        }
+        let lineEnd: Character = active.type == "codeBlock" ? "\n" : InlineAttributedText.lineBreak
+        var before = AttributedString(activeText[..<index])
+        let after = AttributedString(activeText[index...])
+        if returnIsUnderway { before.append(AttributedString(String(lineEnd))) }
         for key in keys {
-            let index = insertionIndex(), offset = activeText.characters.distance(from: activeText.startIndex, to: index)
             switch key {
-            case .text(let text):
-                // Return makes no line any more here: a break within it.
-                let typed = String(text.map { Self.isLineEnd($0) ? InlineAttributedText.lineBreak : $0 })
-                activeText.insert(AttributedString(typed), at: index)
-                activeSelection = AttributedTextSelection(insertionPoint: activeText.characters.index(activeText.startIndex, offsetBy: offset + typed.count))
-            case .delete where offset > 0:
-                activeText.removeSubrange(activeText.characters.index(before: index)..<index)
-                activeSelection = AttributedTextSelection(insertionPoint: activeText.characters.index(activeText.startIndex, offsetBy: offset - 1))
-            case .delete, .action: break
+            case .text(let text): before.append(AttributedString(text))
+            case .delete: if !before.characters.isEmpty { before.characters.removeLast() }
+            case .action: break
             }
         }
+        // Also a Return that the page hasn't taken in yet (`activeTextChanged`).
+        while let end = before.characters.firstIndex(where: { Self.isLineEnd($0) && $0 != lineEnd }) {
+            before.characters.replaceSubrange(end...end, with: [lineEnd])
+        }
+        activeText = before + after
+        cursorRequest = nil
+        // Counted from the end: an accent typed joins the character before it.
+        activeSelection = AttributedTextSelection(insertionPoint: activeText.characters.index(activeText.endIndex, offsetBy: -after.characters.count))
         typedText = String(activeText.characters)
         session.scheduleCommit()
     }
@@ -698,7 +705,6 @@ final class DocumentModel {
     func backspaceAtStart() -> Bool {
         guard let active, active.type != "codeBlock" || activeCode.isEmpty else { return false }
         typingSwitches += 1
-        (lineIsComing, leftBeforeTheLine) = (true, false)
         Task {
             defer { typingSwitchEnded() }
             await joinBackward(active)
@@ -764,7 +770,7 @@ final class DocumentModel {
             // Right away: the editor would show the line break as a second line until the next update.
             Task.immediate {
                 typingSwitches += 1
-                (lineIsComing, leftBeforeTheLine) = (true, false)
+                returnIsUnderway = true
                 defer { typingSwitchEnded() }
                 await handleReturn(active)
             }
@@ -2651,7 +2657,7 @@ final class DocumentModel {
         let caret = combined.characters.count - tail.characters.count
         Task.immediate {
             typingSwitches += 1
-            (lineIsComing, leftBeforeTheLine) = (true, false)
+            returnIsUnderway = true
             defer { typingSwitchEnded() }
             await handleLines(active, text: combined, caret: caret, tailStaysInTitle: true)
         }
@@ -3140,7 +3146,7 @@ extension DocumentModel: EngineConnectionOwner {
     }
 
     func connectionWritesInput() async {
-        if !lineIsComing { typeHeldKeys() }
+        await heldKeys.typed()
         await flush()
     }
 
