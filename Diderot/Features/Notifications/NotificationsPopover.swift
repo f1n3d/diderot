@@ -64,7 +64,9 @@ struct NotificationsPopover: View {
         case .loaded:
             let items = store.visibleItems ?? []
             if items.isEmpty {
-                if store.unreadOnly {
+                if store.showsNextPage {
+                    nextPage.padding(40)
+                } else if store.unreadOnly {
                     ContentUnavailableView("No unread notifications", systemImage: "bell", description: Text("You're all caught up."))
                         .padding(.vertical, 8)
                 } else {
@@ -73,22 +75,27 @@ struct NotificationsPopover: View {
                 }
             } else {
                 // `List` (not a stack) for swiping; the popover grows with it up to a maximum height, then it scrolls.
-                List(items) { notification in
-                    Button {
-                        open(notification)
-                    } label: {
-                        NotificationRow(notification: notification, baseURL: session.server?.url)
-                    }
-                    .buttonStyle(.plain)
-                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-                    .accessibilityIdentifier("notification-\(notification.id)")
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        if notification.isUnread {
-                            Button("Mark as Read", systemImage: "envelope.open") {
-                                Task { await store.markRead(notification) }
-                            }
-                            .tint(.accentColor)
+                List {
+                    ForEach(items) { notification in
+                        Button {
+                            open(notification)
+                        } label: {
+                            NotificationRow(notification: notification, baseURL: session.server?.url)
                         }
+                        .buttonStyle(.plain)
+                        .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                        .accessibilityIdentifier("notification-\(notification.id)")
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            if notification.isUnread {
+                                Button("Mark as Read", systemImage: "envelope.open") {
+                                    Task { await store.markRead(notification) }
+                                }
+                                .tint(.accentColor)
+                            }
+                        }
+                    }
+                    if store.showsNextPage {
+                        nextPage.listRowSeparator(.hidden)
                     }
                 }
                 .listStyle(.plain)
@@ -99,6 +106,11 @@ struct NotificationsPopover: View {
                 .refreshable { await store.loadList() }
             }
         }
+    }
+
+    private var nextPage: some View {
+        BaseMoreRows(cursor: store.nextPage?.id, failed: store.nextPageFailed) { await store.loadNextPage() }
+            .frame(maxWidth: .infinity)
     }
 
     private func open(_ notification: ActivityNotification) {
