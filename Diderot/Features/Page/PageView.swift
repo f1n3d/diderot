@@ -405,7 +405,11 @@ struct PageView: View {
         }
         .onChange(of: titleEdit.text) { old, _ in
             // Only while the user types: a title shown with a line break would otherwise be saved without it.
-            if titleFocused, titleEdit.takeReturn(after: old) { titleFocused = false }
+            if titleFocused, titleEdit.isTyped, titleEdit.takeReturn(after: old) { titleFocused = false }
+        }
+        // The app sends kept titles on its own (back online, back in the app): sent, this page's no longer waits.
+        .onChange(of: changes.version) { _, _ in
+            if titleEdit.unsent != nil { Task { await showUnsentTitle() } }
         }
         .onAppear {
             isOnScreen = true

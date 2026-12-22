@@ -26,4 +26,24 @@ struct PageTitleEditTests {
         edit.show(page, typing: true)
         #expect(edit.text == "Getippt")
     }
+
+    /// With the cursor in it but nothing typed, the field takes a newer title: left again, it sent the older one over it.
+    @Test func aTitleOnlyFocusedTakesTheNewerOne() throws {
+        func page(_ title: String) throws -> Page { try JSONDecoder().decode(Page.self, from: Data(#"{"id": "p1", "title": "\#(title)"}"#.utf8)) }
+        let edit = PageTitleEdit()
+        edit.show(try page("Alt"), typing: false)
+        edit.show(try page("Neu"), typing: true)
+        #expect(edit.text == "Neu" && !edit.isTyped)
+    }
+
+    /// A title saved in the middle of typing (the app went to the background) comes back trimmed: the space just typed
+    /// stays, or the next word joins the one before.
+    @Test func aSpaceJustTypedStays() throws {
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id": "p1", "title": "Neu"}"#.utf8))
+        let edit = PageTitleEdit()
+        edit.show(page, typing: false)
+        edit.text = "Neu "
+        edit.show(page, typing: true)
+        #expect(edit.text == "Neu ")
+    }
 }

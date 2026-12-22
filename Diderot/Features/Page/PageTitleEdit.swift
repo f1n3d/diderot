@@ -8,6 +8,10 @@ import DocmostKit
 final class PageTitleEdit {
     /// The title field's text.
     var text = ""
+    /// The text it was last given to show, or saved.
+    private var shown = ""
+    /// Whether the person changed it since.
+    var isTyped: Bool { text != shown }
     /// A title the server didn't get yet.
     private(set) var unsent: String?
     /// Title whose save is running: a focus loss right after leaving the page would send it a second time.
@@ -20,9 +24,18 @@ final class PageTitleEdit {
 
     /// The page's title, or the one on its way to it or waiting to go; not while one is being typed. A page that loads
     /// again while a rename is on its way (an icon set meanwhile) still has the older title: shown, a focus loss would
-    /// send it over the rename.
+    /// send it over the rename. `typing`: the cursor is in the field, which still takes a newer title until it is typed
+    /// in; left unchanged, it sent the older one over it.
     func show(_ page: Page, typing: Bool) {
-        if !typing { text = saving ?? unsent ?? page.title ?? "" }
+        show(saving ?? unsent ?? page.title ?? "", typing: typing)
+    }
+
+    private func show(_ title: String, typing: Bool) {
+        guard !typing || !isTyped else { return }
+        // Saved while still being typed (the app went to the background), it comes back trimmed: the space just typed stays.
+        guard !typing || title != text.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        text = title
+        shown = title
     }
 
     /// Return in the field (it takes it as a line break, being vertical) ends the title (`SingleLineInput`): a pasted
@@ -51,6 +64,7 @@ final class PageTitleEdit {
             return Task { await session.keepUnsentTitle(trimmed, pageId: page.id, spaceId: page.spaceId, in: pageSession.unsentChanges) }
         }
         saving = trimmed
+        shown = text
         latest += 1
         let id = latest
         let previous = queue
@@ -93,17 +107,18 @@ final class PageTitleEdit {
         return task
     }
 
-    /// Shows the page's kept title, and sends it right away if the server answers again. Returns whether it went out:
-    /// the page then loads again, with it. `consented`: the lock the person chose to edit the page through, if any; a
-    /// verified page's title waits for it (`AppSession.sendUnsentTitles`).
+    /// Shows the page's kept title, and sends it right away if the server answers again. Returns whether it went out, now
+    /// or meanwhile with the app's own send: the page then loads again, with it. `consented`: the lock the person chose to
+    /// edit the page through, if any; a verified page's title waits for it (`AppSession.sendUnsentTitles`).
     func showUnsent(of page: Page?, consented: PageVerification.Lock?, typing: () -> Bool, isOffline: () -> Bool,
                     session: AppSession, changes: ContentChanges, report: (String) -> Void) async -> Bool {
         guard let page, let kept = await session.unsentTitle(pageId: page.id) else {
-            unsent = nil
-            return false
+            // Shown as waiting until now, it is still the field's text: left there, it went out again over a later rename.
+            defer { unsent = nil }
+            return unsent != nil
         }
         unsent = kept
-        if !typing() { text = kept }
+        show(kept, typing: typing())
         guard !isOffline() else { return false }
         let sent = await session.sendUnsentTitles(consented: consented.map { [page.id: $0] } ?? [:])
         // Every kept title goes, not only this page's: one change for all their spaces, or views see only the last one.
