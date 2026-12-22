@@ -3122,6 +3122,13 @@ import XCTest
                 Thread.sleep(forTimeInterval: 1.2)
             }
             editor.typeText("Vor\(kind)\(stamp)")
+            if kind == "table" {
+                // Also by its own row, as the other blocks with text in them (test122, test123).
+                insert()
+                deleteThroughBar(app, kind)
+                XCTAssertTrue(button.waitForNonExistence(timeout: 8), "“Delete table” leaves the table")
+                editor = edit(app, blockContaining: "Vor\(kind)\(stamp)")
+            }
             insert()
             tapToolbarButton(app, "editor-delete")
             XCTAssertTrue(labeled(app, question).waitForExistence(timeout: 5), "The trash doesn't say that it deletes the \(kind)")
@@ -3138,6 +3145,7 @@ import XCTest
                 backspace()
                 XCTAssertFalse(app.buttons["editor-block-type"].exists, "Backspace in the toggle's empty content doesn't go to its title")
             case "columns":
+                finishEditing(app)
                 _ = appendParagraph(app)
                 XCTAssertFalse(button.exists, "The new line isn't below the columns")
                 // Another empty line may stand in between: the page ends with one.

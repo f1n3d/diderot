@@ -2758,6 +2758,17 @@ final class DocumentModel {
         return path == active.ref.path ? active.ref : node(at: path).map { NodeRef(path: path, node: $0) }
     }
 
+    /// The bar's trash, once its question is answered, which named a block of `type`: what it takes now, as a collaborator
+    /// may have moved that block since. Another kind of block stays.
+    func trash(_ type: String?) async {
+        guard let target = trashTarget, target.type == type else { return }
+        // As from the table's own row.
+        if type == "table" { return await editTable(.deleteTable) }
+        // Of a block around the line, what was typed goes in first: Undo then brings all of it back.
+        if target != active?.ref { deactivate() }
+        await delete(target)
+    }
+
     func delete(_ ref: NodeRef) async {
         guard let engine else { return }
         // Otherwise a pending commit would write into the deleted block and show an error.

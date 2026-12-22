@@ -2653,6 +2653,29 @@ struct DocumentModelTests {
         #expect(model.trashTarget == NodeRef(path: [0, 0, 0], id: "a"))
     }
 
+    /// The trash deletes the block its question named where that block is by then: a collaborator's line above the columns
+    /// moved them. No other kind of block: they typed into the second column, and nothing but the line would go.
+    @Test func theTrashDeletesWhatItsQuestionNamed() async throws {
+        func line(_ id: String, _ text: String? = nil) -> PMNode {
+            PMNode(type: "paragraph", attrs: ["id": .string(id)], content: text.map { [PMNode(type: "text", text: $0)] })
+        }
+        func columns(_ first: PMNode...) -> PMNode {
+            PMNode(type: "columns", content: [PMNode(type: "column", content: first), PMNode(type: "column", content: [line("b")])])
+        }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [columns(line("a"))]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0, 0, 0], node: line("a")), node: line("a"))
+        let asked = model.trashTarget?.type
+        engine.sendDocument(PMNode(type: "doc", content: [line("n", "Neu"), columns(line("a"), line("c", "Dazu"))]))
+        await model.trash(asked)
+        #expect(engine.deleted.isEmpty)
+
+        engine.sendDocument(PMNode(type: "doc", content: [line("n", "Neu"), columns(line("a"))]))
+        await model.trash(asked)
+        #expect(engine.deleted == [.path([1], type: "columns")])
+        #expect(model.active == nil)
+    }
+
     /// Backspace in an empty line after a divider marks the divider first, as the web selects it, and the line stays with
     /// the keyboard: nothing goes to the engine. The next Backspace names it, the engine removes it, and the line, moved up
     /// into its place, stays the block being edited (Engine/tools/keys-check.ts).
