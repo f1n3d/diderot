@@ -207,14 +207,18 @@ class ChildOrder {
     return false;
   }
 
-  /** Deletes `count` children from `index` of the shown order; false where the binding deletes by Yjs index as before. */
-  delete(parent: Y.XmlFragment, index: number, count: number): boolean {
+  /**
+   * Deletes `count` children from `index` of the shown order; false where the binding deletes by Yjs index as before.
+   * `children`: the ones the binding compared, where it knows them. Within one change two footnotes can share an id, and
+   * looked up by it, a note went whose reference stayed.
+   */
+  delete(parent: Y.XmlFragment, index: number, count: number, children?: Child[]): boolean {
     const order = this.deletionOrder(parent);
     if (!order) return false;
     if (!Number.isInteger(index) || !Number.isInteger(count) || index < 0 || count < 0 || index + count > order.length) {
       throw new RangeError(`no children ${index}…${index + count} of ${order.length} to delete`);
     }
-    const doomed = order.slice(index, index + count);
+    const doomed = children ?? order.slice(index, index + count);
     if (!this.isOrderedRow(parent)) {
       this.doc.transact(() => deleteRuns(parent, doomed));
       return true;
