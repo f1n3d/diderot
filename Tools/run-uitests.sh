@@ -75,6 +75,8 @@ else
   # where it is on: the simulator turned it back on once during a run of the editor area, and not in the next one;
   # what did it wasn't found. Only written when it is on, so the simulator hears of no change while it stays off.
   xcrun simctl bootstatus "$UDID" -b > /dev/null
+  # iOS's default, "large", on a new simulator puts what test33 and test67 look for below the screen or under a bar.
+  xcrun simctl ui "$UDID" content_size medium
   keyboard_stays_up() {
     [ "$(xcrun simctl spawn "$UDID" defaults read com.apple.keyboard.preferences AutomaticMinimizationEnabled 2> /dev/null)" != 0 ] || return 0
     xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool NO &&

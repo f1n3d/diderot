@@ -173,7 +173,7 @@ DOCMOST_DEBUG_PAGE=<pageId> DOCMOST_DEBUG_EDIT="Neuer Absatz" Tools/run-sim.sh
 # Zwei Clients" (a PDF between two paragraphs), and on Docmost 0.98.1 the page "Fixture: Spaltenreihenfolge", whose
 # table shows its columns in another order (Engine/tools/seed-child-order.ts writes it as a collab client). It also stands in for a colleague: a test writes a page update into the
 # folder DOCMOST_UITEST_COLLEAGUE, and the script sends it as another client. On a simulator it turns the keyboard's
-# automatic minimization off, so the on-screen keyboard stays up while a test types.
+# automatic minimization off, so the on-screen keyboard stays up while a test types, and sets the text size to medium.
 # With it up, iOS doesn't pass the first ⌘ key the text view handles itself (⌘Z, ⌘B) after a launch on: a test repeats
 # such a key until its effect shows (test2, test101).
 Tools/run-uitests.sh
