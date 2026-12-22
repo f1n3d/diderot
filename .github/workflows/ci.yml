@@ -1,7 +1,7 @@
-# Checks the editor engine against Docmost's document format and the project files, runs the DocmostKit tests and builds
-# the app with its unit and UI tests, for every pull request to main and every push to main. The app's tests run on the
-# Mac (README.md › How a change goes in): the UI tests need the local dev Docmost instance, and the unit tests stalled
-# GitHub's runner (the build step says how).
+# Checks the editor engine against Docmost's document format and the project files, for every pull request to main and
+# every push to main. On Linux: GitHub had no Mac to run it for hours on December 22, 2026. What needs a Mac runs on ours
+# before the merge (Tools/check-app.sh, README.md › How a change goes in): the build of the app, its unit tests, the
+# DocmostKit tests and the UI tests.
 # Actions are pinned to a commit (Dependabot proposes updates, .github/dependabot.yml).
 name: CI
 
@@ -23,18 +23,12 @@ permissions:
 
 jobs:
   tests:
+    # The name main's ruleset asks for, from when this job built the app and ran its unit tests.
     name: Build and unit tests
-    runs-on: xcode-27
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Select Xcode 27.3
-        run: |
-          # The image defaults to Xcode 27.1; development uses 27.3.
-          xcode=$(ls -d /Applications/Xcode_27.3*.app 2>/dev/null | head -1)
-          if [ -n "$xcode" ]; then sudo xcode-select --switch "$xcode"; fi
-          xcodebuild -version
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -77,59 +71,14 @@ jobs:
           ROUNDS=300 corepack pnpm run compare-order
 
       - name: Project checks
-        # Tools/check-project.sh: translations, project.yml against the Xcode project, shellcheck. The tools in the versions
-        # it was last run with on the Mac (xcodegen --version, shellcheck --version), checked against their release files.
+        # Tools/check-project.sh, without the Xcode project, which needs a Mac: translations, sheets, dev tools, shellcheck.
+        # shellcheck in the version it was last run with on the Mac (shellcheck --version), checked against its release file.
         env:
-          XCODEGEN_VERSION: "2.47.0"
-          XCODEGEN_SHA256: 6ef12a3ef5327c2c713397f46d9160550f8b1cdc5c925cd884d65c77c9f696cd
           SHELLCHECK_VERSION: v0.11.0
-          SHELLCHECK_SHA256_AARCH64: 56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79
-          SHELLCHECK_SHA256_X86_64: 3c89db4edcab7cf1c27bff178882e0f6f27f7afdf54e859fa041fca10febe4c6
+          SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
         run: |
-          tools="$RUNNER_TEMP/tools"
-          mkdir -p "$tools"
-          curl -fsSL -o "$tools/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
-          echo "$XCODEGEN_SHA256  $tools/xcodegen.zip" | shasum -a 256 -c
-          unzip -q "$tools/xcodegen.zip" -d "$tools"
-          if [ "$(uname -m)" = arm64 ]; then arch=aarch64 sum=$SHELLCHECK_SHA256_AARCH64; else arch=x86_64 sum=$SHELLCHECK_SHA256_X86_64; fi
-          curl -fsSL -o "$tools/shellcheck.tar.xz" \
-            "https://github.com/koalaman/shellcheck/releases/download/$SHELLCHECK_VERSION/shellcheck-$SHELLCHECK_VERSION.darwin.$arch.tar.xz"
-          echo "$sum  $tools/shellcheck.tar.xz" | shasum -a 256 -c
-          tar -xJf "$tools/shellcheck.tar.xz" -C "$tools"
-          PATH="$tools/xcodegen/bin:$tools/shellcheck-$SHELLCHECK_VERSION:$PATH" Tools/check-project.sh
-
-      - name: DocmostKit tests
-        run: swift test --package-path Packages/DocmostKit
-
-      - name: App and unit tests build
-        # No certificate on the runner: ad-hoc signing ("Sign to Run Locally") is enough for the simulator. Built, not run:
-        # the unit tests run on the Mac. Here the simulator stalled the whole runner in 9 of 21 runs on December 19 and 20,
-        # 2026, so badly that the step's own time limit didn't fire and GitHub kept no log (BACKLOG.md).
-        run: >
-          xcodebuild build-for-testing
-          -project Diderot.xcodeproj
-          -scheme Diderot
-          -destination "platform=iOS Simulator,name=iPhone 18 Pro,OS=27.0"
-          -derivedDataPath "$RUNNER_TEMP/DerivedData"
-          -enableCodeCoverage YES
-          CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
-
-      - name: Strings in the catalog
-        # Every key the app's code uses is in the String Catalog: Tools/check-project.sh checks those for German, but one
-        # never imported (xcodebuild -exportLocalizations, Tools/localize.py --import) shows in English in the German
-        # interface. From the strings the test build extracted (SWIFT_EMIT_LOC_STRINGS), so no second build.
-        run: python3 Tools/localize.py --unimported "$RUNNER_TEMP/DerivedData"
-
-      - name: UI tests build
-        # The UI tests run only on the Mac, against the dev instance (Tools/run-uitests.sh), so a change that broke their
-        # build passed CI. Built, not run, on the app built above: with the same code coverage, else the app is compiled
-        # again. After the strings check, which reads the strings the app's build extracted.
-        run: >
-          xcodebuild build-for-testing
-          -project Diderot.xcodeproj
-          -scheme DiderotUI
-          -destination "platform=iOS Simulator,name=iPhone 18 Pro,OS=27.0"
-          -derivedDataPath "$RUNNER_TEMP/DerivedData"
-          -enableCodeCoverage YES
-          CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
-
+          curl -fsSL -o "$RUNNER_TEMP/shellcheck.tar.xz" \
+            "https://github.com/koalaman/shellcheck/releases/download/$SHELLCHECK_VERSION/shellcheck-$SHELLCHECK_VERSION.linux.x86_64.tar.xz"
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/shellcheck.tar.xz" | sha256sum -c
+          tar -xJf "$RUNNER_TEMP/shellcheck.tar.xz" -C "$RUNNER_TEMP"
+          PATH="$RUNNER_TEMP/shellcheck-$SHELLCHECK_VERSION:$PATH" Tools/check-project.sh

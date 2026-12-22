@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # The project checks CI runs besides the tests (.github/workflows/ci.yml), to run here first:
 #   - every key in the String Catalog has German or is marked "Don't Translate"
-#   - Diderot.xcodeproj is what xcodegen makes of project.yml
+#   - Diderot.xcodeproj is what xcodegen makes of project.yml (on a Mac only: Tools/check-app.sh)
 #   - sheets, full-screen covers and popovers open links as the page does (`linkSheet` and its siblings)
 #   - the dev tools keep passwords and tokens off command lines (Tools/dev_api.py), and its tests pass
 #   - the shell scripts pass shellcheck
-# Needs xcodegen and shellcheck (Homebrew); CI pins the versions this was last run with.
+# Needs xcodegen and shellcheck (Homebrew); CI pins the shellcheck version this was last run with.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 python3 Tools/localize.py --missing
 
 # Generated in place, so its paths stay those of the repository; git then shows any difference.
-xcodegen generate --quiet
+if [ "$(uname)" = Darwin ]; then xcodegen generate --quiet; fi
 if [ -n "$(git status --porcelain -- Diderot.xcodeproj)" ]; then
   git status --short -- Diderot.xcodeproj
   echo "Diderot.xcodeproj differs from what xcodegen makes of project.yml: run xcodegen generate and commit the result." >&2

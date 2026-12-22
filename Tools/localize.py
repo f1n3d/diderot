@@ -74,8 +74,8 @@ def missing(catalog):
 def extracted(build):
     """The keys the compiler took from the app's code for this catalog: the `*.stringsdata` files every build writes
     (SWIFT_EMIT_LOC_STRINGS in project.yml), the app's own, not its tests'. A key there that isn't in the catalog never got
-    imported, so the German interface shows it in English. From a clean build, as in CI: an old DerivedData can still
-    hold the strings of a file that is gone."""
+    imported, so the German interface shows it in English. From a clean build, as Tools/check-app.sh makes one: an old
+    DerivedData can still hold the strings of a file that is gone."""
     keys = {}
     for path in Path(build).rglob("*.stringsdata"):
         if "/Diderot.build/Objects-normal/" not in path.as_posix():
