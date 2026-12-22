@@ -1000,13 +1000,17 @@ final class DocumentModel {
     }
 
     /// A tap on an image, a video or a diagram selects it, as the web's editor does: the keyboard goes, and the block
-    /// shows the mark's frame and its menu (`BlockMenu`). Nothing to announce: the menu follows the block for VoiceOver.
+    /// shows the mark's frame and its menu (`BlockMenu`). The menu follows the block for VoiceOver, but in a table, which
+    /// shows it over itself, the table.
     func selectBlock(_ path: [Int]) {
         guard isEditable else { return }
         deactivate()
         guard markedBlockPath != path else { return }
         markedBlockPath = path
         markedBlock = node(at: path)
+        if document.ancestorPath(of: path, types: ["table"]) != nil {
+            AccessibilityNotification.Announcement(String(localized: "Block selected. Its menu follows the table.")).post()
+        }
     }
 
     /// A tap on the page's empty space takes the selection away, and its menu.
@@ -1117,9 +1121,10 @@ final class DocumentModel {
         }
         let inPlace = location == .topLevel || location == .container
         // Blocks only where the engine says they fit, where `perform` puts them; all of them until it answered.
-        if let answers = activeAnswers {
-            let fitting = !inPlace || slashQuery == nil ? answers.afterTopLevel
-                : lineIsEmptyButForTheQuery ? answers.inPlaceOfBlock : answers.afterBlock
+        if let answers = activeAnswers, let here = fittingAtLine {
+            let fitting = if slashQuery != nil, inPlace { here }
+                else if slashQuery != nil, location == .tableCell { here.union(answers.afterTopLevel) }
+                else { answers.afterTopLevel }
             commands.removeAll { command in command.blockType.map { !fitting.contains($0) } ?? false }
         }
         // Columns hold columns, but the app puts none into a column.
@@ -1127,6 +1132,12 @@ final class DocumentModel {
             commands.removeAll { if case .columns = $0 { true } else { false } }
         }
         return commands
+    }
+
+    /// The block types that "/" can put at the active line, as the engine says: in its place or after it. Nil until it
+    /// answered.
+    private var fittingAtLine: Set<String>? {
+        activeAnswers.map { lineIsEmptyButForTheQuery ? $0.inPlaceOfBlock : $0.afterBlock }
     }
 
     /// The active line holds only the "/query": a block from the menu replaces it (`insertBlocks`).
@@ -1192,7 +1203,7 @@ final class DocumentModel {
     }
 
     /// Runs a menu item. From "/", block types convert the block where allowed and new blocks go `.replaceOrAfter` at
-    /// top level and in containers; otherwise (and from "+") `.afterTopLevel`.
+    /// top level, in containers and in a table cell that holds them; otherwise (and from "+") `.afterTopLevel`.
     func perform(_ command: InsertCommand) {
         guard isEnabled(command) else { return }
         guard let active else {
@@ -1200,6 +1211,14 @@ final class DocumentModel {
             return
         }
         let fromSlash = slashQuery != nil
+        let location = insertLocation(of: active)
+        // A cell holds no divider, no columns and no table: they go below the table. So do columns, tabs and a table from a
+        // callout in a cell, which would hold them: the bar has one table's actions, and the app puts no columns in a column.
+        let fits = switch location {
+        case .topLevel, .container: true
+        case .tableCell: command.blockType.map { fittingAtLine?.contains($0) == true && !["table", "columns", "tabs"].contains($0) } ?? false
+        default: false
+        }
         let offset = fromSlash ? removeSlashQuery() : cursorOffset()
         slashQuery = nil
         slashOffset = nil
@@ -1208,9 +1227,7 @@ final class DocumentModel {
             insertInline(command, at: offset)
             return
         }
-        let location = insertLocation(of: active)
-        let placement: BlockPlacement = fromSlash && (location == .topLevel || location == .container)
-            ? .replaceOrAfter(active.ref) : .afterTopLevel(active.ref)
+        let placement: BlockPlacement = fromSlash && fits ? .replaceOrAfter(active.ref) : .afterTopLevel(active.ref)
         if let template = command.conversionTemplate {
             if fromSlash, conversionTemplates.contains(template) {
                 convertActive(to: template)
@@ -1827,13 +1844,18 @@ final class DocumentModel {
     func insertBlocks(_ nodes: [PMNode], placement: BlockPlacement, focus: InsertFocus?) async -> EngineResult {
         guard let engine else { return .unavailable }
         guard !nodes.isEmpty else { return .applied }
+        // Not the footnotes, which can be at a gone block's place: nothing goes after them, and without an anchor the blocks
+        // go before them.
+        func block(at path: [Int]) -> NodeRef? {
+            node(at: path).flatMap { $0.type == "footnotes" ? nil : NodeRef(path: path, node: $0) }
+        }
         var anchor: NodeRef?
         switch placement {
         case .replaceOrAfter(let ref):
-            anchor = document.locate(ref).map { NodeRef(path: $0.path, node: $0.node) }
+            // Its line gone meanwhile (an upload's): beside the block it was in, as `.afterTopLevel`, not at the page's end.
+            anchor = block(at: document.locate(ref)?.path ?? topLevelPath(of: ref))
         case .afterTopLevel(let ref):
-            let top = topLevelPath(of: ref)
-            anchor = node(at: top).map { NodeRef(path: top, node: $0) }
+            anchor = block(at: topLevelPath(of: ref))
         case .end:
             // The empty paragraph the editor keeps at the end becomes the new paragraph; other blocks go before it.
             // Never replaced: this copy can lag behind the engine, and a collaborator may just have typed there.

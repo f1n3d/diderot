@@ -662,6 +662,33 @@ PY
 [ -n "$MATH_PAGE" ] || echo "No page for the formula test"
 export TEST_RUNNER_DOCMOST_UITEST_MATH_PAGE="$MATH_PAGE"
 
+# The page of the slash menu in a table cell (EditorUITests test125), "Fixture: Zellenmenü" under "Fixtures", its content
+# made anew each run: a table with the cells "Zelle<stamp>" and "Liste<stamp>" between two lines.
+CELL_PAGE=$(python3 - "$PAGE" "$STAMP" <<'PY' || true
+import sys
+from dev_api import session
+call = session().call
+space, stamp = call("pages/info", {"pageId": sys.argv[1]})["spaceId"], sys.argv[2]
+def child(title, parent=None):
+    pages = call("pages/sidebar-pages", {"spaceId": space, **({"pageId": parent} if parent else {}), "limit": 100})["items"]
+    return next((page for page in pages if page["title"] == title), None)
+root = child("Fixtures")
+if root is None:
+    sys.exit("No page \"Fixtures\" (Tools/seed-fixtures.py)")
+title = "Fixture: Zellenmenü"
+page = child(title, root["id"]) or call("pages/create", {"spaceId": space, "parentPageId": root["id"], "title": title})
+paragraph = lambda value: {"type": "paragraph", "content": [{"type": "text", "text": value}]}
+cell = lambda value: {"type": "tableCell", "attrs": {"colspan": 1, "rowspan": 1}, "content": [paragraph(value)]}
+blocks = [paragraph("Über der Tabelle"),
+          {"type": "table", "content": [{"type": "tableRow", "content": [cell("Zelle" + stamp), cell("Liste" + stamp)]}]},
+          paragraph("Unter der Tabelle")]
+call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content": blocks}, "operation": "replace", "format": "json"})
+print(page["id"])
+PY
+)
+[ -n "$CELL_PAGE" ] || echo "No page for the table cell test"
+export TEST_RUNNER_DOCMOST_UITEST_CELL_PAGE="$CELL_PAGE"
+
 # The pages of the rename tests (HomeUITests test47, test48, test51) under "Fixtures", one each, named back each run
 # (also after a run that renamed one to "Umbenennen47x<stamp>") and updated now, which keeps them near the top of
 # Recently Updated: first in a short run, below the pages the tests before them update in a whole run (the tests scroll
@@ -745,7 +772,7 @@ case "${AREA:-}" in
   "") ;;
   schnell) ONLY="$E/test1_TapParagraphTypeAndBold,$E/test5_ReturnAndBackspace,$E/test6_CreatePageFromSpace,$E/test8_TableInsertRow,$E/test9_SlashCommandQuote,$E/test42_EditAfterReturningToPage,HomeUITests/test19_SearchTabShowsHomeThenResults,HomeUITests/test50_TrashConfirmationAtRow,BaseUITests/test22_BasePageFromTree,BaseUITests/test25_BaseKanbanColumnsAndCard" ;;
   editor) ONLY="$E/test1_TapParagraphTypeAndBold,$E/test2_AddParagraphTypeAndBold,$E/test3_TapListItemAndType,$E/test4_NavigateAndEdit,$E/test5_ReturnAndBackspace,$E/test87_ReturnAtLineStartKeepsText,$E/test10_MentionPage,$E/test14_LongTypingKeepsCaretVisible,$E/test15_ToolbarActions,$E/test16_ExitListKeepsKeyboard,$E/test17_BackspaceAfterTableKeepsKeyboard,$E/test59_ReturnKeepsPagePosition,$E/test60_NewItemStartsWithCapital,$E/test61_VoiceOverEditsInTheBlock,$E/test42_EditAfterReturningToPage,$E/test44_BackspaceJoinsListItems,$E/test88_TrashDeletesListItem,$E/test90_BackspaceLeavesCodeAndList,$E/test92_IndentAndOutdentListItems,$E/test93_BackspaceLeavesQuoteCalloutAndToggle,$E/test117_BackspaceRemovesTheBlockBefore,$E/test94_MarkdownMarksTurnLines,$E/test95_FormatMenuOffersOnlyKeptFormats,$E/test96_EmptyLineShowsPlaceholder,$E/test97_AlignAndIndentParagraph,$E/test98_TextAndHighlightColors,$E/test99_HardwareKeysAsOnTheWeb,$E/test100_ArrowsMoveBetweenBlocks,$E/test101_SystemUndoThroughTheHistory,$E/test102_NestedReturnAndBackspaceAfterList,$E/test104_ToggleKeyWrapsTheLine,$E/test52_TapPlacesCaret,$E/test53_TableCellGrows,$E/test68_CalloutGrowsWithItsText,$E/test54_EmptyItemSplitsList,$E/test55_HeadingLeavesList,$E/test56_EmptyLineLeavesQuote,$E/test74_PastePageLink,$E/test83_PasteLines,$E/test75_LongPressWhileEditingBelongsToTheText,$E/test58_NewerServerOpensPagesReadOnly,$E/test106_PageShowsTheEngineAsAVisiblePage" ;;
-  bloecke) ONLY="$E/test7_DragBlock,$E/test91_ListItemsMoveAndDuplicateAlone,$E/test8_TableInsertRow,$E/test80_TableToolbar,$E/test9_SlashCommandQuote,$E/test13_TableRowsCentered,$E/test34_InsertMenuListsWebCommands,$E/test35_InlineCommands,$E/test36_BlockCommands,$E/test37_Columns,$E/test38_SyncedBlocks,$E/test39_PlusMenusAndDatabase,$E/test40_CodeBlockLanguage,$E/test63_SwitchBetweenTextAndCode,$E/test89_KeyboardBarDeletesListAndCode,$E/test116_BlocksInACalloutDeleteOnTheirOwn,$E/test118_ImageMenu,$E/test119_VideoAndDiagramMenus,$E/test120_FileAndEmbedMenus,$E/test121_LineListAndCardMenus,$E/test122_ContainerActionsInTheKeyboardBar,$E/test123_BoxActionsInTheKeyboardBar,$E/test124_FormulaEditorAndYouTubeMenu,$E/test41_ToggleContent,$E/test43_ReturnInToggleTitle,$E/test45_CollapseToggle,$E/test46_EditAfterOpeningEmbed,$E/test69_Tabs,$E/test73_TabDrag,$E/test70_SubpagesSort,$E/test72_PasteIntegrationLink,$E/test84_PreviewStaysOpenWhenABlockComesInAbove,$E/test103_CalloutIcon,$E/test109_Dates,$E/test113_ColumnOrderOfDocmost0981" ;;
+  bloecke) ONLY="$E/test7_DragBlock,$E/test91_ListItemsMoveAndDuplicateAlone,$E/test8_TableInsertRow,$E/test80_TableToolbar,$E/test9_SlashCommandQuote,$E/test13_TableRowsCentered,$E/test34_InsertMenuListsWebCommands,$E/test35_InlineCommands,$E/test36_BlockCommands,$E/test37_Columns,$E/test38_SyncedBlocks,$E/test39_PlusMenusAndDatabase,$E/test40_CodeBlockLanguage,$E/test63_SwitchBetweenTextAndCode,$E/test89_KeyboardBarDeletesListAndCode,$E/test116_BlocksInACalloutDeleteOnTheirOwn,$E/test118_ImageMenu,$E/test119_VideoAndDiagramMenus,$E/test120_FileAndEmbedMenus,$E/test121_LineListAndCardMenus,$E/test122_ContainerActionsInTheKeyboardBar,$E/test123_BoxActionsInTheKeyboardBar,$E/test124_FormulaEditorAndYouTubeMenu,$E/test125_SlashInATableCell,$E/test41_ToggleContent,$E/test43_ReturnInToggleTitle,$E/test45_CollapseToggle,$E/test46_EditAfterOpeningEmbed,$E/test69_Tabs,$E/test73_TabDrag,$E/test70_SubpagesSort,$E/test72_PasteIntegrationLink,$E/test84_PreviewStaysOpenWhenABlockComesInAbove,$E/test103_CalloutIcon,$E/test109_Dates,$E/test113_ColumnOrderOfDocmost0981" ;;
   seiten) ONLY="$E/test6_CreatePageFromSpace,$E/test11_TreeDragToTop,$E/test79_TreeDropZones,$E/test32_FindOnPage,$E/test107_FindCentersAMatchDeepInALongList,$E/test108_FindAsksAgainForABlockThatWasntBuilt,$E/test33_Comments,$E/test105_ShowOnPageAboveTheKeyboard,$E/test64_LinksLeaveTheAppAsInABrowser,$E/test66_WebLayoutStaysOnThePage,$E/test67_WebEditorStaysOnTheServer,$E/test49_HistoryVersionShowsImage,$E/test81_ImageViewer,$E/test62_PageEditableWhenBackOnline,$E/test71_CommentLink,$E/test76_PresentationMode,$E/test77_PageAttachments,$E/test78_Templates,$E/test110_TemplateFields,$E/test111_PageCover,$E/test85_AppendNoteKeptAcrossLaunches,$E/test86_AppendNoteRefusedOnAPageWithFootnotes,HomeUITests" ;;
   datenbanken) ONLY="BaseUITests" ;;
   server) ONLY="ServerUITests" ;;
@@ -1633,6 +1660,26 @@ sys.exit(0 if report([
      boxes == ["columns", "columns"]),
     ("EditorUITests/test124_FormulaEditorAndYouTubeMenu", "Formula: the copy left, changed, the YouTube block duplicated " + str(found),
      found == [("mathBlock", "x_{" + stamp + "}+1"), video, video]),
+]) else 1)
+PY
+fi
+
+# The slash menu in a table cell (EditorUITests test125): on "Fixture: Zellenmenü" the formula is in the first cell after
+# its text, the subpages and the copy their menu made in the second, and the divider below the table.
+if [ -n "$CELL_PAGE" ]; then
+  python3 - "$CELL_PAGE" <<'PY' || CHECKS_FAILED=1
+import sys
+from dev_api import session
+from uitest_checks import report
+blocks = (session().call("pages/info", {"pageId": sys.argv[1], "format": "json"}).get("content") or {}).get("content") or []
+def filled(nodes):
+    return [n.get("type") for n in nodes or [] if n.get("type") != "paragraph" or n.get("content")]
+table = next((b for b in blocks if b.get("type") == "table"), {})
+cells = [filled(c.get("content")) for row in table.get("content") or [] for c in row.get("content") or []]
+test = "EditorUITests/test125_SlashInATableCell"
+sys.exit(0 if report([
+    (test, "Table cell: the formula and the subpages are in their cells " + str(cells), cells == [["paragraph", "mathBlock"], ["paragraph", "subpages", "subpages"]]),
+    (test, "Table cell: the divider is below the table " + str(filled(blocks)), filled(blocks) == ["paragraph", "table", "horizontalRule", "paragraph"]),
 ]) else 1)
 PY
 fi
