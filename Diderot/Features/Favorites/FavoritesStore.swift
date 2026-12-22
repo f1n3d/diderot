@@ -89,37 +89,40 @@ final class FavoritesStore {
         spaceIds = Set(favorites.compactMap { $0.favoriteType == .space ? $0.spaceId : nil })
     }
 
+    /// A tap while the star's last change is on its way does nothing: of two changes the server didn't take, the second
+    /// put back the star the first had only shown.
     func togglePage(_ pageId: String) async {
-        guard session.client != nil else { return }
+        guard session.client != nil, togglingPages.insert(pageId).inserted else { return }
         let wasFavorite = pageIds.contains(pageId)
         if wasFavorite { pageIds.remove(pageId) } else { pageIds.insert(pageId) }
         changedPages.insert(pageId)
-        togglingPages.insert(pageId)
-        defer { togglingPages.remove(pageId) }
         do {
             _ = try await session.send(wasFavorite ? Endpoints.Favorites.removePage(pageId) : Endpoints.Favorites.addPage(pageId))
+            togglingPages.remove(pageId)
             if listState.value != nil { await loadList() }
         } catch {
             if wasFavorite { pageIds.insert(pageId) } else { pageIds.remove(pageId) }
             changedPages.remove(pageId)
+            togglingPages.remove(pageId)
             AppLog.ui.error("Favorite toggle failed: \(error.userMessage, privacy: .public)")
             toast = Self.failure(error, removing: wasFavorite)
         }
     }
 
+    /// As `togglePage`.
     func toggleSpace(_ spaceId: String) async {
-        guard session.client != nil else { return }
+        guard session.client != nil, togglingSpaces.insert(spaceId).inserted else { return }
         let wasFavorite = spaceIds.contains(spaceId)
         if wasFavorite { spaceIds.remove(spaceId) } else { spaceIds.insert(spaceId) }
         changedSpaces.insert(spaceId)
-        togglingSpaces.insert(spaceId)
-        defer { togglingSpaces.remove(spaceId) }
         do {
             _ = try await session.send(wasFavorite ? Endpoints.Favorites.removeSpace(spaceId) : Endpoints.Favorites.addSpace(spaceId))
+            togglingSpaces.remove(spaceId)
             if listState.value != nil { await loadList() }
         } catch {
             if wasFavorite { spaceIds.insert(spaceId) } else { spaceIds.remove(spaceId) }
             changedSpaces.remove(spaceId)
+            togglingSpaces.remove(spaceId)
             AppLog.ui.error("Favorite toggle failed: \(error.userMessage, privacy: .public)")
             toast = Self.failure(error, removing: wasFavorite)
         }
