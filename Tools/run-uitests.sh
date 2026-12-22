@@ -7,6 +7,7 @@
 #   UDID=<device UDID> Tools/run-uitests.sh     # on the connected iPhone (server <mac>.local:$PORT)
 #   ONLY=TypingUITests/test16_ExitListKeepsKeyboard,HomeUITests Tools/run-uitests.sh   # selected tests and their checks
 #   SHOTS_DIR=Tools/.cache/shots Tools/run-uitests.sh                                 # screenshots as files too
+#   AREA=auto Tools/run-uitests.sh      # the tests for the files changed since origin/main (Tools/uitest_areas.py)
 #   AREA=schnell Tools/run-uitests.sh   # one app area: schnell (10 core tests), editor, bloecke, seiten, datenbanken, server
 #   PORT=3001 Tools/run-uitests.sh      # against the Docmost 0.97 dev instance (~/Repositories/docmost-dev-097)
 #   PORT=3002 Tools/run-uitests.sh      # against the Docmost 0.98 dev instance (~/Repositories/docmost-dev-098)
@@ -22,6 +23,13 @@ cd "$(dirname "$0")/.."
 # pasted instead: the Simulator syncs its pasteboard with the Mac's.
 umask 077
 mkdir -p Tools/.cache && chmod 700 Tools/.cache
+
+# The areas and their tests: Tools/uitest_areas.py. While working, the touched area's; before a release, the whole suite
+# (no AREA, no ONLY).
+if [ -n "${AREA:-}" ]; then
+  ONLY=$(Tools/uitest_areas.py "$AREA")
+  [ -n "$ONLY" ] || { echo "No UI test covers what changed"; exit 0; }
+fi
 
 # One UI run at a time on this Mac, from any checkout: two share the simulator and the dev instance, and each deletes
 # the other's test page. A lock left by a run that was killed goes with the next run.
@@ -773,10 +781,6 @@ if [ -n "${SHOTS_DIR:-}" ]; then
   TEST_RUNNER_DOCMOST_SHOTS_DIR="$(cd "$SHOTS_DIR" && pwd)"
   export TEST_RUNNER_DOCMOST_SHOTS_DIR
 fi
-
-# While working, the touched area's tests; before a version or merge, the whole suite (no AREA, no ONLY).
-# The areas and their tests: Tools/uitest_areas.py.
-if [ -n "${AREA:-}" ]; then ONLY=$(Tools/uitest_areas.py "$AREA"); fi
 
 ONLY_ARGS=()
 if [ -n "${ONLY:-}" ]; then

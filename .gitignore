@@ -32,5 +32,6 @@ Config/Local.xcconfig
 .claude/
 
 # Editor engine (JavaScript)
-Engine/node_modules/
+# A link in a worktree, so without a slash.
+Engine/node_modules
 Engine/dist/
