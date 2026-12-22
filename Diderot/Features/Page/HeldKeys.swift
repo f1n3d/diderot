@@ -70,6 +70,12 @@ import UIKit
                 case .action(let action): action()
                 }
             }
+            // The keyboard didn't type them: told nothing, it went on as at the line's start, with capital letters. All of it
+            // now, not the first half before the keys: then the next key's letter at times went to the line's start.
+            view.inputDelegate?.textWillChange(view)
+            view.inputDelegate?.textDidChange(view)
+            view.inputDelegate?.selectionWillChange(view)
+            view.inputDelegate?.selectionDidChange(view)
             isTyping = false
             takeIn()
         }
