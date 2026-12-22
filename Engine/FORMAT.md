@@ -352,7 +352,8 @@ source (AGPL-3.0) was read to write them down; `src/order.ts` and the patch were
 and y-tiptap's own code alone, without Docmost's. `pnpm run compare-order` (also in CI) holds them to Docmost's client: Docmost's change to y-tiptap and the engine's, each binding an editor to a copy of one page, take
 the same random edits to tables and footnotes, while a server moves columns and reorders footnotes as Docmost's block
 edits do and a colleague edits too, at times offline. After each step the engine's editor must show what Docmost's
-shows, and both documents must be the same.
+shows, and both documents must be the same; where Docmost's client deletes another footnote in its document than in its
+editor, as it does with an order of footnotes stored, the engine's document must say what the editors show.
 
 ## Left out
 

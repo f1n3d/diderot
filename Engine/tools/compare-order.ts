@@ -5,7 +5,10 @@
 // the same Yjs client, and make the same random edits to tables and footnotes, while a server moves columns and
 // reorders footnotes as Docmost's block edits do (its own functions) and another web client edits too, at times while
 // out of touch. After every step, the engine's editor must show what Docmost's shows, Docmost must read the engine's
-// document as its own, and the two documents must be the same. SEED and ROUNDS vary the run.
+// document as its own, and the two documents must be the same. With an order of footnotes stored, Docmost
+// deletes a footnote by its place in Yjs order: another one goes, and its document says other than its editor, or it
+// writes the right one anew. The engine's document must then say what the editors show, and the page ends there. SEED
+// and ROUNDS vary the run.
 import { Editor, getSchema, type JSONContent } from "@tiptap/core";
 import { Node as PMNode } from "@tiptap/pm/model";
 import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
@@ -43,7 +46,8 @@ const shuffled = <T>(list: readonly T[]) => {
 // engine and Docmost's client have it on 0.98.1.
 const extensions = pageExtensions(true).filter((extension) => extension.name !== "uniqueID");
 const schema = getSchema(extensions);
-const plugins = () => new Editor({ ...editorOptions, extensions, content: { type: "doc", content: [{ type: "paragraph" }] } }).state.plugins;
+// From the extension manager: an editor that isn't mounted has none in its state, and the footnotes stayed unnumbered.
+const plugins = () => new Editor({ ...editorOptions, extensions, content: { type: "doc", content: [{ type: "paragraph" }] } }).extensionManager.plugins;
 
 // MARK: Editors without a view
 
@@ -331,6 +335,23 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const failures: string[] = [];
 const totals = { steps: 0, columnMoves: 0, footnoteOrders: 0, edits: 0, colleague: 0, offline: 0 };
 let docmostInconsistent = 0;
+let docmostParted = 0;
+
+/** Whether the page's footnotes have an order of their own stored. */
+function hasFootnoteOrder(doc: Y.Doc): boolean {
+  const fragment = doc.getXmlFragment("default");
+  const last = fragment.length ? fragment.get(fragment.length - 1) : undefined;
+  return last instanceof Y.XmlElement && last.nodeName === "footnotes" && last.getAttribute("docmostFootnoteOrder") !== undefined;
+}
+
+/** A page without its footnotes' numbers and order, which Docmost reads anew where references and footnotes don't pair up. */
+function unnumbered(node: JSONContent): JSONContent {
+  if (node.type === "footnoteReference") return { type: node.type, attrs: { "data-id": node.attrs?.["data-id"] } };
+  const content = node.content?.map(unnumbered);
+  if (node.type === "footnote") return { type: node.type, attrs: { "data-id": node.attrs?.["data-id"] }, content };
+  if (node.type === "footnotes") content?.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+  return { ...node, content };
+}
 
 for (let round = 0; round < rounds; round++) {
   const start = seed;
@@ -360,13 +381,19 @@ for (let round = 0; round < rounds; round++) {
     const webRead = docmostReading(web.doc);
     // Docmost's own editor doesn't always show what Docmost reads from its document afresh (footnote numbers and order,
     // seen where references and footnotes don't pair up): counted only, as the engine is held to Docmost's editor.
-    if (!same(webShown, webRead)) docmostInconsistent++;
+    const consistent = same(webShown, webRead);
+    const differ = !Buffer.from(Y.encodeStateAsUpdate(engine.doc)).equals(Buffer.from(Y.encodeStateAsUpdate(web.doc)));
+    const parted = differ && hasFootnoteOrder(web.doc);
+    if (!consistent) docmostInconsistent++;
+    if (parted) docmostParted++;
     const problems = [
       !same(shown, webShown) && "the engine's editor shows another page than Docmost's",
-      !same(read, webRead) && "Docmost reads the engine's document as another page",
-      !Buffer.from(Y.encodeStateAsUpdate(engine.doc)).equals(Buffer.from(Y.encodeStateAsUpdate(web.doc))) && "the documents differ",
+      !parted && !same(read, webRead) && "Docmost reads the engine's document as another page",
+      !parted && differ && "the documents differ",
+      parted && !(consistent ? same(read, webRead) : same(unnumbered(read), unnumbered(webShown)))
+        && "the engine's document says other than the editors show",
     ].filter(Boolean);
-    if (!problems.length) return true;
+    if (!problems.length) return !parted;
     failures.push(`SEED=${start} ROUNDS=1, after ${log.filter(Boolean).join(" → ")}: ${problems.join("; ")}\n`
       + `  engine:  ${describe(shown)}\n  Docmost: ${describe(webShown)}\n  Docmost reads the engine's: ${describe(read)}`);
     return false;
@@ -426,6 +453,7 @@ function describe(doc: JSONContent): string {
 console.log(`${totals.steps} steps in ${rounds} pages: ${totals.edits} edits on both sides, ${totals.columnMoves} column moves and `
   + `${totals.footnoteOrders} footnote orders by the server, ${totals.colleague} edits by a colleague (${totals.offline} offline).`);
 if (docmostInconsistent) console.log(`(${docmostInconsistent} times Docmost's own editor showed other than Docmost read: not compared.)`);
+if (docmostParted) console.log(`(${docmostParted} pages ended where Docmost's client deleted another footnote in its document than in its editor.)`);
 if (failures.length) {
   for (const failure of failures.slice(0, 5)) console.log(`✗ ${failure}`);
   console.log(`${failures.length} page(s) where the engine and Docmost part`);
