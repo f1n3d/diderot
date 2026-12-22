@@ -2092,6 +2092,18 @@ struct DocumentModelTests {
         #expect(model.errorMessage == String(localized: "You can no longer edit this page. Changes the server didn't take stay on this device until you can edit it again."))
     }
 
+    /// What the server hasn't confirmed is there for the page's next model: a verified page locked again after a reconnect
+    /// says that it waits for "Edit". Confirmed, nothing waits.
+    @Test func unsentDocumentIsThereWhileChangesWait() throws {
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
+        let model = try Self.model(engine)
+        #expect(model.unsentDocument == nil)
+        engine.unconfirmedChanges = 1
+        #expect(model.unsentDocument == model.document)
+        engine.unconfirmedChanges = 0
+        #expect(model.unsentDocument == nil)
+    }
+
     /// A collaborator's change of the block being edited shows in the editor once nothing of the user's is pending, and
     /// the next key builds on it: the old text used to be written back over their sentence.
     @Test(.timeLimit(.minutes(1))) func collaboratorsChangeOfTheActiveBlockShowsAndStays() async throws {

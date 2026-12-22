@@ -6,16 +6,27 @@ import DocmostKit
 /// back, as the web's dialog says before it unlocks the page (`use-page-edit-mode.tsx`). Comments still work.
 struct VerifiedPageBanner: View {
     let verification: PageVerification
+    /// Text typed while the server was away waits on the device: a reconnect locks the page again, and it was gone from
+    /// the screen without a word.
+    let keepsChanges: Bool
     let edit: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            Label(VerifiedPage.status(of: verification), systemImage: "checkmark.seal")
-                .font(.subheadline.weight(.medium))
-            Spacer(minLength: 0)
-            Button("Edit", action: edit)
-                .buttonStyle(.bordered)
-                .accessibilityIdentifier("page-verification-edit")
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Label(VerifiedPage.status(of: verification), systemImage: "checkmark.seal")
+                    .font(.subheadline.weight(.medium))
+                Spacer(minLength: 0)
+                Button("Edit", action: edit)
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("page-verification-edit")
+            }
+            if keepsChanges {
+                Label("Not sent yet: your changes go to the server once you choose Edit.", systemImage: "icloud.and.arrow.up")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("page-verification-unsent")
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

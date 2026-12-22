@@ -302,6 +302,21 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A verified page's banner names changes only while the device keeps some: a reconnect's sync alone counted as one.
+        @Test func onlyKeptChangesWait() async throws {
+            let (session, loader) = try await licensed(["page:verification"])
+            defer {
+                resetStub()
+                UnsentChanges.removeAll(server: a)
+            }
+            let page = try Self.page(canEdit: true), store = loader.owner.unsentChanges
+            #expect(await !PageLoader.keepsChanges(of: page, in: store))
+            try await store.writeData(Data([1]), key: CacheKey.unsentChanges(page.id))
+            #expect(await PageLoader.keepsChanges(of: page, in: store))
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// One answer for the user, license and version alike: Docmost 0.98 with page verification licensed.
         private static let licensed098 = #"{"data": {"user": {"id": "u1", "email": "u1@example.com"}, "workspace": {"id": "w1", "name": "Docs"}, "currentVersion": "0.98.0", "tier": "enterprise", "features": ["page:verification"]}}"#
 

@@ -4838,6 +4838,16 @@
         }
       }
     },
+    "Not sent yet: your changes go to the server once you choose Edit.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht gesendet: Deine Änderungen gehen an den Server, sobald du „Bearbeiten“ wählst."
+          }
+        }
+      }
+    },
     "Not signed in.": {
       "extractionState": "manual",
       "localizations": {

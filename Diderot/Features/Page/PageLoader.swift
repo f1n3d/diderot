@@ -127,6 +127,11 @@ struct PageLoader {
             && (model.engine?.holdsChanges == true || !checksVerification(on: owner))
     }
 
+    /// Whether the device keeps changes of the page that the server doesn't have; also where that can't be read.
+    static func keepsChanges(of page: Page, in store: UnsentStore) async -> Bool {
+        do { return try await store.readData(key: CacheKey.unsentChanges(page.id)) != nil } catch { return true }
+    }
+
     /// The page's document model: editable with an engine, or read-only with the reason; nil for a database page, whose
     /// content is rows. `unsent`: the document with changes the server doesn't have yet, shown offline and until the
     /// engine's first sync (which sends them), not where they can't go. A page left open in the engine shortly before
