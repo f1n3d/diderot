@@ -270,6 +270,8 @@ final class DocumentModel {
     var status: EngineStatus { engine?.status ?? .idle }
     /// The server hasn't confirmed every change (`DocumentEngine.unconfirmedChanges`).
     var hasUnconfirmedChanges: Bool { connection.hasUnconfirmedChanges }
+    /// The page as it shows while the server hasn't confirmed every change; nil once it has.
+    var unsentDocument: PMNode? { hasUnconfirmedChanges ? document : nil }
     var participants: [EngineParticipant] { engine?.participants ?? [] }
     var topLevel: [NodeEntry] { NodeEntry.entries(document.children, parentPath: []) }
     /// Top-level blocks without the footnotes list (always last).

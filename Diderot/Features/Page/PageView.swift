@@ -76,8 +76,9 @@ struct PageView: View {
     /// that turns into another lock asks again.
     @State private var unlockedLock: PageVerification.Lock?
     @State private var verificationAsk: VerifiedPage.Ask?
-    /// The saved copy's unsent document, for a model made once the verification is known: until the engine's first sync
-    /// it is what the page shows.
+    /// The page with changes the server doesn't have, from its saved copy or an editor closed for a lock: for a model
+    /// made once the page may be edited, which shows it until the engine's first sync. Until then a verified page's
+    /// banner says that they wait.
     @State private var keptUnsent: PMNode?
     @State private var showsHistory = PageView.launchRoute == "history"
     @State private var showsEmojiPicker = false
@@ -515,7 +516,9 @@ struct PageView: View {
                         TrashBanner(page: page)
                     }
                     if case .verified(let lock) = model?.readOnlyReason, let verification {
-                        VerifiedPageBanner(verification: verification) { verificationAsk = VerifiedPage.Ask(lock: lock, then: .edit) }
+                        VerifiedPageBanner(verification: verification, keepsChanges: keptUnsent != nil) {
+                            verificationAsk = VerifiedPage.Ask(lock: lock, then: .edit)
+                        }
                     }
                     if model?.readOnlyReason == .verificationUnavailable {
                         VerificationPausedBanner(retrying: retriesVerification) { Task { await retryVerification() } }
@@ -1027,7 +1030,16 @@ struct PageView: View {
             // Trashed, edit rights lost since the cached state, or verified meanwhile: the collab server drops every edit,
             // or an edit would take the verification back, so rebuild read-only. Built before the verification check
             // turned on, the engine holds nothing: rebuilt, it holds. Edit rights back: rebuilt, it edits.
-            model.suspend()
+            keptUnsent = model.unsentDocument
+            let closing = model.suspend()
+            // The sync of a connect counts as unconfirmed too, and closing waits for confirmations on their way: what the
+            // device keeps then says whether anything waits.
+            if keptUnsent != nil, let pageSession {
+                Task {
+                    await closing.value
+                    if await !PageLoader.keepsChanges(of: page, in: pageSession.unsentChanges) { keptUnsent = nil }
+                }
+            }
         }
         // A database page gets none: no document and no engine; its content is rows, not text.
         guard let pageSession, let created = PageLoader(pageId: selection.pageId, owner: pageSession, session: session)
