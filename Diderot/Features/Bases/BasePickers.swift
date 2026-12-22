@@ -52,14 +52,14 @@ struct BaseChoicePicker: View {
                 ForEach(statusGroups(shown), id: \.title) { group in
                     Section(group.title) {
                         ForEach(group.choices) { choice in
-                            choiceRow(choice, selected: selected.contains(choice.id), multiple: false, row: row)
+                            choiceRow(choice, selected: selected.contains(choice.id), multiple: false)
                         }
                     }
                 }
             } else {
                 Section {
                     ForEach(shown) { choice in
-                        choiceRow(choice, selected: selected.contains(choice.id), multiple: multiple, row: row)
+                        choiceRow(choice, selected: selected.contains(choice.id), multiple: multiple)
                     }
                 }
             }
@@ -74,9 +74,9 @@ struct BaseChoicePicker: View {
         )
     }
 
-    private func choiceRow(_ choice: BaseChoice, selected: Bool, multiple: Bool, row: BaseRow) -> some View {
+    private func choiceRow(_ choice: BaseChoice, selected: Bool, multiple: Bool) -> some View {
         Button {
-            toggle(choice.id, multiple: multiple, row: row)
+            toggle(choice.id, selected: selected, multiple: multiple)
         } label: {
             HStack {
                 ChoicePill(choice: choice)
@@ -94,19 +94,16 @@ struct BaseChoicePicker: View {
         .accessibilityIdentifier("base-choice-\(choice.id)")
     }
 
-    private func toggle(_ id: String, multiple: Bool, row: BaseRow) {
-        let current = row.cells[propertyId]
-        let value: JSONValue?
-        if multiple {
-            var ids = BaseLayout.stringArray(current) ?? []
-            if let index = ids.firstIndex(of: id) { ids.remove(at: index) } else { ids.append(id) }
-            value = ids.isEmpty ? nil : .array(ids.map(JSONValue.string))
-        } else {
-            value = current?.stringValue == id ? nil : .string(id)
-        }
+    private func toggle(_ id: String, selected: Bool, multiple: Bool) {
         let rowId = rowId
         let propertyId = propertyId
-        Task { await model.setCell(rowId: rowId, propertyId: propertyId, to: value) }
+        Task {
+            if multiple {
+                await model.setListed(id, !selected, rowId: rowId, propertyId: propertyId)
+            } else {
+                await model.setCell(rowId: rowId, propertyId: propertyId, to: selected ? nil : .string(id))
+            }
+        }
         if !multiple { dismiss() }
     }
 
@@ -117,10 +114,8 @@ struct BaseChoicePicker: View {
         // End the search so all options, including the new selected one, and the back button show again.
         search = ""
         isSearching = false
-        guard let current = model.row(id: rowId) else { return }
         if property.kind == .multiSelect {
-            let ids = (BaseLayout.stringArray(current.cells[propertyId]) ?? []) + [choice.id]
-            await model.setCell(rowId: rowId, propertyId: propertyId, to: .array(ids.map(JSONValue.string)))
+            await model.setListed(choice.id, true, rowId: rowId, propertyId: propertyId)
         } else {
             await model.setCell(rowId: rowId, propertyId: propertyId, to: .string(choice.id))
             dismiss()
@@ -171,7 +166,7 @@ struct BasePersonPicker: View {
                         ForEach(selectedIds, id: \.self) { id in
                             let user = model.users[id] ?? UserRef(id: id, name: nil, avatarUrl: nil)
                             personRow(id: id, name: user.name, email: nil, avatarUrl: user.avatarUrl, selected: true) {
-                                set(selectedIds.filter { $0 != id }, multiple: multiple)
+                                if multiple { setListed(id, false) } else { set(selectedIds.first { $0 != id }) }
                             }
                         }
                     }
@@ -181,8 +176,12 @@ struct BasePersonPicker: View {
                     ForEach(others) { user in
                         personRow(id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl, selected: false) {
                             model.remember(user: UserRef(id: user.id, name: user.name, avatarUrl: user.avatarUrl))
-                            set(multiple ? selectedIds + [user.id] : [user.id], multiple: multiple)
-                            if !multiple { dismiss() }
+                            if multiple {
+                                setListed(user.id, true)
+                            } else {
+                                set(user.id)
+                                dismiss()
+                            }
                         }
                     }
                     if let searchError = suggestions.searchError {
@@ -228,11 +227,18 @@ struct BasePersonPicker: View {
         .accessibilityIdentifier("base-person-\(id)")
     }
 
-    private func set(_ ids: [String], multiple: Bool) {
-        let value = BaseValue.people(ids, multiple: multiple)
+    /// The one person of a property that takes no more.
+    private func set(_ id: String?) {
         let rowId = rowId
         let propertyId = propertyId
-        Task { await model.setCell(rowId: rowId, propertyId: propertyId, to: value) }
+        Task { await model.setCell(rowId: rowId, propertyId: propertyId, to: id.map(JSONValue.string)) }
+    }
+
+    /// One of several, in or out.
+    private func setListed(_ id: String, _ isListed: Bool) {
+        let rowId = rowId
+        let propertyId = propertyId
+        Task { await model.setListed(id, isListed, rowId: rowId, propertyId: propertyId) }
     }
 }
 

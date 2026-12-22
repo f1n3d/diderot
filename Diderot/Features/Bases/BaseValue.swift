@@ -253,12 +253,7 @@ enum BaseValue {
 
     // MARK: People
 
-    /// One ID, or an array when "allow multiple" is set; none clears the cell.
-    static func people(_ ids: [String], multiple: Bool) -> JSONValue? {
-        guard !ids.isEmpty else { return nil }
-        return multiple ? .array(ids.map(JSONValue.string)) : .string(ids[0])
-    }
-
+    /// The cell's people: one ID, or an array when "allow multiple" is set.
     static func personIds(_ value: JSONValue?) -> [String] {
         if let id = value?.stringValue { return [id] }
         return BaseLayout.stringArray(value) ?? []

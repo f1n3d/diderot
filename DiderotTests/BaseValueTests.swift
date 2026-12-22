@@ -140,9 +140,6 @@ struct BaseValueTests {
     }
 
     @Test func personCellHoldsOneIdOrAnArray() {
-        #expect(BaseValue.people([], multiple: true) == nil)
-        #expect(BaseValue.people(["u1", "u2"], multiple: false) == .string("u1"))
-        #expect(BaseValue.people(["u1", "u2"], multiple: true) == ["u1", "u2"])
         #expect(BaseValue.personIds("u1") == ["u1"])
         #expect(BaseValue.personIds(["u1", "u2"]) == ["u1", "u2"])
         #expect(BaseValue.personIds(nil) == [])
