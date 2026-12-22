@@ -692,7 +692,7 @@ final class BaseModel {
                 try await $0.uploadAttachment(pageId: pageId, fileName: file.fileName, mimeType: file.mimeType, fileURL: file.fileURL)
             }
             let added = BaseValue.file(attachment, mimeType: mimeType)
-            await changeFiles(rowId: rowId, propertyId: propertyId) { $0 + [added] }
+            await changeList(rowId: rowId, propertyId: propertyId) { $0 + [added] }
         } catch {
             toast = error.userMessage
         }
@@ -700,18 +700,28 @@ final class BaseModel {
 
     /// Takes a file out of the cell.
     func removeFile(_ fileId: String, rowId: String, propertyId: String) async {
-        await changeFiles(rowId: rowId, propertyId: propertyId) { $0.filter { $0["id"]?.stringValue != fileId } }
+        await changeList(rowId: rowId, propertyId: propertyId) { $0.filter { $0["id"]?.stringValue != fileId } }
     }
 
-    /// Changes a cell's files as the server has them, not as the screen loaded them (there are no live updates): the
-    /// server replaces the whole cell, so a file added meanwhile by someone else, or by an upload before this one, would
-    /// go. A row the view no longer holds loads first.
-    private func changeFiles(rowId: String, propertyId: String, _ change: @escaping @MainActor @Sendable ([JSONValue]) -> [JSONValue]) async {
+    /// Ticks an option or a person in a cell that holds several, or unticks it.
+    func setListed(_ id: String, _ isListed: Bool, rowId: String, propertyId: String) async {
+        await changeList(rowId: rowId, propertyId: propertyId) { ids in
+            guard isListed else { return ids.filter { $0 != .string(id) } }
+            return ids.contains(.string(id)) ? ids : ids + [.string(id)]
+        }
+    }
+
+    /// Changes a cell's list (files, options, people) as the server has it, not as the screen loaded it (there are no live
+    /// updates): the server replaces the whole cell, so what someone else, or an upload before this one, added meanwhile
+    /// would go. A row the view no longer holds loads first.
+    private func changeList(rowId: String, propertyId: String, _ change: @escaping @MainActor @Sendable ([JSONValue]) -> [JSONValue]) async {
         // Deleted while the file uploaded: it has no place to go.
         guard !deletedRowIds.contains(rowId), await fetchRowIfNeeded(rowId), let shown = row(id: rowId) else { return }
         let cells: @MainActor @Sendable (BaseRow) -> [String: JSONValue] = { row in
-            let files = change(row.cells[propertyId]?.arrayValue ?? [])
-            return [propertyId: files.isEmpty ? .null : .array(files)]
+            let current = row.cells[propertyId]
+            // One person by itself: from before the property took several.
+            let list = change(current?.arrayValue ?? current?.stringValue.map { [.string($0)] } ?? [])
+            return [propertyId: list.isEmpty ? .null : .array(list)]
         }
         await write(rowId: rowId, cells: cells(shown), position: nil, onServersRow: cells)
     }

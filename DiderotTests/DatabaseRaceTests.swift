@@ -868,6 +868,27 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// An option or a person ticked or unticked in a cell that holds several changes that one alone, in the cell as the
+        /// server has it: the app sent the list it had loaded, and what a collaborator ticked since was gone.
+        @Test func aTickJoinsTheServersTicks() async throws {
+            let (model, session) = try await editableBase()
+            let update = "a.example.com/api/bases/rows/update"
+            func ticks(after server: String, _ id: String, _ isListed: Bool) async -> [JSONValue]? {
+                StubURLProtocol.bodies.withLock { $0[update] = nil }
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": \#(server)}}}"# }
+                await model.setListed(id, isListed, rowId: "r1", propertyId: "p1")
+                let sent = StubURLProtocol.bodies.withLock { $0[update] }.flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: $0) }
+                return sent?["cells"]?["p1"]?.arrayValue
+            }
+            #expect(await ticks(after: #"["a", "b"]"#, "c", true) == ["a", "b", "c"], "b came from someone else")
+            #expect(await ticks(after: #"["a", "b", "c"]"#, "a", false) == ["b", "c"])
+            #expect(await ticks(after: #"["a", "c"]"#, "c", true) == ["a", "c"], "someone else ticked it too")
+            #expect(await ticks(after: #""a""#, "b", true) == ["a", "b"], "one person, from before the property took several")
+            StubURLProtocol.body.withLock { $0 = nil }
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// The ids of the files in "p1" that the last row update sent; nil if none went out.
         private static func sentFiles(_ path: String) -> [String]? {
             let sent = StubURLProtocol.bodies.withLock { $0[path] }.flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: $0) }
