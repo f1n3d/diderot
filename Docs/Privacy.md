@@ -1,6 +1,6 @@
 # Privacy Policy
 
-*Diderot, as of version 1.3.1 (December 2026). [Deutsche Fassung](#datenschutzerklärung) below.*
+*Diderot, as of version 2.0 (December 2026). [Deutsche Fassung](#datenschutzerklärung) below.*
 
 Diderot is an app for [Docmost](https://github.com/docmost/docmost) servers that you or your organization run. **The app collects no data.** Its developer receives nothing from it: there is no analytics, no advertising, no tracking and no third-party service in the app.
 
@@ -35,7 +35,7 @@ Changes to this policy appear in this repository's history.
 
 # Datenschutzerklärung
 
-*Diderot, Stand Version 1.3.1 (Dezember 2026).*
+*Diderot, Stand Version 2.0 (Dezember 2026).*
 
 Diderot ist eine App für [Docmost](https://github.com/docmost/docmost)-Server, die du oder deine Organisation betreiben. **Die App erhebt keine Daten.** Ihr Entwickler erhält nichts von ihr: Es gibt keine Analyse, keine Werbung, kein Tracking und keine Dienste Dritter in der App.
 
