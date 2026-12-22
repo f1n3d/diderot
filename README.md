@@ -140,9 +140,15 @@ You need:
 # Test the core package (fast, without a simulator)
 swift test --package-path Packages/DocmostKit
 
-# Build and test the app, in one simulator: in the clones of parallel testing FindMatcherTests.passageEndsByItself fails
+# Build and test the app, in one simulator: the clones of parallel testing made it no faster (December 2026)
 xcodebuild -project Diderot.xcodeproj -scheme Diderot \
   -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test -only-testing:DiderotTests -parallel-testing-enabled NO
+
+# While working: the same without the five suites that wait for web views, the engine and sign-ins: about 35 s of tests
+# instead of 170 s. Not instead of the whole run before a merge.
+xcodebuild -project Diderot.xcodeproj -scheme Diderot \
+  -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test -only-testing:DiderotTests -parallel-testing-enabled NO \
+  -skip-testing:DiderotTests/{MediaBlockViewTests,AppSessionRaceTests,MarkInTheEditorTests,WebEditorViewTests,WebNavigationLimitTests}
 
 # Before a merge: everything that needs a Mac, from a fresh checkout of the commit (project checks, DocmostKit and unit
 # tests, the strings, the UI tests' build). Not while UI tests run on the same simulator: DEVICE=… takes another.
@@ -176,6 +182,9 @@ DOCMOST_DEBUG_PAGE=<pageId> DOCMOST_DEBUG_EDIT="Neuer Absatz" Tools/run-sim.sh
 # automatic minimization off, so the on-screen keyboard stays up while a test types, and sets the text size to medium.
 # With it up, iOS doesn't pass the first ⌘ key the text view handles itself (⌘Z, ⌘B) after a launch on: a test repeats
 # such a key until its effect shows (test2, test101).
+# A failed run keeps its recording (Tools/.cache/uitests-failed-<stamp>.xcresult) and runs what failed once more: passing
+# then it counts as flaky, and the run ends with 2. Two runs at once need a checkout (git worktree), a server (PORT) and a
+# simulator (DEVICE) each.
 Tools/run-uitests.sh
 ONLY=TypingUITests/test16_ExitListKeepsKeyboard,HomeUITests Tools/run-uitests.sh   # selected tests and their API checks
 AREA=auto Tools/run-uitests.sh      # the tests for the files changed since origin/main (Tools/uitest_areas.py)
