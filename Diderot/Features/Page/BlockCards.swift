@@ -408,9 +408,10 @@ struct CalloutNodeView: View {
             if let icon = node.calloutIcon {
                 Text(icon).font(.title3)
             } else {
-                Image(systemName: kind.symbol)
-                    .font(.title3)
+                EditorIcon(kind.icon, size: 22)
                     .foregroundStyle(kind.tint)
+                    // VoiceOver reads it here though it's hidden, by its file's name without this.
+                    .accessibilityLabel(Text(kind.title))
             }
             NodeListView(model: model, nodes: node.children, parentPath: ref.path)
         }

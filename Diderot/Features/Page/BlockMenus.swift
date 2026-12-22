@@ -91,7 +91,7 @@ struct InsertMenuView: View {
             model.perform(command)
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: command.symbol)
+                EditorIcon(command.icon)
                     .frame(width: 24)
                     .foregroundStyle(.secondary)
                 Text(command.title)

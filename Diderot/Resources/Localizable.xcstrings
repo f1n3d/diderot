@@ -3341,6 +3341,17 @@
         }
       }
     },
+    "Icons": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symbole"
+          }
+        }
+      }
+    },
     "Iframe embed": {
       "localizations": {
         "de": {

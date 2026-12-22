@@ -20,7 +20,7 @@ struct FloatingBlockBar<Content: View>: View {
 struct BlockContainer {
     let id: String
     let title: LocalizedStringResource
-    let symbol: String
+    let icon: ImageResource
     let duplicate: LocalizedStringResource
     let delete: LocalizedStringResource
     let question: LocalizedStringResource
@@ -30,49 +30,49 @@ struct BlockContainer {
         case "blockquote":
             id = "quote"
             title = "Quote"
-            symbol = "text.quote"
+            icon = .Tabler.blockquote
             duplicate = "Duplicate quote"
             delete = "Delete quote"
             question = "Delete this quote?"
         case "details":
             id = "toggle"
             title = "Toggle"
-            symbol = "chevron.right.square"
+            icon = .Tabler.caretRightFilled
             duplicate = "Duplicate toggle"
             delete = "Delete toggle"
             question = "Delete this toggle?"
         case "callout":
             id = "callout"
             title = "Callout"
-            symbol = "info.bubble"
+            icon = .Tabler.infoCircle
             duplicate = "Duplicate callout"
             delete = "Delete callout"
             question = "Delete this callout?"
         case "columns":
             id = "columns"
             title = "Columns"
-            symbol = "rectangle.split.2x1"
+            icon = .Tabler.columns2
             duplicate = "Duplicate columns"
             delete = "Delete columns"
             question = "Delete these columns and their content?"
         case "table":
             id = "table"
             title = "Table"
-            symbol = "tablecells"
+            icon = .Tabler.table
             duplicate = "Duplicate table"
             delete = "Delete table"
             question = "Delete this table?"
         case "tabs":
             id = "tabs"
             title = "Tabs"
-            symbol = "rectangle.topthird.inset.filled"
+            icon = .Tabler.layoutNavbar
             duplicate = "Duplicate tabs"
             delete = "Delete tabs"
             question = "Delete these tabs and their content?"
         default:
             id = "list"
             title = "List"
-            symbol = type == "orderedList" ? "list.number" : type == "taskList" ? "checklist" : "list.bullet"
+            icon = type == "orderedList" ? .Tabler.listNumbers : type == "taskList" ? .Tabler.checkbox : .Tabler.list
             duplicate = "Duplicate list"
             delete = "Delete list"
             question = "Delete this list?"
@@ -117,7 +117,7 @@ struct ContainerActions: View {
             Menu {
                 ContainerButtons(model: model, ref: ref, then: then)
             } label: {
-                Label { Text(container.title) } icon: { Image(systemName: container.symbol) }
+                Label { Text(container.title) } icon: { Image(container.icon) }
                     // In the editor's form a menu takes taps on its label only, not on its whole row as a button does.
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -133,8 +133,7 @@ struct ContainerActions: View {
 /// double tap opens them), an integration card shown as a mention or link, download (the share sheet, as the
 /// full-screen view shares), an image's "Replace", duplicate and delete. Delete also where the web
 /// has none (audio, attachments, an embed without a link, a divider, a page break, a card): the app has no keyboard for
-/// a selected block. Without its file (an upload, a diagram never drawn) only what needs none. Its symbols are SF
-/// Symbols close to the web's Tabler icons.
+/// a selected block. Without its file (an upload, a diagram never drawn) only what needs none.
 struct BlockMenu: View {
     let model: DocumentModel
     let entry: NodeEntry
@@ -236,7 +235,7 @@ struct BlockMenu: View {
                     Button {
                         Task { await model.setAttributes(of: ref, ["align": .string(option.rawValue)]) }
                     } label: {
-                        symbol(Self.symbol(option), selected: selected)
+                        symbol(Self.icon(option), selected: selected)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Self.title(option))
@@ -248,10 +247,7 @@ struct BlockMenu: View {
                     altText = entry.node.string("alt") ?? ""
                     editsAltText = true
                 } label: {
-                    Text(verbatim: "ALT")
-                        .font(.caption2.weight(.bold))
-                        .frame(width: 30, height: 30)
-                        .contentShape(Rectangle())
+                    symbol(.Tabler.alt, selected: false)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Alt Text")
@@ -259,43 +255,43 @@ struct BlockMenu: View {
                 .accessibilityIdentifier("\(kind)-alt")
                 Divider().frame(height: 18)
                 if let link {
-                    action("arrow.up.right.square", "Open Link", id: "image-link") { openURL(link) }
+                    action(.Tabler.externalLink, "Open Link", id: "image-link") { openURL(link) }
                 }
                 if kind != "video" {
-                    action("plus.magnifyingglass", "Enlarge", id: "\(kind)-enlarge") {
+                    action(.Tabler.zoomIn, "Enlarge", id: "\(kind)-enlarge") {
                         let title = entry.node.string(kind == "diagram" ? "title" : "alt")
                         if let media = ViewerMedia(src: src, title: title, isDiagram: kind == "diagram") { openMedia?(media) }
                     }
                 }
             }
             if kind == "diagram" {
-                action("pencil", "Edit in Web Editor", id: "diagram-edit") { model.requestsWebEditor = true }
+                action(.Tabler.edit, "Edit in Web Editor", id: "diagram-edit") { model.requestsWebEditor = true }
             }
             if kind == "embed" {
                 embedActions
             }
             openActions
             if hasFile, kind == "pdf" {
-                action("paperclip", "Convert to Attachment", id: "pdf-convert") { Task { await model.convertFile(ref, to: "attachment") } }
+                action(.Tabler.paperclip, "Convert to Attachment", id: "pdf-convert") { Task { await model.convertFile(ref, to: "attachment") } }
             }
             if hasFile, kind == "attachment", let type = NodeFactory.embeddedType(ofAttachment: entry.node) {
                 if type == "pdf" {
-                    action("doc.richtext", "Embed as PDF", id: "attachment-embed-pdf") { Task { await model.convertFile(ref, to: type) } }
+                    action(.Tabler.fileTypePdf, "Embed as PDF", id: "attachment-embed-pdf") { Task { await model.convertFile(ref, to: type) } }
                 } else {
-                    action("waveform", "Embed as Audio", id: "attachment-embed-audio") { Task { await model.convertFile(ref, to: type) } }
+                    action(.Tabler.music, "Embed as Audio", id: "attachment-embed-audio") { Task { await model.convertFile(ref, to: type) } }
                 }
             }
             if hasFile, kind != "embed" {
-                action("square.and.arrow.down", "Download", id: "\(kind)-download") { download() }
+                action(.Tabler.download, "Download", id: "\(kind)-download") { download() }
                 if kind == "image" {
-                    action("arrow.triangle.2.circlepath", "Replace Image", id: "image-replace") { model.requestImageReplacement(of: ref) }
+                    action(.Tabler.refresh, "Replace Image", id: "image-replace") { model.requestImageReplacement(of: ref) }
                 }
             }
-            action("plus.square.on.square", "Duplicate", id: "\(kind)-duplicate") { Task { await model.duplicate(ref) } }
+            action(.Tabler.copyPlus, "Duplicate", id: "\(kind)-duplicate") { Task { await model.duplicate(ref) } }
             Button {
                 Task { await model.delete(ref) }
             } label: {
-                symbol("trash", selected: false).foregroundStyle(.red)
+                symbol(.Tabler.trash, selected: false).foregroundStyle(.red)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Delete")
@@ -313,7 +309,7 @@ struct BlockMenu: View {
         if !containers.isEmpty { Divider().frame(height: 18) }
         ForEach(containers, id: \.path) { around in
             let container = BlockContainer(around.type)
-            Button { shownContainer = around.path } label: { symbol(container.symbol, selected: false) }
+            Button { shownContainer = around.path } label: { symbol(container.icon, selected: false) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(container.title))
                 .accessibilityIdentifier("\(kind)-\(container.id)")
@@ -330,14 +326,14 @@ struct BlockMenu: View {
     /// `youtube` block, which today's web makes an embed, keeps its link: the engine sets none there.
     @ViewBuilder private var embedActions: some View {
         if let embedURL {
-            action("arrow.up.right.square", "Open", id: "embed-open") { openURL(embedURL) }
-            action("link", "Copy Link", id: "embed-copy") {
+            action(.Tabler.externalLink, "Open", id: "embed-open") { openURL(embedURL) }
+            action(.Tabler.link, "Copy Link", id: "embed-copy") {
                 UIPasteboard.general.url = embedURL
                 model.notice = String(localized: "Link copied")
             }
         }
         if entry.node.type == "embed" {
-            action("pencil", hasFile ? "Change Link" : "Add Link", id: "embed-edit") {
+            action(.Tabler.pencil, hasFile ? "Change Link" : "Add Link", id: "embed-edit") {
                 let provider = EmbedProvider(rawValue: entry.node.string("provider") ?? "") ?? .iframe
                 model.editorSheet = .embed(.edit(ref, was: entry.node), provider: provider, link: src ?? "")
             }
@@ -371,41 +367,40 @@ struct BlockMenu: View {
     /// database's link, as the web's "…" copies it.
     @ViewBuilder private var openActions: some View {
         if let open {
-            action("arrow.up.right.square", kind.hasSuffix("card") ? "Open Link" : "Open", id: "\(kind)-open", perform: open)
+            action(.Tabler.externalLink, kind.hasSuffix("card") ? "Open Link" : "Open", id: "\(kind)-open", perform: open)
         }
         if kind == "integration-card" {
-            action("at", "Show as Mention", id: "integration-card-mention") { Task { await model.showIntegrationCard(ref, as: .mention) } }
-            action("link", "Show as URL", id: "integration-card-url") { Task { await model.showIntegrationCard(ref, as: .link) } }
+            action(.Tabler.at, "Show as Mention", id: "integration-card-mention") { Task { await model.showIntegrationCard(ref, as: .mention) } }
+            action(.Tabler.link, "Show as URL", id: "integration-card-url") { Task { await model.showIntegrationCard(ref, as: .link) } }
         }
         if kind == "database", let pageId = entry.node.string("pageId"), let server = context.baseURL {
-            action("link", "Copy Link", id: "database-copy") {
+            action(.Tabler.link, "Copy Link", id: "database-copy") {
                 UIPasteboard.general.url = ContentLinkRouter.webPageURL(server: server, slugId: pageId)
                 model.notice = String(localized: "Link copied")
             }
         }
     }
 
-    private func action(_ systemImage: String, _ title: LocalizedStringKey, id: String, perform: @escaping () -> Void) -> some View {
-        Button(action: perform) { symbol(systemImage, selected: false) }
+    private func action(_ icon: ImageResource, _ title: LocalizedStringKey, id: String, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) { symbol(icon, selected: false) }
             .buttonStyle(.plain)
             .accessibilityLabel(title)
             .accessibilityIdentifier(id)
     }
 
-    private func symbol(_ name: String, selected: Bool) -> some View {
-        Image(systemName: name)
-            .font(.caption.weight(.medium))
+    private func symbol(_ icon: ImageResource, selected: Bool) -> some View {
+        EditorIcon(icon, size: 18)
             .frame(width: 30, height: 30)
             .background(selected ? Color.accentColor.opacity(0.18) : Color.clear, in: Circle())
             .foregroundStyle(selected ? Color.accentColor : Color.primary)
             .contentShape(Circle())
     }
 
-    private static func symbol(_ align: MediaAlign) -> String {
+    private static func icon(_ align: MediaAlign) -> ImageResource {
         switch align {
-        case .left: "align.horizontal.left"
-        case .center: "align.horizontal.center"
-        case .right: "align.horizontal.right"
+        case .left: .Tabler.layoutAlignLeft
+        case .center: .Tabler.layoutAlignCenter
+        case .right: .Tabler.layoutAlignRight
         }
     }
 
