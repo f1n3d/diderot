@@ -120,11 +120,12 @@ import XCTest
     }
 
     /// Closes the open popover without choosing anything: taps the middle of the larger free band above or below it
-    /// (the dismiss region's own center can lie on the popover's button).
+    /// (the dismiss region's own center can lie on the popover's button), above the keyboard, whose keys go on typing.
     func dismissPopover(_ app: XCUIApplication) {
-        let popover = app.popovers.firstMatch
+        let popover = app.popovers.firstMatch, keyboard = app.keyboards.firstMatch
         let frame = popover.frame, window = app.windows.firstMatch.frame
-        let y = frame.minY - window.minY > window.maxY - frame.maxY ? (window.minY + frame.minY) / 2 : (frame.maxY + window.maxY) / 2
+        let bottom = keyboard.exists ? min(keyboard.frame.minY, window.maxY) : window.maxY
+        let y = frame.minY - window.minY > bottom - frame.maxY ? (window.minY + frame.minY) / 2 : (frame.maxY + bottom) / 2
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.midX, dy: y)).tap()
         XCTAssertTrue(popover.waitForNonExistence(timeout: 5), "Confirmation doesn't close")
     }

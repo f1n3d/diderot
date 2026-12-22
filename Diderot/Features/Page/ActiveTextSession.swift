@@ -34,7 +34,7 @@ final class ActiveTextSession {
     }
     /// A block is being edited. Changes only when editing starts or ends, so every block can watch it (not `active`).
     private(set) var hasActiveBlock = false
-    /// How often editing started: the keyboard bar begins each time with its main row (`EditorToolbar`).
+    /// How often editing started: the keyboard bar is a new one each time (`PageView`).
     private(set) var editingStarts = 0
     var text = AttributedString()
     var selection = AttributedTextSelection()

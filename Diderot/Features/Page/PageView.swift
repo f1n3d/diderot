@@ -157,6 +157,10 @@ struct PageView: View {
             ToolbarItemGroup(placement: .keyboard) {
                 if let model, model.active != nil {
                     EditorToolbar(model: model, sideBySide: horizontalSizeClass == .regular)
+                        // A new bar each time editing starts. iOS keeps the last one while the keyboard is away: it came back with
+                        // the row it had shown, and after the second time its questions came up at the top of the screen. Not
+                        // each time it shows: after a callout's emoji keyboard it goes on with the callout's row.
+                        .id(model.editingStarts)
                 }
             }
         }

@@ -3095,6 +3095,20 @@ import XCTest
         finishEditing(app)
     }
 
+    /// The question of the bar's trash shows at the bar each time editing starts. From the third time on it came up at the
+    /// top of the screen. Changes nothing on the page.
+    func test127_TheBarAsksWhereItIsEachTime() {
+        let app = launchPage()
+        for _ in 1...4 {
+            _ = edit(app, blockContaining: "Erster Absatz")
+            let done = app.buttons["editor-done"].frame
+            tapToolbarButton(app, "editor-delete")
+            assertPopover(app, at: CGRect(x: 0, y: done.minY, width: app.windows.firstMatch.frame.width, height: done.height))
+            dismissPopover(app)
+            finishEditing(app)
+        }
+    }
+
     /// Markdown marks typed at a paragraph's start turn the line into its block, as the web's input rules do: "- ",
     /// "# ", "1. ", "[] ", "> ", "---" and "``` ". The first and the last are typed in one go with their text: the line
     /// stays the one being edited, so no letter is lost. The script checks each block.
