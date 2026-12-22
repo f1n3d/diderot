@@ -23,7 +23,6 @@ struct CommentsView: View {
     var onResolved: ((PageComment, Bool) async -> Void)?
 
     private enum Tab: Hashable { case open, resolved }
-    private typealias Composing = PageComments.Composing
 
     @State private var tab = Tab.open
     @State private var highlighted: String?

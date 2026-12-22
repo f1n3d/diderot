@@ -39,7 +39,7 @@ struct InsertEndpointTests {
 
     @Test func fileAttachmentStaysACard() {
         let image = Attachment(id: "a1", fileName: "Bild.png", fileSize: 42, mimeType: "image/png")
-        #expect(image.contentNode.type == "image")
+        #expect(image.contentNode(asAttachment: false).type == "image")
         let card = image.contentNode(asAttachment: true)
         #expect(card.type == "attachment")
         #expect(card.string("url") == "/api/files/a1/Bild.png")
