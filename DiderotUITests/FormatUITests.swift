@@ -267,8 +267,8 @@ import XCTest
         let menu = labeled(app, ["Cut", "Ausschneiden"])
         start.withOffset(CGVector(dx: 14, dy: 12)).doubleTap()
         XCTAssertTrue(menu.appears(within: 5), "No selection menu after a double tap on a word")
-        // A swipe that begins beside a handle, outside the line, scrolls the page.
-        start.withOffset(CGVector(dx: 60, dy: 45)).press(forDuration: 0, thenDragTo: start.withOffset(CGVector(dx: 60, dy: -60)), withVelocity: .fast, thenHoldForDuration: 0)
+        // A swipe that begins right below the word's end, a finger's width from its handle, scrolls the page.
+        start.withOffset(CGVector(dx: 110, dy: 55)).press(forDuration: 0, thenDragTo: start.withOffset(CGVector(dx: 110, dy: -55)), withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertFalse(app.staticTexts["block-range-count"].appears(within: 1), "A swipe beside a handle selects blocks")
         waitUntilStill(activeEditor(app))
         if !menu.appears(within: 2) { start.withOffset(CGVector(dx: 14, dy: 12)).doubleTap() }
