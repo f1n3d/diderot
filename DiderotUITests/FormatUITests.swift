@@ -263,14 +263,16 @@ import XCTest
         waitForKeyboard(app)
         waitUntilStill(editor)
         let start = editor.coordinate(withNormalizedOffset: .zero)
+        // "Copy" is on the menu's second page where the screen is narrow, and code blocks have a button of that name.
+        let menu = labeled(app, ["Cut", "Ausschneiden"])
         start.withOffset(CGVector(dx: 14, dy: 12)).doubleTap()
-        XCTAssertTrue(labeled(app, ["Copy", "Kopieren"]).appears(within: 5), "No selection menu after a double tap on a word")
+        XCTAssertTrue(menu.appears(within: 5), "No selection menu after a double tap on a word")
         // A swipe that begins beside a handle, outside the line, scrolls the page.
         start.withOffset(CGVector(dx: 60, dy: 45)).press(forDuration: 0, thenDragTo: start.withOffset(CGVector(dx: 60, dy: -60)), withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertFalse(app.staticTexts["block-range-count"].appears(within: 1), "A swipe beside a handle selects blocks")
         waitUntilStill(activeEditor(app))
-        if !labeled(app, ["Copy", "Kopieren"]).appears(within: 2) { start.withOffset(CGVector(dx: 14, dy: 12)).doubleTap() }
-        XCTAssertTrue(labeled(app, ["Copy", "Kopieren"]).appears(within: 5), "No selection menu after the swipe")
+        if !menu.appears(within: 2) { start.withOffset(CGVector(dx: 14, dy: 12)).doubleTap() }
+        XCTAssertTrue(menu.appears(within: 5), "No selection menu after the swipe")
         // The handle at the word's start, whose place is known: right above the first line, in the text view's insets.
         let first = app.staticTexts.matching(NSPredicate(format: "label == %@", "Kopie1\(stamp)")).firstMatch
         start.withOffset(CGVector(dx: 5, dy: 2)).press(forDuration: 0.1, thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)),
