@@ -1,6 +1,6 @@
 # Privacy Policy
 
-*Diderot, as of version 1.2 (November 2026). [Deutsche Fassung](#datenschutzerklärung) below.*
+*Diderot, as of version 1.3.1 (December 2026). [Deutsche Fassung](#datenschutzerklärung) below.*
 
 Diderot is an app for [Docmost](https://github.com/docmost/docmost) servers that you or your organization run. **The app collects no data.** Its developer receives nothing from it: there is no analytics, no advertising, no tracking and no third-party service in the app.
 
@@ -35,7 +35,7 @@ Changes to this policy appear in this repository's history.
 
 # Datenschutzerklärung
 
-*Diderot, Stand Version 1.2 (November 2026).*
+*Diderot, Stand Version 1.3.1 (Dezember 2026).*
 
 Diderot ist eine App für [Docmost](https://github.com/docmost/docmost)-Server, die du oder deine Organisation betreiben. **Die App erhebt keine Daten.** Ihr Entwickler erhält nichts von ihr: Es gibt keine Analyse, keine Werbung, kein Tracking und keine Dienste Dritter in der App.
 
@@ -45,15 +45,15 @@ Diderot ist eine App für [Docmost](https://github.com/docmost/docmost)-Server, 
 - Fotos und Videos, die du aus deiner Mediathek hochlädst, verlieren dabei ihren Aufnahmeort.
 - Weblinks öffnen sich im In-App-Browser. Ein Link in eine andere App (etwa eine Telefonnummer oder der Link einer anderen App) öffnet sich erst, nachdem die App nachgefragt hat.
 - Eingebettete Inhalte (etwa YouTube) erscheinen als Karte in der Seite und laden erst, wenn du sie öffnest. Web-Layout und Web-Editor zeigen Einbettungen wie das Web.
-- Bilder, Videos und PDFs, die eine Seite oder ein Kommentar von einer anderen Website holt, laden erst, wenn du sie antippst, außer du schaltest in den Einstellungen „Inhalte anderer Server automatisch laden“ ein. Anhänge und Datenbank-Dateien von einer anderen Website nennen sie, bevor du sie antippst, solange diese Einstellung aus ist. Logos und Profilbilder von einer anderen Website sowie solche Inhalte im Web-Layout laden nur mit dieser Einstellung. Der Web-Editor lädt sie wie das Web. Beim Laden erfährt die Website deine IP-Adresse und wann du die Seite liest.
+- Bilder, Videos und PDFs, die eine Seite oder ein Kommentar von einer anderen Website holt, laden erst, wenn du sie antippst, außer du schaltest in den Einstellungen „Inhalte anderer Server automatisch laden“ ein. Anhänge und Datenbank-Dateien von einer anderen Website nennen sie, bevor du sie antippst, solange diese Einstellung aus ist. Logos und Profilbilder von einer anderen Website, die Bilder und Symbole von Linkvorschauen (Docmost 0.98.1) sowie solche Inhalte im Web-Layout laden nur mit dieser Einstellung. Der Web-Editor lädt sie wie das Web. Beim Laden erfährt die Website deine IP-Adresse und wann du die Seite liest.
 
 ## Was auf deinem Gerät bleibt
 
 - **Deine Anmeldung** liegt im iOS-Schlüsselbund, nur auf diesem Gerät. iOS behält sie, wenn du die App löschst; installierst du sie wieder, meldet die App sie ab.
-- **Kopien von Seiten und Bildern** zum Offline-Lesen liegen im Cache der App. Sie sind nur bei entsperrtem Gerät lesbar und nicht Teil von Backups. Beim Abmelden bleiben sie, damit dieselbe Person sie wiederfindet; sie werden gelöscht, wenn sich jemand anderes am selben Server anmeldet, wenn du den Server aus der App entfernst oder mit „Gespeicherte Inhalte löschen" in den Einstellungen oder, nach dem Abmelden, auf dem Anmeldebildschirm.
+- **Kopien von Seiten und Bildern** zum Offline-Lesen liegen im Cache der App. Sie sind nur bei entsperrtem Gerät lesbar und nicht Teil von Backups. Beim Abmelden bleiben sie, damit dieselbe Person sie wiederfindet; sie werden gelöscht, wenn sich jemand anderes am selben Server anmeldet, wenn du den Server aus der App entfernst oder mit „Gespeicherte Inhalte löschen“ in den Einstellungen oder, nach dem Abmelden, auf dem Anmeldebildschirm. Name und E-Mail-Adresse der zuletzt angemeldeten Person bleiben auch nach dem Löschen der Kopien, damit die App merkt, wenn sich dort jemand anderes anmeldet, und dann die Daten des Web-Editors löscht.
 - **Änderungen, die der Server noch nicht hat** (etwa offline), bleiben, bis der Server sie hat. Sie sind nicht Teil von Backups und werden mit dem Server gelöscht.
 - **Heruntergeladene Anhänge und Exporte** liegen nur vorübergehend auf dem Gerät und werden beim Abmelden gelöscht.
-- **Die Daten des Web-Editors** (seine Kopien von Seiten) werden beim Abmelden gelöscht.
+- **Die Daten des Web-Editors** (seine Kopien von Seiten, mit Änderungen, die der Server noch nicht hat) werden beim Abmelden gelöscht. „Gespeicherte Inhalte löschen“ entfernt nur seinen Cache, damit noch nicht gesendete Änderungen nicht verloren gehen.
 - **Einstellungen** wie das Erscheinungsbild bleiben in der App.
 
 ## Absturzberichte
