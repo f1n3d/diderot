@@ -77,6 +77,57 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// Unread notifications past the newest 50 load as the list's end shows, with "Unread Only" until none is missing:
+        /// the popover said "You're all caught up." under the bell's number. A failed page says so and can be asked again;
+        /// one asked for before the list loaded anew doesn't end up in it.
+        @Test func olderUnreadNotificationsLoad() async throws {
+            let session = try await sessionOnA()
+            let notifications = NotificationsStore(session: session)
+            notifications.unreadOnly = true
+            defer {
+                UserDefaults.standard.removeObject(forKey: "notifications.unreadOnly")
+                StubURLProtocol.offline.withLock { $0 = false }
+                StubURLProtocol.body.withLock { $0 = nil }
+            }
+            // One answer for the list and the count alike.
+            func answer(_ items: String, next: String?, unread: Int) {
+                let meta = next.map { #""hasNextPage": true, "nextCursor": "\#($0)""# } ?? #""hasNextPage": false"#
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [\#(items)], "meta": {\#(meta)}, "count": \#(unread)}}"# }
+            }
+            let read = #"{"id": "n1", "type": "page.updated", "readAt": "2026-12-01T10:00:00.000Z"}"#
+            let unread = #"{"id": "n2", "type": "page.updated"}"#
+            answer(read, next: "c1", unread: 1)
+            await notifications.loadList()
+            #expect(notifications.visibleItems?.isEmpty == true && notifications.unreadCount == 1)
+            #expect(notifications.showsNextPage, "one is still to come")
+
+            StubURLProtocol.offline.withLock { $0 = true }
+            await notifications.loadNextPage()
+            #expect(notifications.nextPageFailed && notifications.showsNextPage)
+            StubURLProtocol.offline.withLock { $0 = false }
+
+            answer(unread, next: "c2", unread: 1)
+            await notifications.loadNextPage()
+            let sent = StubURLProtocol.bodies.withLock { $0["a.example.com/api/notifications"] }.flatMap { String(data: $0, encoding: .utf8) }
+            #expect(sent?.contains(#""cursor":"c1""#) == true)
+            #expect(notifications.visibleItems?.map(\.id) == ["n2"] && !notifications.nextPageFailed)
+            #expect(!notifications.showsNextPage, "every unread one is here")
+            notifications.unreadOnly = false
+            #expect(notifications.showsNextPage)
+
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/notifications" }
+            defer { StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil } }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                answer(read, next: "c2", unread: 0)
+                await notifications.loadList()
+                answer(unread, next: nil, unread: 0)
+            } }
+            await notifications.loadNextPage()
+            #expect(notifications.listState.value?.map(\.id) == ["n1"] && notifications.showsNextPage)
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// The user switches from Direct to All while Direct loads, and the All list arrives first.
         @Test func lateNotificationsAnswerKeepsTheNewFilter() async throws {
             let session = try await sessionOnA()
