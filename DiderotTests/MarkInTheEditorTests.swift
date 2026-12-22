@@ -23,6 +23,24 @@ import DocmostKit
         #expect(editor.view.selectedRange == NSRange(location: 4, length: 0), "the caret isn't after the letters")
     }
 
+    /// The caret asked for at the same place again right after it was placed, as by two quick Returns, each to its line's
+    /// start: SwiftUI told the editor nothing. The caret stayed hidden, and the keys waited for it for good.
+    @Test(.timeLimit(.minutes(1))) func theCaretGoesToTheSamePlaceAgain() async throws {
+        let editor = try await Editor(PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Milch")]))
+        defer { editor.close() }
+        let model = editor.model
+        await until { model.cursorRequest == nil }
+        for _ in 1...3 {
+            // SwiftUI has shown that nothing is asked for.
+            try await Task.sleep(for: .milliseconds(100))
+            model.cursorRequest = .offset(2)
+            while model.cursorRequest != nil { await Task.yield() }
+            model.cursorRequest = .offset(2)
+            try #require(await until(timeout: .seconds(3)) { model.cursorRequest == nil }, "the caret isn't placed the second time")
+        }
+        #expect(await until(timeout: .seconds(3)) { editor.view.selectedRange == NSRange(location: 2, length: 0) })
+    }
+
     /// The keyboard hears of letters that waited: it didn't type them, and stayed at the line's start, with capital letters.
     @Test(.timeLimit(.minutes(1))) func theKeyboardHearsOfLettersThatWaited() async throws {
         let editor = try await Editor()

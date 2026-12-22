@@ -135,7 +135,7 @@ struct ActiveTextEditor: View {
                 }
             }))
             .onAppear { if isActive { applyCursor() } }
-            .onChange(of: model.cursorRequest) { _, _ in if isActive { applyCursor() } }
+            .onChange(of: model.cursorRequests) { _, _ in if isActive { applyCursor() } }
             .onChange(of: model.activeText) { _, _ in
                 guard isActive else { return }
                 // Each answers only for its kind of block.
