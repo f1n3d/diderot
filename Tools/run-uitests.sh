@@ -121,6 +121,13 @@ docmost_0981() {
     "$SERVER_VERSION" 2>/dev/null
 }
 
+# no_page <message>: a page some tests need wasn't made; they skip. Fails the run from Docmost 0.98.1 on, whose format has
+# every block of these pages: an older server may refuse one it doesn't know.
+no_page() {
+  echo "$1" >&2
+  if docmost_0981; then SETUP_FAILED=1; fi
+}
+
 # The test page, new each run. Resetting one page's content instead left every run's content in the page's Yjs state:
 # on November 9, 2026 it held 366 KB for 5 KB of content, the app took about 3 s to open it, and once the first open
 # after a server start didn't sync within 60 s. The earlier run's page goes for good, with its subpages, comments and
@@ -278,14 +285,14 @@ call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content"
 print(page["id"])
 PY
 )
-[ -n "$TWO_CLIENTS_PAGE" ] || echo "No page for the two-client test"
+[ -n "$TWO_CLIENTS_PAGE" ] || no_page "No page for the two-client test"
 export TEST_RUNNER_DOCMOST_UITEST_TWO_CLIENTS_PAGE="$TWO_CLIENTS_PAGE"
 
 # The page of the find tests for a match deep in a long block (EditorUITests test107, test108), "Fixture: Tiefer
 # Treffer" under "Fixtures": 150 paragraphs, then one list of 40 items whose last holds the only "Q" of the page. So
 # far down that the list isn't built when the page opens: with 30 paragraphs it was, and find needed no jump. Made
 # anew where the page doesn't have that many blocks, as after a change here.
-python3 - "$PAGE" <<'PY' || echo "No page for the find tests of a long list" >&2
+python3 - "$PAGE" <<'PY' || no_page "No page for the find tests of a long list"
 import sys
 from dev_api import session
 call = session().call
@@ -338,7 +345,7 @@ print(made("Fixture: Notiz anhängen", [paragraph(text("Notizen kommen ans Ende.
 PY
 )
 APPEND_PAGE=${NOTE_PAGES%% *} FOOTNOTES_PAGE=${NOTE_PAGES##* }
-[ -n "$NOTE_PAGES" ] || echo "No pages for the Append Note tests"
+[ -n "$NOTE_PAGES" ] || no_page "No pages for the Append Note tests"
 export TEST_RUNNER_DOCMOST_UITEST_APPEND_PAGE="$APPEND_PAGE" TEST_RUNNER_DOCMOST_UITEST_FOOTNOTES_PAGE="$FOOTNOTES_PAGE"
 
 # The page of the column order test (EditorUITests test113, Docmost 0.98.1), "Fixture: Spaltenreihenfolge" under
@@ -383,7 +390,7 @@ subprocess.run(["node", "tools/run.mjs", "tools/seed-child-order.ts"], cwd="Engi
 print(page["id"])
 PY
   )
-  [ -n "$ORDER_PAGE" ] || echo "No page for the column order test"
+  [ -n "$ORDER_PAGE" ] || no_page "No page for the column order test"
 fi
 export TEST_RUNNER_DOCMOST_UITEST_ORDER_PAGE="$ORDER_PAGE"
 
@@ -420,7 +427,7 @@ call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content"
 print(page["id"])
 PY
 )
-[ -n "$IMAGE_PAGE" ] || echo "No page for the image menu test"
+[ -n "$IMAGE_PAGE" ] || no_page "No page for the image menu test"
 export TEST_RUNNER_DOCMOST_UITEST_IMAGE_PAGE="$IMAGE_PAGE"
 
 # The page of the video and diagram menu test (EditorUITests test119), "Fixture: Medienmenü" under "Fixtures", its
@@ -460,7 +467,7 @@ call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content"
 print(page["id"])
 PY
 )
-[ -n "$MEDIA_PAGE" ] || echo "No page for the video and diagram menu test"
+[ -n "$MEDIA_PAGE" ] || no_page "No page for the video and diagram menu test"
 export TEST_RUNNER_DOCMOST_UITEST_MEDIA_PAGE="$MEDIA_PAGE"
 
 # The page of the file and embed menu test (EditorUITests test120), "Fixture: Dateimenü" under "Fixtures", its content
@@ -516,7 +523,7 @@ call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content"
 print(page["id"])
 PY
 )
-[ -n "$FILE_PAGE" ] || echo "No page for the file and embed menu test"
+[ -n "$FILE_PAGE" ] || no_page "No page for the file and embed menu test"
 export TEST_RUNNER_DOCMOST_UITEST_FILE_PAGE="$FILE_PAGE"
 
 # The page of the menus of dividers, page breaks, page lists, cards and databases (EditorUITests test121), "Fixture:
@@ -553,7 +560,7 @@ call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content"
 print(page["id"])
 PY
 )
-[ -n "$BLOCK_PAGE" ] || echo "No page for the block menu test"
+[ -n "$BLOCK_PAGE" ] || no_page "No page for the block menu test"
 export TEST_RUNNER_DOCMOST_UITEST_BLOCK_PAGE="$BLOCK_PAGE"
 
 # The page of the keyboard bar's block actions (EditorUITests test122), "Fixture: Blockleiste" under "Fixtures", its
@@ -591,7 +598,7 @@ call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content"
 print(page["id"])
 PY
 )
-[ -n "$BAR_PAGE" ] || echo "No page for the keyboard bar test"
+[ -n "$BAR_PAGE" ] || no_page "No page for the keyboard bar test"
 export TEST_RUNNER_DOCMOST_UITEST_BAR_PAGE="$BAR_PAGE"
 
 # The page of the keyboard bar's actions on boxes (EditorUITests test123), "Fixture: Kastenleiste" under "Fixtures", its
@@ -628,7 +635,7 @@ call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content"
 print(page["id"])
 PY
 )
-[ -n "$BOX_PAGE" ] || echo "No page for the keyboard bar's box test"
+[ -n "$BOX_PAGE" ] || no_page "No page for the keyboard bar's box test"
 export TEST_RUNNER_DOCMOST_UITEST_BOX_PAGE="$BOX_PAGE"
 
 # The page of the formula's editor and a YouTube block's menu (EditorUITests test124), "Fixture: Formelmenü" under
@@ -659,7 +666,7 @@ call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content"
 print(page["id"])
 PY
 )
-[ -n "$MATH_PAGE" ] || echo "No page for the formula test"
+[ -n "$MATH_PAGE" ] || no_page "No page for the formula test"
 export TEST_RUNNER_DOCMOST_UITEST_MATH_PAGE="$MATH_PAGE"
 
 # The page of the slash menu in a table cell (EditorUITests test125), "Fixture: Zellenmenü" under "Fixtures", its content
@@ -686,7 +693,7 @@ call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content"
 print(page["id"])
 PY
 )
-[ -n "$CELL_PAGE" ] || echo "No page for the table cell test"
+[ -n "$CELL_PAGE" ] || no_page "No page for the table cell test"
 export TEST_RUNNER_DOCMOST_UITEST_CELL_PAGE="$CELL_PAGE"
 
 # The pages of the rename tests (HomeUITests test47, test48, test51) under "Fixtures", one each, named back each run
@@ -694,7 +701,7 @@ export TEST_RUNNER_DOCMOST_UITEST_CELL_PAGE="$CELL_PAGE"
 # Recently Updated: first in a short run, below the pages the tests before them update in a whole run (the tests scroll
 # to their rows); test48's favorite goes. They shared "Datenbank-Einbettung" before: a test that failed before
 # restoring its title failed the ones after it as well (November 9, 2026: test47, then test48 and test51).
-python3 - "$PAGE" <<'PY' || echo "No pages for the rename tests"
+python3 - "$PAGE" <<'PY' || no_page "No pages for the rename tests"
 import sys
 from dev_api import ApiError, session
 call = session().call
@@ -1710,5 +1717,5 @@ sys.exit(0 if report([("EditorUITests/test11_TreeDragToTop", "Tree: test page is
 # A skip says why in its line above; a run whose test data failed counts as failed.
 SKIPPED=$(grep -c "' skipped (" "$RUN_OUTPUT" || true)
 [ "$SKIPPED" = 0 ] || echo "$SKIPPED test(s) skipped: see their lines above"
-[ "$SETUP_FAILED" = 0 ] || echo "Test data failed (\"Could not …\" above): the tests and checks that need it didn't run" >&2
+[ "$SETUP_FAILED" = 0 ] || echo "Test data failed (\"Could not …\" or \"No page …\" above): the tests and checks that need it didn't run" >&2
 exit $(( TEST_FAILED || CHECKS_FAILED || SETUP_FAILED ))
