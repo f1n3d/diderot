@@ -297,9 +297,11 @@ enum TextInputHooks {
         typealias Function = @convention(c) (AnyObject, Selector, UITextView, NSRange, NSString) -> Bool
         var own: Function?
         let block: @convention(block) (AnyObject, UITextView, NSRange, NSString) -> Bool = { object, view, range, text in
-            // Only typing: not what replaces text (a correction, a paste over a selection), nor letters being composed.
+            // Only typing: not what replaces text (a correction, a paste over a selection), nor with a keyboard that
+            // composes letters, whose first one would go in on its own.
             if range.length == 0, text.length > 0, MainActor.assumeIsolated({
-                view.markedTextRange == nil && holdsKey?(view, .text(text as String)) == true
+                let language = view.textInputMode?.primaryLanguage ?? ""
+                return !["ja", "zh", "yue"].contains { language.hasPrefix($0) } && holdsKey?(view, .text(text as String)) == true
             }) { return false }
             return own?(object, selector, view, range, text) ?? true
         }

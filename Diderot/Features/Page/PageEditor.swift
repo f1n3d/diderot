@@ -123,12 +123,12 @@ struct ActiveTextEditor: View {
                     }
                     TextInputHooks.onKey = { [weak model] view, action in
                         guard let model, view === model.editorTextView else { return }
-                        model.handleKey(action)
+                        model.afterHeldKeys { model.handleKey(action) }
                     }
                     TextInputHooks.onUndo = { [weak model] view, redo in
                         // Asked again: shaking's alert waits for its tap, and the page may be read-only by then.
                         guard let model, view === model.editorTextView, model.isEditable, model.active != nil else { return }
-                        Task { if redo { await model.redo() } else { await model.undo() } }
+                        model.afterHeldKeys { Task { if redo { await model.redo() } else { await model.undo() } } }
                     }
                 }
             }))

@@ -23,7 +23,40 @@ import DocmostKit
         #expect(editor.view.selectedRange == NSRange(location: 4, length: 0), "the caret isn't after the letters")
     }
 
-    /// Return before a mention, a line break and a date: the letter for the new line goes in as soon as the text view shows
+    /// The line is left while letters wait for its turn, by Done or a tap into another line: they are saved with it, and
+    /// don't go into the other one.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aLineLeftMeanwhileKeepsItsLetters(done: Bool) async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        let other = PMNode(type: "paragraph", attrs: ["id": "b"])
+        editor.engine.sendDocument(PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"]), other]))
+        editor.engine.convertResult = .moved(EngineCursor(path: [0], offset: 0))
+        try await editor.type("- Milch", pace: 0)
+        await until { !editor.engine.converted.isEmpty }
+        #expect(editor.view.text.isEmpty, "the letters didn't wait")
+        if done { editor.model.deactivate() } else { editor.model.activate(NodeRef(path: [1], node: other), node: other) }
+        await editor.turn()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(editor.engine.saved.last?.plainText == "Milch")
+        #expect(editor.engine.saved.last?.string("id") == "a")
+        #expect(String(editor.model.activeText.characters).isEmpty || done, "the letters went into the other line")
+    }
+
+    /// Shift-Return behind letters that wait comes after them, and the letters behind it after the break.
+    @Test(.timeLimit(.minutes(1))) func anEditorKeyComesAfterTheLettersBeforeIt() async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        editor.engine.convertResult = .moved(EngineCursor(path: [0], offset: 0))
+        try await editor.type("- Eins", pace: 0)
+        TextInputHooks.onKey?(editor.view, .lineBreak)
+        try await editor.type("Zwei", pace: 0)
+        await editor.turn()
+        await until { editor.view.text == "Eins\u{2028}Zwei" }
+        #expect(editor.view.text == "Eins\u{2028}Zwei")
+        #expect(editor.lines == ["Eins\u{2028}Zwei"])
+    }
+
+    /// Return before a mention and a line break: the letter for the new line goes in as soon as the text view shows
     /// it, not only once the wait for it ends (a second, `goesToAnotherLine`).
     @Test(.timeLimit(.minutes(1))) func aLineWithAMentionKeepsNoLetterWaiting() async throws {
         let rest = [
@@ -148,7 +181,7 @@ import DocmostKit
         func type(_ keys: String, pace: Int) async throws {
             engine.whileInserting = { [weak self] in self?.answer() }
             await until { self.model.cursorRequest == nil }
-            try await Task.sleep(for: .milliseconds(50))
+            if !model.isSwitchingByTyping { try await Task.sleep(for: .milliseconds(50)) }
             for key in keys {
                 press(key)
                 if pace > 0 { try await Task.sleep(for: .milliseconds(pace)) }

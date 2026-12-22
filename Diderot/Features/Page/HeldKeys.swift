@@ -5,46 +5,68 @@ import UIKit
 /// which the page took for the new line's: "Eins", Return, "Zwei" typed fast made the second line "EinsZwei". They wait
 /// here, and are typed in order once the text view shows the line and its caret.
 @MainActor final class HeldKeys {
-    enum Key: Equatable {
+    enum Key {
         case text(String), delete
+        /// An editor key or undo, which acts on the line as the keys before it leave it.
+        case action(@MainActor () -> Void)
     }
 
     /// Whether editing is still on its way to another line.
     private let waits: () -> Bool
-    /// The text view the keys go to; nil once editing has ended, and the keys go nowhere.
+    /// Has the page take in what was typed last, which may send editing on its way (`DocumentModel.takeInTypedText`).
+    private let takeIn: () -> Void
+    /// The text view the keys go to; nil where they have no line any more, and go nowhere.
     private let view: () -> UITextView?
     private var keys: [Key] = []
     /// The held keys are being typed: they aren't held again.
     private var isTyping = false
 
-    init(waits: @escaping () -> Bool, view: @escaping () -> UITextView?) {
+    init(waits: @escaping () -> Bool, takeIn: @escaping () -> Void, view: @escaping () -> UITextView?) {
         self.waits = waits
+        self.takeIn = takeIn
         self.view = view
     }
 
     /// Holds the key while editing is on its way, or behind keys that wait. False leaves it to the text view.
     func take(_ key: Key) -> Bool {
-        guard !isTyping, !keys.isEmpty || waits() else { return false }
+        guard !isTyping else { return false }
+        if keys.isEmpty {
+            // Longer text is a paste, whose formatting would go; nobody pastes or dictates in the moment this takes.
+            if case .text(let text) = key, text.count > 1 { return false }
+            guard waits() else {
+                // Return: at once, not only with SwiftUI's report.
+                if case .text("\n") = key { Task { takeIn() } }
+                return false
+            }
+            Task { await type() }
+        }
         keys.append(key)
-        if keys.count == 1 { Task { await type() } }
         return true
     }
 
+    /// The keys that wait, which are then not typed: their line is being left (`DocumentModel.typeHeldKeys`).
+    func takeAll() -> [Key] {
+        defer { keys = [] }
+        return keys
+    }
+
     private func type() async {
+        takeIn()
         while !keys.isEmpty {
-            while waits() { try? await Task.sleep(for: .milliseconds(5)) }
+            // Nor into letters being composed, which it would replace.
+            while waits() || view()?.markedTextRange != nil { try? await Task.sleep(for: .milliseconds(5)) }
             guard let view = view() else { return keys = [] }
             isTyping = true
             // Up to a key that sends editing on to another line itself.
-            repeat {
-                switch keys.first {
+            while !keys.isEmpty, !waits() {
+                switch keys.removeFirst() {
                 case .text(let text): view.insertText(text)
                 case .delete: view.deleteBackward()
-                case nil: break
+                case .action(let action): action()
                 }
-                keys = Array(keys.dropFirst())
-            } while !keys.isEmpty && !waits()
+            }
             isTyping = false
+            takeIn()
         }
     }
 }
