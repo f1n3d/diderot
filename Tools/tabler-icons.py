@@ -29,9 +29,10 @@ OUTLINE = """
 """.split()
 # For what the web has no icon of this set for: a logo (Mermaid, Draw.io, Excalidraw and the embeds' services), or no
 # button at all (the keyboard, duplicating, merging in a direction, a header cell of its own, the camera …).
+# `keyboard-show` has the arrow that points down, as Apple's symbol for hiding the keyboard; `keyboard-hide` points up.
 OUTLINE += """
     schema vector scribble player-play player-record forms chalkboard frame folder
-    keyboard-hide chevron-left copy-plus highlight corner-down-left viewport-narrow viewport-short box-align-top-left
+    keyboard-show chevron-left copy-plus highlight corner-down-left viewport-narrow viewport-short box-align-top-left
     camera layout-grid ban
 """.split()
 FILLED = "caret-right info-circle circle-check alert-triangle circle-x".split()
