@@ -181,6 +181,39 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// Two quick taps on a star without a connection: the second does nothing. It used to send a change of its
+        /// own, whose failure put the star back on, for a favorite the server never had.
+        @Test func aSecondTapOnAStarOnItsWayDoesNothing() async throws {
+            let session = try await sessionOnA()
+            let favorites = FavoritesStore(session: session)
+            StubURLProtocol.offline.withLock { $0 = true }
+            let pageTaps = [Task { await favorites.togglePage("p1") }, Task { await favorites.togglePage("p1") }]
+            for tap in pageTaps { await tap.value }
+            let spaceTaps = [Task { await favorites.toggleSpace("s1") }, Task { await favorites.toggleSpace("s1") }]
+            for tap in spaceTaps { await tap.value }
+            StubURLProtocol.offline.withLock { $0 = false }
+            #expect(!favorites.isFavorite(pageId: "p1") && !favorites.isFavorite(spaceId: "s1"))
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// The server has taken the star and the favorites load again: a tap meanwhile counts, however long that takes.
+        @Test func aTapWhileTheFavoritesReloadCounts() async throws {
+            let session = try await sessionOnA()
+            let favorites = FavoritesStore(session: session)
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [], "meta": {"hasNextPage": false}}}"# }
+            await favorites.loadList()
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/favorites" }
+            defer { StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil } }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in await favorites.togglePage("p1") } }
+            await favorites.togglePage("p1")
+            StubURLProtocol.body.withLock { $0 = nil }
+            #expect(StubURLProtocol.requests.withLock { $0 }.contains("a.example.com/api/favorites/remove"))
+            #expect(!favorites.isFavorite(pageId: "p1"))
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// The user stars one page and unstars another while the favorite ids are on their way, and the answer, from
         /// before both, arrives last: both changes stay, and so does the rest of the answer. The answer used to undo them
         /// until the Favorites tab loaded.
