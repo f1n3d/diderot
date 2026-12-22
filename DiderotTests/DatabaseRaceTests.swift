@@ -261,6 +261,35 @@ extension AppSessionRaceTests {
             return view as? UITextView ?? view.subviews.lazy.compactMap { input(in: $0) }.first
         }
 
+        /// A kept input the server refuses, as Docmost does a value of the wrong kind (a 400 that names no status), doesn't
+        /// hold back the others: which one came first was chance, and those after it stayed on the device.
+        @Test func aRefusedKeptInputLetsTheOthersGo() async throws {
+            let (model, session) = try await editableBase()
+            defer {
+                StubURLProtocol.status.withLock { $0 = 200 }
+                StubURLProtocol.body.withLock { $0 = nil }
+                UnsentChanges.removeAll(server: a)
+            }
+            StubURLProtocol.status.withLock { $0 = 400 }
+            StubURLProtocol.body.withLock { $0 = #"{"message": "Cell validation failed", "errors": []}"# }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("eins"), typed: "eins")
+            await model.setCell(rowId: "r1", propertyId: "p2", to: .string("zwei"), typed: "zwei")
+            #expect(try await keptCells(session).count == 2)
+
+            // Refuses the first one asked for, takes the second.
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/bases/rows/update" }
+            defer { StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil } }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = {
+                StubURLProtocol.beforeNextAnswer.withLock { $0 = {
+                    StubURLProtocol.status.withLock { $0 = 200 }
+                    StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {}}}"# }
+                } }
+            } }
+            #expect(await session.sendUnsentCells().isEmpty)
+            #expect(try await keptCells(session).count == 1, "the other one went")
+            await removeCaches()
+        }
+
         /// A write queued while a's server didn't answer goes nowhere after a switch to b, with a notice: it used to reach b,
         /// taking a's content there. The write before it, which a's server confirms after the switch, leaves b's cache
         /// alone: the late answer stored a's rows there.
