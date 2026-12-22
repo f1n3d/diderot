@@ -85,6 +85,12 @@ check("row within a cell two rows tall: the cell grows", [["A ↓2", "B"], ["C"]
 
 check("delete row: the next row gets the cursor", plain, [0, 1], { name: "deleteRow" }, [["C", "D"]], [0, 1]);
 check("delete the last row: the row before", plain, [1, 0], { name: "deleteRow" }, [["A", "B"]], [0, 0]);
+// prosemirror-tables 1.8.5 lost count of the columns after a cell two wide: a tall cell in the last column went, or stayed
+// one row too tall.
+check("delete row: a tall cell in the last column stays beside a wide one",
+  [["A", "W →2 ↓2", "L ↓2"], ["B"], ["C", "D", "E", "F"]], [0, 0], { name: "deleteRow" }, [["B", "W →2", "L"], ["C", "D", "E", "F"]], [0, 0]);
+check("delete row: a tall cell from above gets shorter beside a wide one",
+  [["A", "W →2 ↓2", "L ↓2"], ["B"], ["C", "D", "E", "F"]], [1, 0], { name: "deleteRow" }, [["A", "W →2", "L"], ["C", "D", "E", "F"]], [1, 0]);
 check("delete the only row deletes the table", [["A", "B"]], [0, 1], { name: "deleteRow" }, "gone");
 check("delete column", plain, [1, 0], { name: "deleteColumn" }, [["B"], ["D"]], [1, 0]);
 check("delete the only column deletes the table", [["A"], ["C"]], [1, 0], { name: "deleteColumn" }, "gone");
