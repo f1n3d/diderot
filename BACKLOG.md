@@ -255,7 +255,6 @@ To do as one round with VoiceOver on a device (code review of November 6, 2026):
 
 From the code reviews of October 31 and November 6, 2026:
 
-- The UI test runner's checks are inline Python: about 650 lines in `Tools/run-uitests.sh`. Move them into `Tools/uitest_checks.py` or into the UI tests (T3).
 - Unit tests on GitHub's runners and slow web processes (CI logs of November 8 to 15, 2026, about 130 runs; code review of November 19):
   - A web process took 15 to 22 s to launch three times while `MediaBlockViewTests` or `WebIslandTests` waited 20 s for it. They wait a minute now. A launch took 70 s once (under the engine test), which a minute doesn't cover, and what makes the launches slow isn't known.
   - `everyOperationReachesTheEngine` ran into its three minutes twice, after launches of 25 and 70 s, with nothing in the log for two minutes. It writes "EngineBridge … reached: …" lines now: the next such run says where it stood. On November 22, 2026 it stood there twice: in #222's first run and, as `heldChangesWaitForTheRelease`, in #232's second, each time at "WebKit's first page loaded". The engine's `open` didn't return within three minutes, though it gives the page's ready 15 s, so it waited on a step without a deadline (the collab token's request or the engine's `open` call); in #232 a web process had taken 30 s to launch and WebKit called one unresponsive. Since #253 these tests give the engine 40 s and a new page for the second try, the plain page loaded first is gone, and CI prints a dead test host's reason from the result bundle.
