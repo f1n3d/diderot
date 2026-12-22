@@ -42,7 +42,8 @@ struct EditorToolbar: View {
             }
             // Each row starts at its beginning ("Back" first), not where the last one was scrolled to.
             .id(mode)
-            iconButton("Done", .Tabler.keyboardHide, id: "editor-done") { model.deactivate() }
+            // The set's `keyboard-hide` points up, as if it brought the keyboard back.
+            iconButton("Done", .Tabler.keyboardShow, id: "editor-done") { model.deactivate() }
                 .padding(.leading, 6)
         }
         // The table rows stay while the cursor goes from cell to cell, as their actions move it to new rows and columns.
