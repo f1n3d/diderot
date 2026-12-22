@@ -102,6 +102,15 @@ expect("removing a callout's only line: the callout stays", "Vor callout(∅) Na
 expect("removing a whole list", "Vor Nach", run(around(tasks(task("a", "A"), task("b", "B"))), [{ op: "remove", target: { path: [1], type: "taskList" } }]));
 expect("removing the page's only block", "∅", run(page(tasks(task("a", "A"))), remove([0, 0, 0])));
 expect("removing a block that is gone", "Vor Nach", run(around(), [{ op: "remove", target: { id: "gone" } }]));
+// The bar's trash on the block around a line: the nearest of that type around it, found by the line's id. Its path is
+// where the app saw it, before a collaborator's columns came in above.
+const columns = (...each: JSONContent[][]): JSONContent => ({ type: "columns", content: each.map((content) => ({ type: "column", content })) });
+const theirs = columns([paragraph("x", "X")], [paragraph("y", "Y")]), mine = columns([paragraph("a", "")], [paragraph("b", "")]);
+const removeAround = (type: string): Step[] => [{ op: "remove", target: { id: "a", path: [1, 0, 0] }, around: type }];
+expect("removing the columns around a line", "Vor columns(column(X), column(Y)) Nach", run(around(theirs, mine), removeAround("columns")));
+expect("…the nearest, in columns", "Vor columns(column(∅), column(Y)) Nach", run(around(columns([mine], [paragraph("y", "Y")])), removeAround("columns")));
+expect("…with the quote that holds only them", "Vor Nach", run(around({ type: "blockquote", content: [mine] }), removeAround("columns")));
+expect("…where there are none by now", "Vor ∅ Nach", run(around(paragraph("a", "")), removeAround("columns")));
 
 // A list's item moves on its own (`move`), as the web's handle takes each item: among items it stays one, elsewhere it
 // comes in a list of its kind, and the list it leaves empty goes. Another block splits a list it goes into.

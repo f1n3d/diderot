@@ -2755,18 +2755,17 @@ final class DocumentModel {
     /// What the bar's trash takes now (`PMNode.trashPath`): the active block or one around it; nil where nothing would go.
     var trashTarget: NodeRef? {
         guard let active, let path = document.trashPath(for: active.ref.path, isEmpty: activeText.characters.isEmpty) else { return nil }
-        return path == active.ref.path ? active.ref : node(at: path).map { NodeRef(path: path, node: $0) }
+        return node(at: path).map { NodeRef(path: path, node: $0) }
     }
 
-    /// The bar's trash, once its question is answered, which named a block of `type`: what it takes now, as a collaborator
-    /// may have moved that block since. Another kind of block stays.
+    /// The bar's trash, once its question is answered, which named a block of `type`: a collaborator may have changed the
+    /// page since, and another kind of block stays. One around the line is found from the line, by its id (`deleteBlock`).
     func trash(_ type: String?) async {
-        guard let target = trashTarget, target.type == type else { return }
-        // As from the table's own row.
-        if type == "table" { return await editTable(.deleteTable) }
-        // Of a block around the line, what was typed goes in first: Undo then brings all of it back.
-        if target != active?.ref { deactivate() }
-        await delete(target)
+        // What was typed goes in first: Undo then brings it back.
+        await flush()
+        guard let engine, let line = active?.ref, let target = trashTarget, target.type == type else { return }
+        session.dropActive()
+        report(await engine.deleteBlock(line.target, around: target == line ? nil : type))
     }
 
     func delete(_ ref: NodeRef) async {

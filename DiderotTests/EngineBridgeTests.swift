@@ -196,6 +196,11 @@ extension AppSessionRaceTests {
             let columnsPath = try #require(await engine.placeBlocks([columns], at: nil, position: .after, expected: nil).path)
             #expect(await engine.setColumnCount(.path(columnsPath, type: "columns"), count: 3) == .applied)
             #expect(await engine.setAttributes(.path(columnsPath, type: "columns"), attributes: ["layout": "three_left_wide"]) == .applied)
+            // Columns go by a line in them, as with the bar's trash.
+            let goingPath = try #require(await engine.placeBlocks([PMNode(type: "columns", content: [column("g1"), column("g2")])], at: nil,
+                                                                  position: .after, expected: nil).path)
+            #expect(await engine.deleteBlock(.path(goingPath + [0, 0], type: "paragraph"), around: "columns") == .applied)
+            #expect(await block(at: goingPath, in: engine)?.type != "columns", "the columns around the line stayed")
             // Two bullet lists next to each other join, as on the web: placed together, they are one list.
             func list(_ items: [String]) -> PMNode {
                 PMNode(type: "bulletList", content: items.map { PMNode(type: "listItem", content: [paragraph($0, $0)]) })

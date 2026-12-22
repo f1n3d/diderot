@@ -3096,19 +3096,30 @@ import XCTest
     }
 
     /// A block that holds nothing goes by the bar's trash, which names it, and by Backspace, which leaves an empty line in its
-    /// place: a toggle (also from its content, which sends the cursor to its title), columns (from the line below, which
-    /// sends it into the last one), tabs and a table. The trash deleted the line with the cursor, which came back at once,
-    /// and Backspace did nothing. The script checks that only the lines typed before and after them are on the page.
-    func test126_EmptyBlocksGoByTrashAndBackspace() throws {
-        try requireDocmost097()
-        let app = launchPage()
-        var editor = appendParagraph(app)
-        for (kind, id, question) in [
+    /// place: a toggle, also from its content, which sends the cursor to its title, and columns, from the line below, which
+    /// sends it into the last one. The trash deleted the line with the cursor, which came back at once, and Backspace did
+    /// nothing. The script checks that only the lines typed before and after them are on the page.
+    func test126_EmptyToggleAndColumnsGo() {
+        emptyBlocksGo([
             ("toggle", "block-toggle", ["Delete this toggle?", "Diesen aufklappbaren Block löschen?"]),
             ("columns", "columns-2", ["Delete these columns and their content?", "Diese Spalten samt Inhalt löschen?"]),
+        ])
+    }
+
+    /// As test126: tabs and a table, which also goes by its own row. Two tests, as one took nearly the 5 minutes a test has.
+    func test128_EmptyTabsAndTableGo() throws {
+        try requireDocmost097()
+        emptyBlocksGo([
             ("tabs", "tabs", ["Delete these tabs and their content?", "Diese Registerkarten samt Inhalt löschen?"]),
             ("table", "block-table", ["Delete this table?", "Diese Tabelle löschen?"]),
-        ] {
+        ])
+    }
+
+    /// Puts each block on the page twice: the bar's trash takes the first, after `question`, and Backspace the second.
+    private func emptyBlocksGo(_ blocks: [(kind: String, id: String, question: [String])]) {
+        let app = launchPage()
+        var editor = appendParagraph(app)
+        for (kind, id, question) in blocks {
             let button = app.buttons["editor-\(kind)"]
             func insert() {
                 editor.typeText("\n")

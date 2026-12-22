@@ -2653,8 +2653,8 @@ struct DocumentModelTests {
         #expect(model.trashTarget == NodeRef(path: [0, 0, 0], id: "a"))
     }
 
-    /// The trash deletes the block its question named where that block is by then: a collaborator's line above the columns
-    /// moved them. No other kind of block: they typed into the second column, and nothing but the line would go.
+    /// The trash deletes the block its question named, also after a collaborator's line above moved it: the engine finds
+    /// columns by the line in them. No other kind of block: with their line beside it, only the line itself would go.
     @Test func theTrashDeletesWhatItsQuestionNamed() async throws {
         func line(_ id: String, _ text: String? = nil) -> PMNode {
             PMNode(type: "paragraph", attrs: ["id": .string(id)], content: text.map { [PMNode(type: "text", text: $0)] })
@@ -2672,7 +2672,30 @@ struct DocumentModelTests {
 
         engine.sendDocument(PMNode(type: "doc", content: [line("n", "Neu"), columns(line("a"))]))
         await model.trash(asked)
-        #expect(engine.deleted == [.path([1], type: "columns")])
+        #expect(engine.deleted == [.id("a")])
+        #expect(engine.deletedAround == ["columns"])
+        #expect(model.active == nil)
+    }
+
+    /// A line on its own goes by its id, also when it moved while the question showed, and what was typed goes in first,
+    /// so that Undo brings it back. Its type was lost with the move, and the trash did nothing.
+    @Test func theTrashDeletesALineThatMoved() async throws {
+        func line(_ id: String, _ text: String) -> PMNode {
+            PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: text)])
+        }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line("a", "Eins"), line("b", "Zwei")]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line("a", "Eins")), node: line("a", "Eins"))
+        let asked = model.trashTarget?.type
+        model.activeText.append(AttributedString("!"))
+        model.activeTextChanged()
+        engine.sendDocument(PMNode(type: "doc", content: [line("n", "Neu"), line("a", "Eins"), line("b", "Zwei")]))
+        #expect(model.active?.ref.path == [1])
+        await model.trash(asked)
+        #expect(engine.saved.last?.plainText == "Eins!")
+        #expect(engine.deleted == [.id("a")])
+        #expect(engine.deletedAround == [nil])
+        #expect(engine.lifecycle.last == "delete after 1", "The line went before its last letter was saved")
         #expect(model.active == nil)
     }
 
@@ -3435,7 +3458,7 @@ final class FakeDocumentEngine: DocumentEngine {
     /// Why saving the unsent changes (`saveUnsentChanges`, `close`) fails, like a full disk; nil keeps them.
     var unsentChangesError: (any Error)?
     private(set) var opened: [String] = []
-    /// "open" and "close" in order.
+    /// "open" and "close", saves of what isn't sent, and deletions, in order.
     private(set) var lifecycle: [String] = []
     /// Blocks written with `replaceBlock(_:with:base:expected:)`, and the bases passed with them.
     private(set) var saved: [PMNode] = []
@@ -3449,6 +3472,8 @@ final class FakeDocumentEngine: DocumentEngine {
     /// The blocks of each `replaceBlock(_:withNodes:)`.
     private(set) var replacedWith: [[PMNode]] = []
     private(set) var deleted: [BlockTarget] = []
+    /// The type of the block around each of them that went instead; nil for the block itself.
+    private(set) var deletedAround: [String?] = []
     /// The next save waits until the test resumes `heldSave`, like a slow engine roundtrip.
     var holdsNextSave = false
     private(set) var heldSave: CheckedContinuation<Void, Never>?
@@ -3615,8 +3640,10 @@ final class FakeDocumentEngine: DocumentEngine {
         }
         return (result, result.isApplied ? placed.map { $0 + (inside ?? []) } : nil)
     }
-    func deleteBlock(_ target: BlockTarget) async -> EngineResult {
+    func deleteBlock(_ target: BlockTarget, around type: String?) async -> EngineResult {
         deleted.append(target)
+        deletedAround.append(type)
+        lifecycle.append("delete after \(saved.count)")
         return .applied
     }
     /// The list items moved a level in or out, as the model sent them, and what the engine says about the active one.

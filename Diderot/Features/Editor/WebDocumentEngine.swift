@@ -58,7 +58,9 @@ protocol DocumentEngine: AnyObject, Observable {
     /// list put next to one of its kind joins it, as on the web, and its first line is then a line of that list.
     func placeBlocks(_ nodes: [PMNode], at target: BlockTarget?, position: BlockPlace.Position, expected: PMNode?, inside: [Int]?) async
         -> (result: EngineResult, path: [Int]?)
-    func deleteBlock(_ target: BlockTarget) async -> EngineResult
+    /// With `around`, the nearest block of that type around `target` goes instead (`remove` in Engine/src/steps.ts): most
+    /// such blocks have no id, a line in them has one.
+    func deleteBlock(_ target: BlockTarget, around type: String?) async -> EngineResult
     func moveBlock(_ target: BlockTarget, to destination: BlockTarget, position: BlockInsertPosition) async -> EngineResult
     /// Moves the list item around the block at `target` one level in (`inward`) or out, as Tab and Shift-Tab do on the
     /// web (`itemLevelSteps` in Engine/src/steps.ts). The block keeps its id, so its editing goes on where it lands.
@@ -130,6 +132,8 @@ extension DocumentEngine {
     func replaceBlock(_ target: BlockTarget, with node: PMNode, base: PMNode? = nil) async -> EngineResult {
         await replaceBlock(target, with: node, base: base, expected: nil)
     }
+
+    func deleteBlock(_ target: BlockTarget) async -> EngineResult { await deleteBlock(target, around: nil) }
 }
 
 /// What an engine operation came to: applied; refused (the block is gone, the change doesn't fit, or it changed since
@@ -550,8 +554,8 @@ final class WebDocumentEngine: DocumentEngine {
         }
     }
 
-    func deleteBlock(_ target: BlockTarget) async -> EngineResult {
-        await call("return window.DocmostEngine.deleteBlock(target);", ["target": target.jsObject])
+    func deleteBlock(_ target: BlockTarget, around type: String?) async -> EngineResult {
+        await call("return window.DocmostEngine.deleteBlock(target, around);", ["target": target.jsObject, "around": type ?? NSNull()])
     }
 
     func moveItemLevel(_ target: BlockTarget, inward: Bool) async -> EngineResult {

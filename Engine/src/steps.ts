@@ -17,13 +17,14 @@ export type Target = { id?: string; path?: number[]; type?: string };
 /**
  * One block operation. Each finds its block in the document as the steps before it left it, so later steps give paths
  * in that document. `expected` (replace, delete): the block the step was built from; the step is refused if the block
- * changed since, so it doesn't overwrite or delete what a collaborator typed meanwhile (`unchanged`).
+ * changed since, so it doesn't overwrite or delete what a collaborator typed meanwhile (`unchanged`). `around` (remove):
+ * not the block goes but the nearest one of that type around it (`blockAround`).
  */
 export type Step =
   | { op: "replace"; target: Target; json: JSONContent[]; base?: JSONContent | null; expected?: JSONContent | null }
   | { op: "insert"; target: Target | null; json: JSONContent[]; position?: "before" | "after" }
   | { op: "delete"; target: Target; expected?: JSONContent | null }
-  | { op: "remove"; target: Target }
+  | { op: "remove"; target: Target; around?: string | null }
   | { op: "indent"; target: Target }
   | { op: "outdent"; target: Target }
   | { op: "move"; target: Target; destination: Target; position: "before" | "after" }
@@ -45,6 +46,19 @@ function withEmptiedContainers(doc: PMNode, found: { node: PMNode; pos: number }
   let depth = $pos.depth;
   while (depth > 0 && $pos.node(depth).childCount === 1 && goesWithItsOnlyBlock.has($pos.node(depth).type.name)) depth--;
   return depth === $pos.depth ? { from: found.pos, to: found.pos + found.node.nodeSize } : { from: $pos.before(depth + 1), to: $pos.after(depth + 1) };
+}
+
+/**
+ * The nearest block of `type` around the one at `pos`. Columns, tabs, callouts and toggles have no id of their own: found
+ * by their place, which the app's copy of the page gives, it could be the one beside them once a collaborator put a
+ * block above. The line with the cursor in them has an id.
+ */
+function blockAround(doc: PMNode, pos: number, type: string): { node: PMNode; pos: number } | undefined {
+  const $pos = doc.resolve(pos);
+  for (let depth = $pos.depth; depth > 0; depth--) {
+    if ($pos.node(depth).type.name === type) return { node: $pos.node(depth), pos: $pos.before(depth) };
+  }
+  return undefined;
 }
 
 /**
@@ -106,7 +120,8 @@ function applyStep(tr: Transaction, step: Step): boolean {
       // or a quote with its only block. Deleted alone (`delete`), an item's line came back empty, as an item can't be
       // without one: the trash emptied a checklist's item and left its checkbox. A callout or a table cell stays, with
       // an empty line; an item's first line with more below it stays too, empty.
-      const found = locate(tr.doc, step.target);
+      const block = locate(tr.doc, step.target);
+      const found = block && step.around ? blockAround(tr.doc, block.pos, step.around) : block;
       if (!found) return false;
       const range = withEmptiedContainers(tr.doc, found);
       tr.delete(range.from, range.to);
