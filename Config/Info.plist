@@ -32,6 +32,8 @@
 	<string>Take photos for your pages.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to Docmost servers on your local network.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record videos with sound for your pages.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save images from your pages to Photos.</string>
 	<key>UIApplicationSceneManifest</key>
