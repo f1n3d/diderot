@@ -631,6 +631,37 @@ PY
 [ -n "$BOX_PAGE" ] || echo "No page for the keyboard bar's box test"
 export TEST_RUNNER_DOCMOST_UITEST_BOX_PAGE="$BOX_PAGE"
 
+# The page of the formula's editor and a YouTube block's menu (EditorUITests test124), "Fixture: Formelmenü" under
+# "Fixtures", its content made anew each run: between the lines "Über der Formel" and "Unter der Formel" the formula
+# "x_{<stamp>}", a block of the type `youtube`, a callout with only the formula "y", and two columns with only an embedded
+# synced block each, whose source doesn't exist.
+MATH_PAGE=$(python3 - "$PAGE" "$STAMP" <<'PY' || true
+import sys
+from dev_api import session
+call = session().call
+space, stamp = call("pages/info", {"pageId": sys.argv[1]})["spaceId"], sys.argv[2]
+def child(title, parent=None):
+    pages = call("pages/sidebar-pages", {"spaceId": space, **({"pageId": parent} if parent else {}), "limit": 100})["items"]
+    return next((page for page in pages if page["title"] == title), None)
+root = child("Fixtures")
+if root is None:
+    sys.exit("No page \"Fixtures\" (Tools/seed-fixtures.py)")
+title = "Fixture: Formelmenü"
+page = child(title, root["id"]) or call("pages/create", {"spaceId": space, "parentPageId": root["id"], "title": title})
+paragraph = lambda value: {"type": "paragraph", "content": [{"type": "text", "text": value}]}
+blocks = [paragraph("Über der Formel"), {"type": "mathBlock", "attrs": {"text": "x_{" + stamp + "}"}},
+          {"type": "youtube", "attrs": {"src": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}},
+          {"type": "callout", "attrs": {"type": "info"}, "content": [{"type": "mathBlock", "attrs": {"text": "y"}}]},
+          {"type": "columns", "attrs": {"layout": "two_equal"}, "content": [{"type": "column", "content": [
+              {"type": "transclusionReference", "attrs": {"sourcePageId": page["id"], "transclusionId": "uitest-missing"}}]}] * 2},
+          paragraph("Unter der Formel")]
+call("pages/update", {"pageId": page["id"], "content": {"type": "doc", "content": blocks}, "operation": "replace", "format": "json"})
+print(page["id"])
+PY
+)
+[ -n "$MATH_PAGE" ] || echo "No page for the formula test"
+export TEST_RUNNER_DOCMOST_UITEST_MATH_PAGE="$MATH_PAGE"
+
 # The pages of the rename tests (HomeUITests test47, test48, test51) under "Fixtures", one each, named back each run
 # (also after a run that renamed one to "Umbenennen47x<stamp>") and updated now, which keeps them near the top of
 # Recently Updated: first in a short run, below the pages the tests before them update in a whole run (the tests scroll
@@ -714,7 +745,7 @@ case "${AREA:-}" in
   "") ;;
   schnell) ONLY="$E/test1_TapParagraphTypeAndBold,$E/test5_ReturnAndBackspace,$E/test6_CreatePageFromSpace,$E/test8_TableInsertRow,$E/test9_SlashCommandQuote,$E/test42_EditAfterReturningToPage,HomeUITests/test19_SearchTabShowsHomeThenResults,HomeUITests/test50_TrashConfirmationAtRow,BaseUITests/test22_BasePageFromTree,BaseUITests/test25_BaseKanbanColumnsAndCard" ;;
   editor) ONLY="$E/test1_TapParagraphTypeAndBold,$E/test2_AddParagraphTypeAndBold,$E/test3_TapListItemAndType,$E/test4_NavigateAndEdit,$E/test5_ReturnAndBackspace,$E/test87_ReturnAtLineStartKeepsText,$E/test10_MentionPage,$E/test14_LongTypingKeepsCaretVisible,$E/test15_ToolbarActions,$E/test16_ExitListKeepsKeyboard,$E/test17_BackspaceAfterTableKeepsKeyboard,$E/test59_ReturnKeepsPagePosition,$E/test60_NewItemStartsWithCapital,$E/test61_VoiceOverEditsInTheBlock,$E/test42_EditAfterReturningToPage,$E/test44_BackspaceJoinsListItems,$E/test88_TrashDeletesListItem,$E/test90_BackspaceLeavesCodeAndList,$E/test92_IndentAndOutdentListItems,$E/test93_BackspaceLeavesQuoteCalloutAndToggle,$E/test117_BackspaceRemovesTheBlockBefore,$E/test94_MarkdownMarksTurnLines,$E/test95_FormatMenuOffersOnlyKeptFormats,$E/test96_EmptyLineShowsPlaceholder,$E/test97_AlignAndIndentParagraph,$E/test98_TextAndHighlightColors,$E/test99_HardwareKeysAsOnTheWeb,$E/test100_ArrowsMoveBetweenBlocks,$E/test101_SystemUndoThroughTheHistory,$E/test102_NestedReturnAndBackspaceAfterList,$E/test104_ToggleKeyWrapsTheLine,$E/test52_TapPlacesCaret,$E/test53_TableCellGrows,$E/test68_CalloutGrowsWithItsText,$E/test54_EmptyItemSplitsList,$E/test55_HeadingLeavesList,$E/test56_EmptyLineLeavesQuote,$E/test74_PastePageLink,$E/test83_PasteLines,$E/test75_LongPressWhileEditingBelongsToTheText,$E/test58_NewerServerOpensPagesReadOnly,$E/test106_PageShowsTheEngineAsAVisiblePage" ;;
-  bloecke) ONLY="$E/test7_DragBlock,$E/test91_ListItemsMoveAndDuplicateAlone,$E/test8_TableInsertRow,$E/test80_TableToolbar,$E/test9_SlashCommandQuote,$E/test13_TableRowsCentered,$E/test34_InsertMenuListsWebCommands,$E/test35_InlineCommands,$E/test36_BlockCommands,$E/test37_Columns,$E/test38_SyncedBlocks,$E/test39_PlusMenusAndDatabase,$E/test40_CodeBlockLanguage,$E/test63_SwitchBetweenTextAndCode,$E/test89_KeyboardBarDeletesListAndCode,$E/test116_BlocksInACalloutDeleteOnTheirOwn,$E/test118_ImageMenu,$E/test119_VideoAndDiagramMenus,$E/test120_FileAndEmbedMenus,$E/test121_LineListAndCardMenus,$E/test122_ContainerActionsInTheKeyboardBar,$E/test123_BoxActionsInTheKeyboardBar,$E/test41_ToggleContent,$E/test43_ReturnInToggleTitle,$E/test45_CollapseToggle,$E/test46_EditAfterOpeningEmbed,$E/test69_Tabs,$E/test73_TabDrag,$E/test70_SubpagesSort,$E/test72_PasteIntegrationLink,$E/test84_PreviewStaysOpenWhenABlockComesInAbove,$E/test103_CalloutIcon,$E/test109_Dates,$E/test113_ColumnOrderOfDocmost0981" ;;
+  bloecke) ONLY="$E/test7_DragBlock,$E/test91_ListItemsMoveAndDuplicateAlone,$E/test8_TableInsertRow,$E/test80_TableToolbar,$E/test9_SlashCommandQuote,$E/test13_TableRowsCentered,$E/test34_InsertMenuListsWebCommands,$E/test35_InlineCommands,$E/test36_BlockCommands,$E/test37_Columns,$E/test38_SyncedBlocks,$E/test39_PlusMenusAndDatabase,$E/test40_CodeBlockLanguage,$E/test63_SwitchBetweenTextAndCode,$E/test89_KeyboardBarDeletesListAndCode,$E/test116_BlocksInACalloutDeleteOnTheirOwn,$E/test118_ImageMenu,$E/test119_VideoAndDiagramMenus,$E/test120_FileAndEmbedMenus,$E/test121_LineListAndCardMenus,$E/test122_ContainerActionsInTheKeyboardBar,$E/test123_BoxActionsInTheKeyboardBar,$E/test124_FormulaEditorAndYouTubeMenu,$E/test41_ToggleContent,$E/test43_ReturnInToggleTitle,$E/test45_CollapseToggle,$E/test46_EditAfterOpeningEmbed,$E/test69_Tabs,$E/test73_TabDrag,$E/test70_SubpagesSort,$E/test72_PasteIntegrationLink,$E/test84_PreviewStaysOpenWhenABlockComesInAbove,$E/test103_CalloutIcon,$E/test109_Dates,$E/test113_ColumnOrderOfDocmost0981" ;;
   seiten) ONLY="$E/test6_CreatePageFromSpace,$E/test11_TreeDragToTop,$E/test79_TreeDropZones,$E/test32_FindOnPage,$E/test107_FindCentersAMatchDeepInALongList,$E/test108_FindAsksAgainForABlockThatWasntBuilt,$E/test33_Comments,$E/test105_ShowOnPageAboveTheKeyboard,$E/test64_LinksLeaveTheAppAsInABrowser,$E/test66_WebLayoutStaysOnThePage,$E/test67_WebEditorStaysOnTheServer,$E/test49_HistoryVersionShowsImage,$E/test81_ImageViewer,$E/test62_PageEditableWhenBackOnline,$E/test71_CommentLink,$E/test76_PresentationMode,$E/test77_PageAttachments,$E/test78_Templates,$E/test110_TemplateFields,$E/test111_PageCover,$E/test85_AppendNoteKeptAcrossLaunches,$E/test86_AppendNoteRefusedOnAPageWithFootnotes,HomeUITests" ;;
   datenbanken) ONLY="BaseUITests" ;;
   server) ONLY="ServerUITests" ;;
@@ -1580,6 +1611,28 @@ sys.exit(0 if report([
     (test, "Keyboard bar: the callout and its copy are warnings " + str(callouts), callouts == [("warning", "Hinweis" + stamp)] * 2),
     (test, "Keyboard bar: the columns and the tabs left keep their content " + str(columns + tabs),
      columns == [["Links" + stamp, "Rechts" + stamp], ["", ""]] and tabs == [[["Eins", "Zelle" + stamp], ["Zwei", "Zwei" + stamp]]]),
+]) else 1)
+PY
+fi
+
+# The formula's editor and a YouTube block's menu (EditorUITests test124): on "Fixture: Formelmenü" the formula's copy is
+# left, with what was typed into it, the YouTube block with its copy and the columns with theirs; the callout is deleted.
+if [ -n "$MATH_PAGE" ]; then
+  python3 - "$STAMP" "$MATH_PAGE" <<'PY' || CHECKS_FAILED=1
+import sys
+from dev_api import session
+from uitest_checks import report
+stamp, page = sys.argv[1], sys.argv[2]
+blocks = (session().call("pages/info", {"pageId": page, "format": "json"}).get("content") or {}).get("content") or []
+attr = {"mathBlock": "text", "youtube": "src"}
+found = [(b.get("type"), (b.get("attrs") or {}).get(attr[b.get("type")])) for b in blocks if b.get("type") in attr]
+video = ("youtube", "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+boxes = [b.get("type") for b in blocks if b.get("type") in ("callout", "columns")]
+sys.exit(0 if report([
+    ("EditorUITests/test124_FormulaEditorAndYouTubeMenu", "Formula: the callout with only a formula deleted, the columns with synced blocks duplicated " + str(boxes),
+     boxes == ["columns", "columns"]),
+    ("EditorUITests/test124_FormulaEditorAndYouTubeMenu", "Formula: the copy left, changed, the YouTube block duplicated " + str(found),
+     found == [("mathBlock", "x_{" + stamp + "}+1"), video, video]),
 ]) else 1)
 PY
 fi

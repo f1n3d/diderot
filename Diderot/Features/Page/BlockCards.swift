@@ -40,21 +40,19 @@ struct NodeListView: View {
                 if Self.goByBackspace.contains(entry.node.type) {
                     NodeView(model: model, node: entry.node, ref: entry.ref)
                 } else {
-                    // As on the top level: a PDF put into a callout with "/" could only go with the callout, a formula there
-                    // not at all.
+                    // As on the top level: a PDF put into a callout with "/" could only go with the callout.
                     NodeView(model: model, node: entry.node, ref: entry.ref)
-                        .modifier(BlockActionsModifier(model: model, entry: entry))
+                        .modifier(BlockSelectionModifier(model: model, entry: entry))
                 }
             }
         }
         .environment(\.blockSpacing, spacing)
     }
 
-    /// Blocks in a container that Backspace takes away, which need no "…" or menu of their own: text, a list item by
-    /// item, a quote line by line, a toggle from its title, an emptied callout or code block (`backspacePlan`, keys.ts).
-    /// Every other block has one, or its actions in the keyboard bar (columns, tabs, a table); containers hand on only
-    /// blocks, never a column or a toggle's content. An image, a divider or a formula goes by Backspace only from a line
-    /// right after it, which it may not have: a tap shows its menu, or its "…".
+    /// Blocks in a container that Backspace takes away, which are never selected: text, a list item by item, a quote line
+    /// by line, a toggle from its title, an emptied callout or code block (`backspacePlan`, keys.ts). Containers hand on
+    /// only blocks, never a column or a toggle's content. An image, a divider or a formula goes by Backspace only from a
+    /// line right after it, which it may not have: a tap shows its menu, or the formula's editor.
     private static let goByBackspace = PMNode.editableTextTypes.union(PMNode.listTypes).union(["callout", "blockquote", "details", "codeBlock"])
 }
 
@@ -311,8 +309,7 @@ private struct LongPressPlacesCaret: ViewModifier {
 // MARK: - Lists
 
 /// A bullet or numbered list. The items of a list on the page's top level are elements of their own
-/// (`DocumentModel.elements`): each moves by long-press and drag, as the web's handle takes each item. The "…" at the
-/// list's top right is the whole list's (`BlockDragModifier`).
+/// (`DocumentModel.elements`): each moves by long-press and drag, as the web's handle takes each item.
 struct ListNodeView: View {
     let model: DocumentModel
     let node: PMNode
@@ -345,7 +342,7 @@ struct ListNodeView: View {
 }
 
 /// A checklist as on the web: a row per item, no card around them. Its items are elements of their own on the page's
-/// top level, and its "…" is the whole list's, as a bullet list's (`ListNodeView`).
+/// top level, as a bullet list's (`ListNodeView`).
 struct TaskListNodeView: View {
     let model: DocumentModel
     let node: PMNode
@@ -380,7 +377,7 @@ struct TaskListNodeView: View {
 private extension View {
     /// An item's blocks, beside its bullet, number or checkbox, move the item of a top-level list `list` by long-press
     /// and drag and take drops (`BlockMoveModifier`). On them, not on the whole row: as a drag's source, the row gave its
-    /// frame to the text for accessibility, the list's "…" included, and a tap at the text's end met the "…".
+    /// frame to the text for accessibility.
     @ViewBuilder
     func movesAsElement(_ item: NodeEntry, of list: NodeRef, model: DocumentModel) -> some View {
         if list.isTopLevel {

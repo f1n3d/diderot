@@ -80,12 +80,58 @@ struct BlockContainer {
     }
 }
 
+/// Duplicates or deletes a block around another.
+private struct ContainerButtons: View {
+    let model: DocumentModel
+    let ref: NodeRef
+    var then: () -> Void = {}
+
+    var body: some View {
+        let container = BlockContainer(ref.type)
+        Button {
+            Task { await model.duplicate(ref) }
+            then()
+        } label: {
+            Label { Text(container.duplicate) } icon: { Image(systemName: "plus.square.on.square") }
+        }
+        Button(role: .destructive) {
+            Task { await model.delete(ref) }
+            then()
+        } label: {
+            Label { Text(container.delete) } icon: { Image(systemName: "trash") }
+        }
+    }
+}
+
+/// The actions of the blocks around the one at `path` that have no line for the cursor, in its menu or, for a formula, in
+/// its editor, which closes with `then`. Each in a menu of its own, so that no single tap beside the block's own actions
+/// deletes more than the block. A selected block has them in its own menu (`BlockMenu`).
+struct ContainerActions: View {
+    let model: DocumentModel
+    let path: [Int]
+    var then: () -> Void = {}
+
+    var body: some View {
+        ForEach(model.containersWithoutCursor(around: path), id: \.path) { ref in
+            let container = BlockContainer(ref.type)
+            Menu {
+                ContainerButtons(model: model, ref: ref, then: then)
+            } label: {
+                Label { Text(container.title) } icon: { Image(systemName: container.symbol) }
+                    // In the editor's form a menu takes taps on its label only, not on its whole row as a button does.
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+        }
+    }
+}
+
 /// The menu over a selected block without a cursor (`DocumentModel.selectBlock`), as the web's: a picture's alignment
 /// and alt text, an image's link, full screen (the web's "Expand"; a video's player has its own, a PDF its "Open"), a
 /// diagram's editor (in the web editor), a PDF converted to an attachment and an attachment embedded as a PDF or audio,
 /// an embed's page, link and its change, a card's page, a SharePoint file or folder, a database and its link (as a
 /// double tap opens them), an integration card shown as a mention or link, download (the share sheet, as the
-/// full-screen view shares), an image's "Replace" and delete; and duplicate, which the "…" had. Delete also where the web
+/// full-screen view shares), an image's "Replace", duplicate and delete. Delete also where the web
 /// has none (audio, attachments, an embed without a link, a divider, a page break, a card): the app has no keyboard for
 /// a selected block. Without its file (an upload, a diagram never drawn) only what needs none. Its symbols are SF
 /// Symbols close to the web's Tabler icons.
@@ -122,6 +168,7 @@ struct BlockMenu: View {
         switch entry.node.type {
         case "drawio", "excalidraw": "diagram"
         case "video", "pdf", "attachment", "audio", "embed", "subpages": entry.node.type
+        case "youtube": "embed"
         case "horizontalRule": "divider"
         case "pageBreak": "page-break"
         case "recentlyUpdated": "recently-updated"
@@ -260,10 +307,9 @@ struct BlockMenu: View {
         .accessibilityIdentifier("\(kind)-menu")
     }
 
-    /// The actions of the blocks around this one that have no line for the cursor, such as columns with only images: the
-    /// keyboard bar has them for the others (`EditorToolbar`).
+    /// A button for each block around this one that has no line for the cursor.
     @ViewBuilder private var containerActions: some View {
-        let containers = model.containers(around: ref.path).filter { model.node(at: $0.path)?.holdsCursor == false }
+        let containers = model.containersWithoutCursor(around: ref.path)
         if !containers.isEmpty { Divider().frame(height: 18) }
         ForEach(containers, id: \.path) { around in
             let container = BlockContainer(around.type)
@@ -275,13 +321,13 @@ struct BlockMenu: View {
                 .confirmationDialog(Text(container.title), isPresented: Binding { shownContainer == around.path } set: {
                     if !$0 { shownContainer = nil }
                 }, titleVisibility: .visible) {
-                    Button { Task { await model.duplicate(around) } } label: { Text(container.duplicate) }
-                    Button(role: .destructive) { Task { await model.delete(around) } } label: { Text(container.delete) }
+                    ContainerButtons(model: model, ref: around)
                 }
         }
     }
 
-    /// The web's: open the page, copy its link, and change it ("…", Edit link); one without a link only gets it.
+    /// The web's: open the page, copy its link, and change it ("…", Edit link); one without a link only gets it. A
+    /// `youtube` block, which today's web makes an embed, keeps its link: the engine sets none there.
     @ViewBuilder private var embedActions: some View {
         if let embedURL {
             action("arrow.up.right.square", "Open", id: "embed-open") { openURL(embedURL) }
@@ -290,14 +336,11 @@ struct BlockMenu: View {
                 model.notice = String(localized: "Link copied")
             }
         }
-        let editLink = {
-            let provider = EmbedProvider(rawValue: entry.node.string("provider") ?? "") ?? .iframe
-            model.editorSheet = .embed(.edit(ref), provider: provider, link: src ?? "")
-        }
-        if hasFile {
-            action("pencil", "Change Link", id: "embed-edit", perform: editLink)
-        } else {
-            action("pencil", "Add Link", id: "embed-edit", perform: editLink)
+        if entry.node.type == "embed" {
+            action("pencil", hasFile ? "Change Link" : "Add Link", id: "embed-edit") {
+                let provider = EmbedProvider(rawValue: entry.node.string("provider") ?? "") ?? .iframe
+                model.editorSheet = .embed(.edit(ref, was: entry.node), provider: provider, link: src ?? "")
+            }
         }
     }
 
@@ -324,8 +367,8 @@ struct BlockMenu: View {
         }
     }
 
-    /// A card's, a SharePoint block's and a database's: open it; an integration card shown as a mention or link, as its
-    /// "…" did; a database's link, as the web's "…" copies it.
+    /// A card's, a SharePoint block's and a database's: open it; an integration card shown as a mention or link; a
+    /// database's link, as the web's "…" copies it.
     @ViewBuilder private var openActions: some View {
         if let open {
             action("arrow.up.right.square", kind.hasSuffix("card") ? "Open Link" : "Open", id: "\(kind)-open", perform: open)
@@ -387,52 +430,5 @@ struct BlockMenu: View {
                 model.notice = String(localized: "Not downloaded: \(error.userMessage)")
             }
         }
-    }
-}
-
-extension EnvironmentValues {
-    /// The page shows the block's "…" (`BlockActionsButton`) at its top right, over the block.
-    @Entry var showsBlockActions = false
-}
-
-extension View {
-    /// Keeps text inside a block clear of the block's "…" at its top right, where the page shows one. `inset`: room
-    /// the block already has there (a callout's padding); `applies`: whether this part sits at the top right.
-    func clearOfBlockActions(inset: CGFloat = 0, applies: Bool = true) -> some View {
-        modifier(ClearOfBlockActions(inset: inset, applies: applies))
-    }
-}
-
-private struct ClearOfBlockActions: ViewModifier {
-    let inset: CGFloat
-    let applies: Bool
-    @Environment(\.showsBlockActions) private var showsBlockActions
-    /// The button's width: a `.title3` symbol with 6 points on each side, growing with the text size as it does.
-    @ScaledMetric(relativeTo: .title3) private var buttonWidth: CGFloat = 34
-
-    func body(content: Content) -> some View {
-        content
-            .padding(.trailing, showsBlockActions && applies ? max(buttonWidth - inset, 0) : 0)
-            // Blocks inside have a button of their own, or none.
-            .environment(\.showsBlockActions, false)
-    }
-}
-
-/// The "…" that opens a block's actions.
-struct BlockActionsButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "ellipsis.circle.fill")
-                .symbolRenderingMode(.hierarchical)
-                .font(.title3)
-                .foregroundStyle(.secondary)
-                .padding(6)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Block actions")
-        .accessibilityIdentifier("block-actions")
     }
 }

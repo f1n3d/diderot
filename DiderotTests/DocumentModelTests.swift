@@ -1423,6 +1423,34 @@ struct DocumentModelTests {
         #expect(places.contains(BlockPlace(target: .id("s"), position: .after)) && places.contains(BlockPlace(target: .id("t"), position: .after)))
     }
 
+    /// A formula's and an embed's sheet find their block by its place, as it has no id. Where a collaborator put another one
+    /// there meanwhile, they find it where it is now; it took the other one. With the block gone, or with two alike, they
+    /// change, copy and delete nothing, and the page says so.
+    @Test(arguments: ["there", "moved", "gone", "twice"]) func sheetFindsItsBlockWhereItIsNow(case now: String) async throws {
+        func formula(_ text: String) -> PMNode { PMNode(type: "mathBlock", attrs: ["text": .string(text)]) }
+        let embed = PMNode(type: "embed", attrs: ["src": "https://example.com/a", "provider": "iframe"])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [formula("a"), formula("b"), embed]))
+        let model = try Self.model(engine)
+        let ref = NodeRef(path: [1], node: formula("b")), embedRef = NodeRef(path: [2], node: embed)
+        let documents = ["moved": [formula("neu"), formula("a"), formula("b"), embed], "gone": [formula("neu"), formula("a"), formula("c")],
+                         "twice": [formula("neu"), formula("a"), formula("b"), formula("b"), embed, embed]]
+        if let blocks = documents[now] {
+            engine.sendDocument(PMNode(type: "doc", content: blocks))
+            await until { model.document.children == blocks }
+        }
+        model.applyMathBlock("c", slot: .edit(ref, was: formula("b")))
+        model.duplicateMathBlock(ref, was: formula("b"))
+        model.applyMathBlock(nil, slot: .edit(ref, was: formula("b")))
+        model.applyEmbed(provider: .iframe, link: "https://example.com/b", slot: .edit(embedRef, was: embed))
+        try await Task.sleep(for: .milliseconds(50))
+        let found = ["there": 1, "moved": 2][now]
+        #expect(engine.attributeValues == (found == nil ? [] : [["text": "c"], ["src": "https://example.com/b"]]))
+        #expect(engine.attributeTargets == (found.map { [.path([$0], type: "mathBlock"), .path([$0 + 1], type: "embed")] } ?? []))
+        #expect(engine.inserted.map(\.target) == (found.map { [.path([$0], type: "mathBlock")] } ?? []))
+        #expect(engine.deleted == (found.map { [.path([$0], type: "mathBlock")] } ?? []))
+        #expect((found == nil) == (model.errorMessage != nil))
+    }
+
     /// "/Database" where a database doesn't fit creates no database page on the server (it did, before its block
     /// failed to go in) and says why.
     @Test(.timeLimit(.minutes(1))) func databaseIsCreatedOnlyWhereItFits() async throws {

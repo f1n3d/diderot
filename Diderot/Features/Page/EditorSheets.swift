@@ -242,8 +242,25 @@ private struct MathSheet: View {
                 }
                 if isEditing {
                     Section {
+                        if case .block(.edit(let ref, let was)) = kind {
+                            Button("Duplicate Equation") {
+                                model.duplicateMathBlock(ref, was: was)
+                                dismiss()
+                            }
+                            // It copies the equation as the page has it, without what was typed here.
+                            .disabled(latex != initialLatex)
+                            .accessibilityIdentifier("math-duplicate")
+                        }
                         Button("Delete Equation", role: .destructive) {
                             finish(with: nil)
+                        }
+                        .accessibilityIdentifier("math-delete")
+                        // In this section it is in sight above the keyboard. Only while the formula is at its place: around
+                        // another one there it would be another box.
+                        if case .block(.edit(let ref, let was)) = kind, model.node(at: ref.path) == was {
+                            ContainerActions(model: model, path: ref.path) { dismiss() }
+                                // The sheet closes, and with it goes what was typed here.
+                                .disabled(latex != initialLatex)
                         }
                     }
                 }
