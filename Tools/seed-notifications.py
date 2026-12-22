@@ -2,7 +2,7 @@
 """Creates notifications for the dev admin: a second user ("Test-Kollegin") mentions them in a comment
 on the test page. She is created via invitation if needed and added to the page's space; her older
 comments on the page are deleted first so nothing piles up. She also replies to her last comment without
-a mention, which notifies nobody (someone else's reply for EditorUITests test33, its link for test64). Dev instance only.
+a mention, which notifies nobody (someone else's reply for PageUITests test33, its link for test64). Dev instance only.
 
     Tools/seed-notifications.py <pageId>              # one comment with a mention
     Tools/seed-notifications.py <pageId> --count 3    # several (e.g. for screenshots)

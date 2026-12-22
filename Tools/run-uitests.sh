@@ -5,7 +5,7 @@
 #   Tools/run-uitests.sh                        # iPhone 18 Pro simulator
 #   DEVICE="iPad Pro 11-inch (M5)" Tools/run-uitests.sh
 #   UDID=<device UDID> Tools/run-uitests.sh     # on the connected iPhone (server <mac>.local:$PORT)
-#   ONLY=EditorUITests/test16_ExitListKeepsKeyboard,HomeUITests Tools/run-uitests.sh   # selected tests and their checks
+#   ONLY=TypingUITests/test16_ExitListKeepsKeyboard,HomeUITests Tools/run-uitests.sh   # selected tests and their checks
 #   SHOTS_DIR=Tools/.cache/shots Tools/run-uitests.sh                                 # screenshots as files too
 #   AREA=schnell Tools/run-uitests.sh   # one app area: schnell (10 core tests), editor, bloecke, seiten, datenbanken, server
 #   PORT=3001 Tools/run-uitests.sh      # against the Docmost 0.97 dev instance (~/Repositories/docmost-dev-097)
@@ -180,7 +180,7 @@ for title in ["Sortiert B", "Sortiert A"]:
 PY
 fi
 
-# Pages below the test page for the tree's drop zones (EditorUITests test79): "Baum-Ziel<stamp>" with the subpage
+# Pages below the test page for the tree's drop zones (PageUITests test79): "Baum-Ziel<stamp>" with the subpage
 # "Baum-Kind<stamp>", then "Baum-Quelle<stamp>".
 python3 - "$STAMP" "$PAGE" <<'PY' || { echo "Could not create the pages for the tree drop test" >&2; SETUP_FAILED=1; }
 import sys
@@ -201,10 +201,10 @@ python3 -c 'import json, sys; print(json.dumps({"pageId": sys.argv[1], "operatio
   || { echo "Could not fill the test page" >&2; exit 1; }
 
 # Two mentions of the admin for the bell tests (HomeUITests: test18 opens one, test31 swipes one away),
-# posted by "Test-Kollegin" as comments on the test page, and her reply to one of them (EditorUITests test33).
+# posted by "Test-Kollegin" as comments on the test page, and her reply to one of them (PageUITests test33).
 Tools/seed-notifications.py "$PAGE" --count 2 || { echo "Could not create notifications for the bell tests" >&2; SETUP_FAILED=1; }
 
-# A file on the test page for the attachments list (EditorUITests test77), which opens and deletes it.
+# A file on the test page for the attachments list (PageUITests test77), which opens and deletes it.
 mkdir -p Tools/.cache
 ATTACHMENT="Tools/.cache/Anhang$STAMP.txt"
 printf 'Anhang für den UI-Test %s\n' "$STAMP" > "$ATTACHMENT"
@@ -217,7 +217,7 @@ while IFS='=' read -r key value; do
 done < <(Tools/seed-bases.py "$PAGE" || echo "Could not create database test data" >&2)
 [ -n "${TEST_RUNNER_DOCMOST_UITEST_BASE_IDS:-}" ] || SETUP_FAILED=1
 
-# Templates for EditorUITests test78 (Enterprise feature `templates`): "Vorlage<stamp> Bereich" of the test page's space
+# Templates for PageUITests test78 (Enterprise feature `templates`): "Vorlage<stamp> Bereich" of the test page's space
 # and "Vorlage<stamp> Global"; their IDs for the check and clean-up below. Without the license nothing is made. Those
 # an earlier run left behind (it didn't end) go first: with two more pairs, test78's own lay off the screen (November
 # 11, 2026). On Docmost 0.98 also "Vorlage<stamp> Felder" for test110, with a text and a choice field.
@@ -256,7 +256,7 @@ PY
 [ -n "$TEMPLATES" ] || echo "No templates for the template test (license?)"
 export TEST_RUNNER_DOCMOST_UITEST_TEMPLATES="$TEMPLATES"
 
-# The page of the two-client test (EditorUITests test84), "Fixture: Zwei Clients" under "Fixtures"
+# The page of the two-client test (BlockMenuUITests test84), "Fixture: Zwei Clients" under "Fixtures"
 # (Tools/seed-fixtures.py): a PDF of two pages between two paragraphs, its content made anew each run.
 TWO_CLIENTS_PAGE=$(python3 - "$PAGE" <<'PY' || true
 import importlib.util
@@ -290,7 +290,7 @@ PY
 [ -n "$TWO_CLIENTS_PAGE" ] || no_page "No page for the two-client test"
 export TEST_RUNNER_DOCMOST_UITEST_TWO_CLIENTS_PAGE="$TWO_CLIENTS_PAGE"
 
-# The page of the find tests for a match deep in a long block (EditorUITests test107, test108), "Fixture: Tiefer
+# The page of the find tests for a match deep in a long block (PageUITests test107, test108), "Fixture: Tiefer
 # Treffer" under "Fixtures": 150 paragraphs, then one list of 40 items whose last holds the only "Q" of the page. So
 # far down that the list isn't built when the page opens: with 30 paragraphs it was, and find needed no jump. Made
 # anew where the page doesn't have that many blocks, as after a change here.
@@ -319,7 +319,7 @@ if page is None:
     call("pages/create", {"spaceId": space, "parentPageId": root["id"], "title": "Fixture: Tiefer Treffer",
                           "content": {"type": "doc", "content": blocks}, "format": "json"})
 PY
-# The pages of "Append Note" (EditorUITests test85, test86) under "Fixtures", their content made anew each run:
+# The pages of "Append Note" (PageUITests test85, test86) under "Fixtures", their content made anew each run:
 # "Fixture: Notiz anhängen" without footnotes, as the test page has them after test35, and "Fixture: Notiz und Fußnote"
 # with one, where no note may go (Docmost's append would put it after the footnotes).
 NOTE_PAGES=$(python3 - "$PAGE" <<'PY' || true
@@ -350,7 +350,7 @@ APPEND_PAGE=${NOTE_PAGES%% *} FOOTNOTES_PAGE=${NOTE_PAGES##* }
 [ -n "$NOTE_PAGES" ] || no_page "No pages for the Append Note tests"
 export TEST_RUNNER_DOCMOST_UITEST_APPEND_PAGE="$APPEND_PAGE" TEST_RUNNER_DOCMOST_UITEST_FOOTNOTES_PAGE="$FOOTNOTES_PAGE"
 
-# The page of the column order test (EditorUITests test113, Docmost 0.98.1), "Fixture: Spaltenreihenfolge" under
+# The page of the column order test (TableUITests test113, Docmost 0.98.1), "Fixture: Spaltenreihenfolge" under
 # "Fixtures", its content made anew each run: a table whose columns show in the order 3, 1, 2 and footnotes shown in the
 # order of their references (B, then A), as Docmost's block edits leave them, the cells and footnotes where they were.
 # The server takes no such order through its API, so Engine/tools/seed-child-order.ts writes it as a collab client.
@@ -396,7 +396,7 @@ PY
 fi
 export TEST_RUNNER_DOCMOST_UITEST_ORDER_PAGE="$ORDER_PAGE"
 
-# The page of the image menu test (EditorUITests test118), "Fixture: Bildmenü" under "Fixtures", its content made anew
+# The page of the image menu test (BlockMenuUITests test118), "Fixture: Bildmenü" under "Fixtures", its content made anew
 # each run: the lines "Über den Bildern", "Mitte" and "Unter den Bildern", and between them the images "Erstes<stamp>"
 # and "Zweites<stamp>", of the file its image had before (uploaded once, not on every run).
 IMAGE_PAGE=$(python3 - "$PAGE" "$STAMP" <<'PY' || true
@@ -432,7 +432,7 @@ PY
 [ -n "$IMAGE_PAGE" ] || no_page "No page for the image menu test"
 export TEST_RUNNER_DOCMOST_UITEST_IMAGE_PAGE="$IMAGE_PAGE"
 
-# The page of the video and diagram menu test (EditorUITests test119), "Fixture: Medienmenü" under "Fixtures", its
+# The page of the video and diagram menu test (BlockMenuUITests test119), "Fixture: Medienmenü" under "Fixtures", its
 # content made anew each run: the lines "Über den Medien", "Mitte" and "Unter den Medien", and between them a video and
 # the diagram "Diagramm<stamp>", of the files they had before (uploaded once). The video's file is no film: the menu
 # doesn't play it.
@@ -472,7 +472,7 @@ PY
 [ -n "$MEDIA_PAGE" ] || no_page "No page for the video and diagram menu test"
 export TEST_RUNNER_DOCMOST_UITEST_MEDIA_PAGE="$MEDIA_PAGE"
 
-# The page of the file and embed menu test (EditorUITests test120), "Fixture: Dateimenü" under "Fixtures", its content
+# The page of the file and embed menu test (BlockMenuUITests test120), "Fixture: Dateimenü" under "Fixtures", its content
 # made anew each run: the lines "Über den Dateien", "Mitte" and "Unter den Dateien", and between them the PDF
 # "PDF<stamp>.pdf", the attachment "Anhang<stamp>.pdf" (a PDF too), the audio "Ton<stamp>", an embed of
 # https://example.com/karte<stamp>, one without a link and the PDF "Haengt<stamp>.pdf" whose upload stalled (its
@@ -528,7 +528,7 @@ PY
 [ -n "$FILE_PAGE" ] || no_page "No page for the file and embed menu test"
 export TEST_RUNNER_DOCMOST_UITEST_FILE_PAGE="$FILE_PAGE"
 
-# The page of the menus of dividers, page breaks, page lists, cards and databases (EditorUITests test121), "Fixture:
+# The page of the menus of dividers, page breaks, page lists, cards and databases (BlockMenuUITests test121), "Fixture:
 # Blockmenü" under "Fixtures", its content made anew each run: the lines "Über den Blöcken", "Mitte" and "Unter den
 # Blöcken", and between them a divider, a page break, a link card "Linkkarte<stamp>", an integration card, the subpages
 # "Kinder<stamp>", the pages by label "Etiketten<stamp>", the SharePoint folder "Ordner<stamp>", the SharePoint file
@@ -565,7 +565,7 @@ PY
 [ -n "$BLOCK_PAGE" ] || no_page "No page for the block menu test"
 export TEST_RUNNER_DOCMOST_UITEST_BLOCK_PAGE="$BLOCK_PAGE"
 
-# The page of the keyboard bar's block actions (EditorUITests test122), "Fixture: Blockleiste" under "Fixtures", its
+# The page of the keyboard bar's block actions (BlockMenuUITests test122), "Fixture: Blockleiste" under "Fixtures", its
 # content made anew each run: between the lines "Über der Leiste" and "Unter der Leiste" a list with "Listenpunkt<stamp>"
 # and a nested numbered list with "Verschachtelt<stamp>", a quote "Zitat<stamp>", an open toggle "Aufklappen<stamp>"
 # holding "Absatz<stamp>" and a list with "Innen<stamp>", and a table with the cell "Zelle<stamp>".
@@ -603,7 +603,7 @@ PY
 [ -n "$BAR_PAGE" ] || no_page "No page for the keyboard bar test"
 export TEST_RUNNER_DOCMOST_UITEST_BAR_PAGE="$BAR_PAGE"
 
-# The page of the keyboard bar's actions on boxes (EditorUITests test123), "Fixture: Kastenleiste" under "Fixtures", its
+# The page of the keyboard bar's actions on boxes (BlockMenuUITests test123), "Fixture: Kastenleiste" under "Fixtures", its
 # content made anew each run: between the lines "Über den Kästen" and "Unter den Kästen" an info callout "Hinweis<stamp>",
 # two columns "Links<stamp>" and "Rechts<stamp>", the tabs "Eins", with a table with the cell "Zelle<stamp>", and "Zwei",
 # with the line "Zwei<stamp>", a Mermaid diagram, and two columns with a divider each.
@@ -640,7 +640,7 @@ PY
 [ -n "$BOX_PAGE" ] || no_page "No page for the keyboard bar's box test"
 export TEST_RUNNER_DOCMOST_UITEST_BOX_PAGE="$BOX_PAGE"
 
-# The page of the formula's editor and a YouTube block's menu (EditorUITests test124), "Fixture: Formelmenü" under
+# The page of the formula's editor and a YouTube block's menu (BlockMenuUITests test124), "Fixture: Formelmenü" under
 # "Fixtures", its content made anew each run: between the lines "Über der Formel" and "Unter der Formel" the formula
 # "x_{<stamp>}", a block of the type `youtube`, a callout with only the formula "y", and two columns with only an embedded
 # synced block each, whose source doesn't exist.
@@ -671,7 +671,7 @@ PY
 [ -n "$MATH_PAGE" ] || no_page "No page for the formula test"
 export TEST_RUNNER_DOCMOST_UITEST_MATH_PAGE="$MATH_PAGE"
 
-# The page of the slash menu in a table cell (EditorUITests test125), "Fixture: Zellenmenü" under "Fixtures", its content
+# The page of the slash menu in a table cell (TableUITests test125), "Fixture: Zellenmenü" under "Fixtures", its content
 # made anew each run: a table with the cells "Zelle<stamp>" and "Liste<stamp>" between two lines.
 CELL_PAGE=$(python3 - "$PAGE" "$STAMP" <<'PY' || true
 import sys
@@ -812,7 +812,7 @@ xcodebuild -project Diderot.xcodeproj -scheme DiderotUI -configuration Debug \
 { kill "$WATCHDOG"; wait "$WATCHDOG"; } 2> /dev/null || true
 # No test at all: ONLY named none, and every check below would be left out of a run that passed.
 if ! grep -qE "Test Case .* (passed|failed|skipped)" "$RUN_OUTPUT"; then
-  echo "No test ran: ONLY takes EditorUITests/test16_… or a class, without DiderotUITests/" >&2
+  echo "No test ran: ONLY takes TypingUITests/test16_… or a class, without DiderotUITests/" >&2
   TEST_FAILED=1
 fi
 # The tests that failed, from the result bundle: one ended at its allowance or with the runner may have no line above.
@@ -927,130 +927,129 @@ def marks_of(text):
             collect(child)
     collect(doc)
     return found
-E = "EditorUITests/"
 checks = [
-    (E + "test1_TapParagraphTypeAndBold", "Paragraph: Tipp" + stamp, has("Tipp" + stamp)),
-    (E + "test74_PastePageLink", "Paste: the link to the test page became its mention (paragraph with Verweis" + stamp + ")",
+    ("TypingUITests/test1_TapParagraphTypeAndBold", "Paragraph: Tipp" + stamp, has("Tipp" + stamp)),
+    ("TypingUITests/test74_PastePageLink", "Paste: the link to the test page became its mention (paragraph with Verweis" + stamp + ")",
      len(page_mentions(pasted)) == 1 and "http" not in block_text_of(pasted)),
-    (E + "test1_TapParagraphTypeAndBold", "Paragraph: Fett" + stamp + " bold", has("Fett" + stamp, "bold")),
-    (E + "test1_TapParagraphTypeAndBold", "Paragraph: cursor at the end (paragraph ends with Fett" + stamp + ")", block_text("Erster Absatz").endswith("Fett" + stamp)),
-    (E + "test2_AddParagraphTypeAndBold", "New paragraph: Neu" + stamp, has("Neu" + stamp)),
-    (E + "test87_ReturnAtLineStartKeepsText", "Return at the start of a line: it keeps Vorn" + stamp + ", an empty line above it",
+    ("TypingUITests/test1_TapParagraphTypeAndBold", "Paragraph: Fett" + stamp + " bold", has("Fett" + stamp, "bold")),
+    ("TypingUITests/test1_TapParagraphTypeAndBold", "Paragraph: cursor at the end (paragraph ends with Fett" + stamp + ")", block_text("Erster Absatz").endswith("Fett" + stamp)),
+    ("TypingUITests/test2_AddParagraphTypeAndBold", "New paragraph: Neu" + stamp, has("Neu" + stamp)),
+    ("TypingUITests/test87_ReturnAtLineStartKeepsText", "Return at the start of a line: it keeps Vorn" + stamp + ", an empty line above it",
      block_text("Vorn" + stamp) == "Vorn" + stamp and first_index("Vorn" + stamp) not in (0, 999)
      and block_text_of(doc["content"][first_index("Vorn" + stamp) - 1]) == ""),
-    (E + "test2_AddParagraphTypeAndBold", "New paragraph: NeuFett" + stamp + " bold", has("NeuFett" + stamp, "bold")),
-    (E + "test2_AddParagraphTypeAndBold", "New paragraph: Taste" + stamp + " bold from Cmd-B", has("Taste" + stamp, "bold")),
-    (E + "test3_TapListItemAndType", "List item: Liste" + stamp, has("Liste" + stamp)),
-    (E + "test4_NavigateAndEdit", "Reader path: Weg" + stamp, has("Weg" + stamp)),
-    (E + "test5_ReturnAndBackspace", "Return: separate paragraph Return" + stamp, any(block_text(t).strip() == "Return" + stamp for t in ["Return" + stamp])),
-    (E + "test5_ReturnAndBackspace", "Backspace: Merge" + stamp + " at the end of Letzter Absatz", block_text("Letzter Absatz").endswith("Merge" + stamp)),
-    (E + "test7_DragBlock", "Drag: Letzter Absatz before Überschrift", first_index("Letzter Absatz") < first_index("Überschrift")),
-    (E + "test8_TableInsertRow", "Table: 4 rows with Zelle" + stamp, any(b.get("type") == "table" and len(b.get("content", [])) == 4 for b in doc.get("content", [])) and has("Zelle" + stamp)),
-    (E + "test9_SlashCommandQuote", "Slash: quote with Zitat" + stamp, any(b.get("type") == "blockquote" and ("Zitat" + stamp) in block_text_of(b) for b in doc.get("content", []))),
-    (E + "test40_CodeBlockLanguage", "Slash: code block keeps language swift with Sprache" + stamp, any(b.get("type") == "codeBlock" and (b.get("attrs") or {}).get("language") == "swift" and ("Sprache" + stamp) in block_text_of(b) for b in doc.get("content", []))),
-    (E + "test41_ToggleContent", "Slash: toggle with title Klapp" + stamp + " and Inhalt" + stamp + " weiter in its content", any(b.get("type") == "details" and [block_text_of(c) for c in b.get("content", [])] == ["Klapp" + stamp, "Inhalt" + stamp + " weiter"] for b in doc.get("content", []))),
-    (E + "test103_CalloutIcon", "Callout: Symbol" + stamp + " keeps its emoji icon, OhneSymbol" + stamp + " has none after the delete key",
+    ("TypingUITests/test2_AddParagraphTypeAndBold", "New paragraph: NeuFett" + stamp + " bold", has("NeuFett" + stamp, "bold")),
+    ("TypingUITests/test2_AddParagraphTypeAndBold", "New paragraph: Taste" + stamp + " bold from Cmd-B", has("Taste" + stamp, "bold")),
+    ("TypingUITests/test3_TapListItemAndType", "List item: Liste" + stamp, has("Liste" + stamp)),
+    ("TypingUITests/test4_NavigateAndEdit", "Reader path: Weg" + stamp, has("Weg" + stamp)),
+    ("TypingUITests/test5_ReturnAndBackspace", "Return: separate paragraph Return" + stamp, any(block_text(t).strip() == "Return" + stamp for t in ["Return" + stamp])),
+    ("TypingUITests/test5_ReturnAndBackspace", "Backspace: Merge" + stamp + " at the end of Letzter Absatz", block_text("Letzter Absatz").endswith("Merge" + stamp)),
+    ("BlockMenuUITests/test7_DragBlock", "Drag: Letzter Absatz before Überschrift", first_index("Letzter Absatz") < first_index("Überschrift")),
+    ("TableUITests/test8_TableInsertRow", "Table: 4 rows with Zelle" + stamp, any(b.get("type") == "table" and len(b.get("content", [])) == 4 for b in doc.get("content", [])) and has("Zelle" + stamp)),
+    ("SlashMenuUITests/test9_SlashCommandQuote", "Slash: quote with Zitat" + stamp, any(b.get("type") == "blockquote" and ("Zitat" + stamp) in block_text_of(b) for b in doc.get("content", []))),
+    ("SlashMenuUITests/test40_CodeBlockLanguage", "Slash: code block keeps language swift with Sprache" + stamp, any(b.get("type") == "codeBlock" and (b.get("attrs") or {}).get("language") == "swift" and ("Sprache" + stamp) in block_text_of(b) for b in doc.get("content", []))),
+    ("BlockMenuUITests/test41_ToggleContent", "Slash: toggle with title Klapp" + stamp + " and Inhalt" + stamp + " weiter in its content", any(b.get("type") == "details" and [block_text_of(c) for c in b.get("content", [])] == ["Klapp" + stamp, "Inhalt" + stamp + " weiter"] for b in doc.get("content", []))),
+    ("BlockMenuUITests/test103_CalloutIcon", "Callout: Symbol" + stamp + " keeps its emoji icon, OhneSymbol" + stamp + " has none after the delete key",
      [(b.get("attrs") or {}).get("icon") for b in doc.get("content", []) if b.get("type") == "callout" and block_text_of(b) == "Symbol" + stamp] == ["\U0001F389"]
      and [(b.get("attrs") or {}).get("icon") for b in doc.get("content", []) if b.get("type") == "callout" and block_text_of(b) == "OhneSymbol" + stamp] == [None]),
-    (E + "test68_CalloutGrowsWithItsText", "Callout: long text Hinweis" + stamp + " in a callout", any(b.get("type") == "callout" and ("Hinweis" + stamp) in block_text_of(b) for b in doc.get("content", []))),
-    (E + "test43_ReturnInToggleTitle", "Toggle: Return after the title Titel" + stamp + " continues in its content with Zeile" + stamp, [[block_text_of(c) for c in b.get("content", [])] for b in doc.get("content", []) if b.get("type") == "details" and ("Titel" + stamp) in block_text_of(b)] == [["Titel" + stamp, "Zeile" + stamp]]),
-    (E + "test45_CollapseToggle", "Toggle: Zu" + stamp + " with Versteckt" + stamp + " collapsed in the app is stored closed (open: false)", [((b.get("attrs") or {}).get("open"), [block_text_of(c) for c in b.get("content", [])]) for b in doc.get("content", []) if b.get("type") == "details" and ("Zu" + stamp) in block_text_of(b)] == [(False, ["Zu" + stamp, "Versteckt" + stamp])]),
-    (E + "test44_BackspaceJoinsListItems", "List: Backspace at the start of Unten" + stamp + " joins it into Oben" + stamp + ", one item left", [block_text_of(i) for i in bullet_items if ("Oben" + stamp) in block_text_of(i) or ("Unten" + stamp) in block_text_of(i)] == ["Oben" + stamp + "Unten" + stamp]),
-    (E + "test88_TrashDeletesListItem", "Trash in a checklist item: Weg" + stamp + " went with its item, Bleibt" + stamp + " alone in the list",
+    ("BlockMenuUITests/test68_CalloutGrowsWithItsText", "Callout: long text Hinweis" + stamp + " in a callout", any(b.get("type") == "callout" and ("Hinweis" + stamp) in block_text_of(b) for b in doc.get("content", []))),
+    ("BlockMenuUITests/test43_ReturnInToggleTitle", "Toggle: Return after the title Titel" + stamp + " continues in its content with Zeile" + stamp, [[block_text_of(c) for c in b.get("content", [])] for b in doc.get("content", []) if b.get("type") == "details" and ("Titel" + stamp) in block_text_of(b)] == [["Titel" + stamp, "Zeile" + stamp]]),
+    ("BlockMenuUITests/test45_CollapseToggle", "Toggle: Zu" + stamp + " with Versteckt" + stamp + " collapsed in the app is stored closed (open: false)", [((b.get("attrs") or {}).get("open"), [block_text_of(c) for c in b.get("content", [])]) for b in doc.get("content", []) if b.get("type") == "details" and ("Zu" + stamp) in block_text_of(b)] == [(False, ["Zu" + stamp, "Versteckt" + stamp])]),
+    ("TypingUITests/test44_BackspaceJoinsListItems", "List: Backspace at the start of Unten" + stamp + " joins it into Oben" + stamp + ", one item left", [block_text_of(i) for i in bullet_items if ("Oben" + stamp) in block_text_of(i) or ("Unten" + stamp) in block_text_of(i)] == ["Oben" + stamp + "Unten" + stamp]),
+    ("TypingUITests/test88_TrashDeletesListItem", "Trash in a checklist item: Weg" + stamp + " went with its item, Bleibt" + stamp + " alone in the list",
      [[block_text_of(c) for c in b.get("content", [])] for b in doc.get("content", []) if b.get("type") == "taskList" and ("Bleibt" + stamp) in block_text_of(b)] == [["Bleibt" + stamp]]),
-    (E + "test89_KeyboardBarDeletesListAndCode", "Keyboard bar: the checklist with Ganz" + stamp + " and the code block Code" + stamp + " are gone, and Nach89" + stamp + " typed after them is there",
+    ("BlockMenuUITests/test89_KeyboardBarDeletesListAndCode", "Keyboard bar: the checklist with Ganz" + stamp + " and the code block Code" + stamp + " are gone, and Nach89" + stamp + " typed after them is there",
      not has("Ganz" + stamp) and not has("Auch" + stamp) and not has("Code" + stamp) and has("Nach89" + stamp)),
-    (E + "test116_BlocksInACalloutDeleteOnTheirOwn", "Blocks in a callout: the callout with Kasten" + stamp + " stays, without the Draw.io block and the divider deleted through their own menus",
+    ("BlockMenuUITests/test116_BlocksInACalloutDeleteOnTheirOwn", "Blocks in a callout: the callout with Kasten" + stamp + " stays, without the Draw.io block and the divider deleted through their own menus",
      [[c.get("type") for c in b.get("content", []) if c.get("type") != "paragraph"] for b in doc.get("content", []) if b.get("type") == "callout" and ("Kasten" + stamp) in block_text_of(b)] == [[]]),
-    (E + "test91_ListItemsMoveAndDuplicateAlone", "Checklist items: Zweiter" + stamp + " dragged above Erster" + stamp + ", which Duplicate copied as an item",
+    ("BlockMenuUITests/test91_ListItemsMoveAndDuplicateAlone", "Checklist items: Zweiter" + stamp + " dragged above Erster" + stamp + ", which Duplicate copied as an item",
      [[block_text_of(c) for c in b.get("content", [])] for b in doc.get("content", []) if b.get("type") == "taskList" and ("Erster" + stamp) in block_text_of(b)] == [["Zweiter" + stamp, "Erster" + stamp, "Erster" + stamp]]),
-    (E + "test91_ListItemsMoveAndDuplicateAlone", "Numbered items: Zwei" + stamp + " dragged above Eins" + stamp + ", one list",
+    ("BlockMenuUITests/test91_ListItemsMoveAndDuplicateAlone", "Numbered items: Zwei" + stamp + " dragged above Eins" + stamp + ", one list",
      [[block_text_of(c) for c in b.get("content", [])] for b in doc.get("content", []) if b.get("type") == "orderedList" and ("Eins" + stamp) in block_text_of(b)] == [["Zwei" + stamp, "Eins" + stamp]]),
-    (E + "test92_IndentAndOutdentListItems", "Indent: EbeneC" + stamp + "! is the one item of a list nested under EbeneB" + stamp + ", EbeneA" + stamp + " an item of its own",
+    ("FormatUITests/test92_IndentAndOutdentListItems", "Indent: EbeneC" + stamp + "! is the one item of a list nested under EbeneB" + stamp + ", EbeneA" + stamp + " an item of its own",
      [[c.get("type") for c in i.get("content", [])] + [block_text_of(c) for c in i.get("content", [])] for i in bullet_items if ("EbeneB" + stamp) in block_text_of(i)]
      == [["paragraph", "bulletList", "EbeneB" + stamp, "EbeneC" + stamp + "!"]]
      and any(block_text_of(i) == "EbeneA" + stamp for i in bullet_items)),
-    (E + "test93_BackspaceLeavesQuoteCalloutAndToggle", "Backspace: Gehoben" + stamp + "! left its quote, and the callout below it is gone",
+    ("TypingUITests/test93_BackspaceLeavesQuoteCalloutAndToggle", "Backspace: Gehoben" + stamp + "! left its quote, and the callout below it is gone",
      top_index("paragraph", "Gehoben" + stamp + "!") >= 0 and not any(b.get("type") == "blockquote" and ("Gehoben" + stamp) in block_text_of(b) for b in doc.get("content", []))
      and block_at(top_index("paragraph", "Gehoben" + stamp + "!") + 1).get("type") != "callout"),
-    (E + "test93_BackspaceLeavesQuoteCalloutAndToggle", "Backspace: the toggle of Aufgeloest" + stamp + " dissolved into a paragraph",
+    ("TypingUITests/test93_BackspaceLeavesQuoteCalloutAndToggle", "Backspace: the toggle of Aufgeloest" + stamp + " dissolved into a paragraph",
      top_index("paragraph", "Aufgeloest" + stamp) >= 0 and not any(b.get("type") == "details" and ("Aufgeloest" + stamp) in block_text_of(b) for b in doc.get("content", []))),
-    (E + "test117_BackspaceRemovesTheBlockBefore", "Backspace: Linie" + stamp + " follows Vor" + stamp + " right after it, both dividers before it gone",
+    ("TypingUITests/test117_BackspaceRemovesTheBlockBefore", "Backspace: Linie" + stamp + " follows Vor" + stamp + " right after it, both dividers before it gone",
      top_index("paragraph", "Linie" + stamp) > 0 and block_text_of(block_at(top_index("paragraph", "Linie" + stamp) - 1)) == "Vor" + stamp),
-    (E + "test126_EmptyToggleAndColumnsGo", "Empty blocks: a toggle and columns went by the trash and by Backspace, only the lines Vor… and Statt…" + stamp + " are left",
+    ("BlockMenuUITests/test126_EmptyToggleAndColumnsGo", "Empty blocks: a toggle and columns went by the trash and by Backspace, only the lines Vor… and Statt…" + stamp + " are left",
      lines_from("Vortoggle" + stamp, 4) == [("paragraph", word + kind + stamp) for kind in ("toggle", "columns") for word in ("Vor", "Statt")]),
-    (E + "test128_EmptyTabsAndTableGo", "Empty blocks: tabs and a table went by the trash and by Backspace, only the lines Vor… and Statt…" + stamp + " are left",
+    ("BlockMenuUITests/test128_EmptyTabsAndTableGo", "Empty blocks: tabs and a table went by the trash and by Backspace, only the lines Vor… and Statt…" + stamp + " are left",
      lines_from("Vortabs" + stamp, 4) == [("paragraph", word + kind + stamp) for kind in ("tabs", "table") for word in ("Vor", "Statt")]),
-    (E + "test129_TypingGoesOnThroughReturn", "Typing through Return: the paragraphs Eins, Zwei and Drei" + stamp + " (Backspace and an x at its end), the items Punkt and Noch" + stamp + ", Bauch" + stamp + " in the toggle Kopf" + stamp,
+    ("TypingUITests/test129_TypingGoesOnThroughReturn", "Typing through Return: the paragraphs Eins, Zwei and Drei" + stamp + " (Backspace and an x at its end), the items Punkt and Noch" + stamp + ", Bauch" + stamp + " in the toggle Kopf" + stamp,
      lines_from("Eins" + stamp, 3) == [("paragraph", "Eins" + stamp), ("paragraph", "Zwei" + stamp), ("paragraph", "Drei" + stamp[:-1] + "x")]
      and [t for t in map(block_text_of, bullet_items) if t.startswith(("Punkt" + stamp, "Noch" + stamp))] == ["Punkt" + stamp, "Noch" + stamp]
      and [[block_text_of(c) for c in b.get("content", [])] for b in doc.get("content", []) if b.get("type") == "details" and ("Kopf" + stamp) in block_text_of(b)] == [["Kopf" + stamp, "Bauch" + stamp]]),
-    (E + "test94_MarkdownMarksTurnLines", "Markdown: a bullet item Mdliste" + stamp + ", typed in one go with its mark",
+    ("FormatUITests/test94_MarkdownMarksTurnLines", "Markdown: a bullet item Mdliste" + stamp + ", typed in one go with its mark",
      any(block_text_of(i) == "Mdliste" + stamp for i in bullet_items)),
-    (E + "test94_MarkdownMarksTurnLines", "Markdown: heading 1 Mdkopf" + stamp + ", numbered item Mdzahl" + stamp + ", checklist item Mdhaken" + stamp + ", quote Mdzitat" + stamp,
+    ("FormatUITests/test94_MarkdownMarksTurnLines", "Markdown: heading 1 Mdkopf" + stamp + ", numbered item Mdzahl" + stamp + ", checklist item Mdhaken" + stamp + ", quote Mdzitat" + stamp,
      any(b.get("type") == "heading" and (b.get("attrs") or {}).get("level") == 1 and block_text_of(b) == "Mdkopf" + stamp for b in doc.get("content", []))
      and any(b.get("type") == "orderedList" and any(block_text_of(i) == "Mdzahl" + stamp for i in b.get("content", [])) for b in doc.get("content", []))
      and any(b.get("type") == "taskList" and any(block_text_of(i) == "Mdhaken" + stamp for i in b.get("content", [])) for b in doc.get("content", []))
      and any(b.get("type") == "blockquote" and block_text_of(b) == "Mdzitat" + stamp for b in doc.get("content", []))),
-    (E + "test94_MarkdownMarksTurnLines", "Markdown: a code block Mdcode" + stamp + ", typed in one go with its mark",
+    ("FormatUITests/test94_MarkdownMarksTurnLines", "Markdown: a code block Mdcode" + stamp + ", typed in one go with its mark",
      any(b.get("type") == "codeBlock" and block_text_of(b) == "Mdcode" + stamp for b in doc.get("content", []))),
-    (E + "test94_MarkdownMarksTurnLines", "Markdown: a divider right before Mdnach" + stamp,
+    ("FormatUITests/test94_MarkdownMarksTurnLines", "Markdown: a divider right before Mdnach" + stamp,
      top_index("paragraph", "Mdnach" + stamp) > 0 and block_at(top_index("paragraph", "Mdnach" + stamp) - 1).get("type") == "horizontalRule"),
-    (E + "test97_AlignAndIndentParagraph", "Toolbar: Zentriert" + stamp + " is a paragraph centered and indented two steps",
+    ("FormatUITests/test97_AlignAndIndentParagraph", "Toolbar: Zentriert" + stamp + " is a paragraph centered and indented two steps",
      [((b.get("attrs") or {}).get("textAlign"), (b.get("attrs") or {}).get("indent")) for b in doc.get("content", [])
       if b.get("type") == "paragraph" and block_text_of(b) == "Zentriert" + stamp] == [("center", 2)]),
-    (E + "test98_TextAndHighlightColors", "Toolbar: Blau" + stamp + " in blue (textStyle #2563EB), Gruen" + stamp + " with the green highlight",
+    ("FormatUITests/test98_TextAndHighlightColors", "Toolbar: Blau" + stamp + " in blue (textStyle #2563EB), Gruen" + stamp + " with the green highlight",
      [[(m.get("type"), (m.get("attrs") or {}).get("color"), (m.get("attrs") or {}).get("colorName")) for m in ms] for ms in marks_of("Blau" + stamp)] == [[("textStyle", "#2563EB", None)]]
      and [[(m.get("type"), (m.get("attrs") or {}).get("color"), (m.get("attrs") or {}).get("colorName")) for m in ms] for ms in marks_of("Gruen" + stamp)] == [[("highlight", "#7edb6c", "green")]]),
-    (E + "test99_HardwareKeysAsOnTheWeb", "Keys: Taste" + stamp + " is a heading 2 (Cmd-Alt-2)",
+    ("TypingUITests/test99_HardwareKeysAsOnTheWeb", "Keys: Taste" + stamp + " is a heading 2 (Cmd-Alt-2)",
      top_index("heading", "Taste" + stamp) >= 0 and (block_at(top_index("heading", "Taste" + stamp)).get("attrs") or {}).get("level") == 2),
-    (E + "test101_SystemUndoThroughTheHistory", "Undo: Zurueck" + stamp + " is a paragraph again after Cmd-Z took back Cmd-Alt-2, with the ! typed after it",
+    ("TypingUITests/test101_SystemUndoThroughTheHistory", "Undo: Zurueck" + stamp + " is a paragraph again after Cmd-Z took back Cmd-Alt-2, with the ! typed after it",
      top_index("paragraph", "Zurueck" + stamp + "!") >= 0 and not any(b.get("type") == "heading" and ("Zurueck" + stamp) in block_text_of(b) for b in doc.get("content", []))),
-    (E + "test104_ToggleKeyWrapsTheLine", "Keys: Cmd-Alt-D put Gefaltet" + stamp + " into an open toggle titled Faltkopf" + stamp,
+    ("FormatUITests/test104_ToggleKeyWrapsTheLine", "Keys: Cmd-Alt-D put Gefaltet" + stamp + " into an open toggle titled Faltkopf" + stamp,
      any(b.get("type") == "details" and (b.get("attrs") or {}).get("open") is True
          and [c.get("type") for c in b.get("content", [])] == ["detailsSummary", "detailsContent"]
          and block_text_of(b["content"][0]) == "Faltkopf" + stamp
          and [block_text_of(x) for x in b["content"][1].get("content", [])] == ["Gefaltet" + stamp] for b in doc.get("content", []))),
-    (E + "test104_ToggleKeyWrapsTheLine", "Keys: Cmd-Alt-D in the title Aufgeklappt" + stamp + " dissolved its toggle, Entfaltet" + stamp + " right after it",
+    ("FormatUITests/test104_ToggleKeyWrapsTheLine", "Keys: Cmd-Alt-D in the title Aufgeklappt" + stamp + " dissolved its toggle, Entfaltet" + stamp + " right after it",
      top_index("paragraph", "Aufgeklappt" + stamp) >= 0
      and block_at(top_index("paragraph", "Aufgeklappt" + stamp) + 1).get("type") == "paragraph"
      and block_text_of(block_at(top_index("paragraph", "Aufgeklappt" + stamp) + 1)) == "Entfaltet" + stamp),
-    (E + "test102_NestedReturnAndBackspaceAfterList", "List: Hoch" + stamp + "Dran" + stamp + " is the item after Aussen" + stamp + ", whose nested list holds Tiefer" + stamp,
+    ("TypingUITests/test102_NestedReturnAndBackspaceAfterList", "List: Hoch" + stamp + "Dran" + stamp + " is the item after Aussen" + stamp + ", whose nested list holds Tiefer" + stamp,
      any([c.get("type") for c in i.get("content", [])] == ["paragraph", "bulletList"] and block_text_of(i["content"][0]) == "Aussen" + stamp
          and [block_text_of(x) for x in i["content"][1].get("content", [])] == ["Tiefer" + stamp]
          and n + 1 < len(bullet_items) and [c.get("type") for c in bullet_items[n + 1].get("content", [])] == ["paragraph"]
          and block_text_of(bullet_items[n + 1]) == "Hoch" + stamp + "Dran" + stamp for n, i in enumerate(bullet_items))
      and not any(b.get("type") == "paragraph" and block_text_of(b) == "Dran" + stamp for b in doc.get("content", []))),
-    (E + "test100_ArrowsMoveBetweenBlocks", "Keys: three Returns left the code let x = 1 for Nach" + stamp + " right after it",
+    ("TypingUITests/test100_ArrowsMoveBetweenBlocks", "Keys: three Returns left the code let x = 1 for Nach" + stamp + " right after it",
      any(b.get("type") == "codeBlock" and block_text_of(b) == "let x = 1" and block_at(n + 1).get("type") == "paragraph"
          and block_text_of(block_at(n + 1)) == "Nach" + stamp for n, b in enumerate(doc.get("content", [])))),
-    (E + "test99_HardwareKeysAsOnTheWeb", "Keys: Unter" + stamp + " nested under Liste" + stamp + " (Cmd-Shift-8, then Tab)",
+    ("TypingUITests/test99_HardwareKeysAsOnTheWeb", "Keys: Unter" + stamp + " nested under Liste" + stamp + " (Cmd-Shift-8, then Tab)",
      any(i.get("content", [{}])[0].get("type") == "paragraph" and block_text_of(i.get("content", [{}])[0]) == "Liste" + stamp
          and any(c.get("type") == "bulletList" and [block_text_of(x) for x in c.get("content", [])] == ["Unter" + stamp] for c in i.get("content", [])[1:])
          for i in bullet_items)),
-    (E + "test90_BackspaceLeavesCodeAndList", "Backspace: the empty code block became the paragraph Text" + stamp,
+    ("TypingUITests/test90_BackspaceLeavesCodeAndList", "Backspace: the empty code block became the paragraph Text" + stamp,
      any(b.get("type") == "paragraph" and block_text_of(b) == "Text" + stamp for b in doc.get("content", []))),
-    (E + "test90_BackspaceLeavesCodeAndList", "Backspace: Raus" + stamp + " left the list as a paragraph, and the list went with it",
+    ("TypingUITests/test90_BackspaceLeavesCodeAndList", "Backspace: Raus" + stamp + " left the list as a paragraph, and the list went with it",
      any(b.get("type") == "paragraph" and block_text_of(b) == "Raus" + stamp for b in doc.get("content", []))
      and not any(b.get("type") == "bulletList" and ("Raus" + stamp) in block_text_of(b) for b in doc.get("content", []))),
-    (E + "test42_EditAfterReturningToPage", "Back on the page: Erneut" + stamp + " typed after leaving and returning", has("Erneut" + stamp)),
-    (E + "test10_MentionPage", "Mention: mention Editor-Test before danach" + stamp, has_mention("Editor-Test") and has("danach" + stamp)),
-    (E + "test1_TapParagraphTypeAndBold", "Paragraph: existing formatting kept (fett, kursiv, code)", has("fett", "bold") and has("kursiv", "italic") and has("code", "code")),
-    (E + "test52_TapPlacesCaret", "Tap: caret where tapped (Anfang" + stamp + " starts the paragraph after the table)", block_text("Nach der Tabelle").startswith("Anfang" + stamp)),
-    (E + "test75_LongPressWhileEditingBelongsToTheText", "Long press: the magnifier moves the caret in the edited text (Lupe" + stamp + " starts Erster Absatz)", block_text("Erster Absatz").startswith("Lupe" + stamp)),
-    (E + "test75_LongPressWhileEditingBelongsToTheText", "Long press: holding another paragraph while editing puts the caret there (Halten" + stamp + " starts Letzter Absatz)",
+    ("TypingUITests/test42_EditAfterReturningToPage", "Back on the page: Erneut" + stamp + " typed after leaving and returning", has("Erneut" + stamp)),
+    ("FormatUITests/test10_MentionPage", "Mention: mention Editor-Test before danach" + stamp, has_mention("Editor-Test") and has("danach" + stamp)),
+    ("TypingUITests/test1_TapParagraphTypeAndBold", "Paragraph: existing formatting kept (fett, kursiv, code)", has("fett", "bold") and has("kursiv", "italic") and has("code", "code")),
+    ("TypingUITests/test52_TapPlacesCaret", "Tap: caret where tapped (Anfang" + stamp + " starts the paragraph after the table)", block_text("Nach der Tabelle").startswith("Anfang" + stamp)),
+    ("TypingUITests/test75_LongPressWhileEditingBelongsToTheText", "Long press: the magnifier moves the caret in the edited text (Lupe" + stamp + " starts Erster Absatz)", block_text("Erster Absatz").startswith("Lupe" + stamp)),
+    ("TypingUITests/test75_LongPressWhileEditingBelongsToTheText", "Long press: holding another paragraph while editing puts the caret there (Halten" + stamp + " starts Letzter Absatz)",
      block_text("Letzter Absatz").startswith("Halten" + stamp)),
-    (E + "test75_LongPressWhileEditingBelongsToTheText", "Long press: holding and moving the list while editing leaves it in place (after Überschrift)", first_index("Punkt zwei") > first_index("Überschrift")),
-    (E + "test54_EmptyItemSplitsList", "List: Return on an empty middle item splits the list, Mitte" + stamp + " between Punkt eins and Punkt zwei",
+    ("TypingUITests/test75_LongPressWhileEditingBelongsToTheText", "Long press: holding and moving the list while editing leaves it in place (after Überschrift)", first_index("Punkt zwei") > first_index("Überschrift")),
+    ("TypingUITests/test54_EmptyItemSplitsList", "List: Return on an empty middle item splits the list, Mitte" + stamp + " between Punkt eins and Punkt zwei",
      [(b.get("type"), "Punkt eins" in block_text_of(b), "Punkt zwei" in block_text_of(b)) for b in doc.get("content", [])][max(first_index("Mitte" + stamp) - 1, 0):first_index("Mitte" + stamp) + 2]
      == [("bulletList", True, False), ("paragraph", False, False), ("bulletList", False, True)]),
-    (E + "test55_HeadingLeavesList", "List: \"/Überschrift\" takes Kopf" + stamp + " out of its list as a heading 2",
+    ("TypingUITests/test55_HeadingLeavesList", "List: \"/Überschrift\" takes Kopf" + stamp + " out of its list as a heading 2",
      any(b.get("type") == "heading" and (b.get("attrs") or {}).get("level") == 2 and block_text_of(b).strip() == "Kopf" + stamp for b in doc.get("content", []))
      and not any(b.get("type") in ("bulletList", "orderedList", "taskList") and ("Kopf" + stamp) in block_text_of(b) for b in doc.get("content", []))),
-    (E + "test56_EmptyLineLeavesQuote", "Quote: Return on its empty line leaves it, Draussen" + stamp + " right after the quote with Innen" + stamp,
+    ("TypingUITests/test56_EmptyLineLeavesQuote", "Quote: Return on its empty line leaves it, Draussen" + stamp + " right after the quote with Innen" + stamp,
      [(b.get("type"), block_text_of(b)) for b in doc.get("content", [])][max(first_index("Draussen" + stamp) - 1, 0):first_index("Draussen" + stamp) + 1]
      == [("blockquote", "Innen" + stamp), ("paragraph", "Draussen" + stamp)]),
-    (E + "test53_TableCellGrows", "Table: Return in cell b1 adds the paragraph Zweite" + stamp + " to that cell",
+    ("TableUITests/test53_TableCellGrows", "Table: Return in cell b1 adds the paragraph Zweite" + stamp + " to that cell",
      any(c.get("type") in ("tableCell", "tableHeader") and [block_text_of(p) for p in c.get("content", [])][:2] == ["b1", "Zweite" + stamp]
          for b in doc.get("content", []) if b.get("type") == "table" for r in b.get("content", []) for c in r.get("content", []))),
 ]
@@ -1063,13 +1062,13 @@ def table_toolbar(table):
     return (("Kopf" + stamp) in block_text_of(first) and first.get("type") == "tableHeader" and attrs.get("colspan") == 2
             and attrs.get("backgroundColorName") == "Blue" and ("Neu" + stamp) in block_text_of(below))
 checks += [
-    (E + "test80_TableToolbar", "Table toolbar: Kopf" + stamp + " merged over two columns and blue, Neu" + stamp + " in the row added below",
+    ("TableUITests/test80_TableToolbar", "Table toolbar: Kopf" + stamp + " merged over two columns and blue, Neu" + stamp + " in the row added below",
      any(b.get("type") == "table" and table_toolbar(b) for b in doc.get("content", []))),
 ]
 # Pasted lines (test83): three paragraphs in a row, the typing after the paste at the end of the last.
 pasted_lines = [block_text_of(b) for b in doc.get("content", []) if b.get("type") == "paragraph" and block_text_of(b).startswith("Zeile") and stamp in block_text_of(b)]
 checks += [
-    (E + "test83_PasteLines", "Paste: three lines as three paragraphs, typing on after the last (" + " | ".join(pasted_lines) + ")",
+    ("TypingUITests/test83_PasteLines", "Paste: three lines as three paragraphs, typing on after the last (" + " | ".join(pasted_lines) + ")",
      pasted_lines == ["Zeile1" + stamp, "Zeile2" + stamp, "Zeile3" + stamp + " Ende" + stamp]),
 ]
 # Exiting the list (test16) and Backspace after the table (test17).
@@ -1081,10 +1080,10 @@ after_tasks = blocks_all[tasks + 1] if 0 <= tasks < len(blocks_all) - 1 else {}
 table = index_of(lambda b: b.get("type") == "table" and "ZeileVier" in block_text_of(b))
 after_table = blocks_all[table + 1] if 0 <= table < len(blocks_all) - 1 else {}
 checks += [
-    (E + "test16_ExitListKeepsKeyboard", "Exit list: paragraph Ausstieg" + stamp + " right after the task list with 2 items",
+    ("TypingUITests/test16_ExitListKeepsKeyboard", "Exit list: paragraph Ausstieg" + stamp + " right after the task list with 2 items",
      tasks >= 0 and len(blocks_all[tasks].get("content", [])) == 2
      and after_tasks.get("type") == "paragraph" and block_text_of(after_tasks) == "Ausstieg" + stamp),
-    (E + "test17_BackspaceAfterTableKeepsKeyboard", "Backspace after table: Zellende" + stamp + " at the end of b4, no empty paragraph after it",
+    ("TypingUITests/test17_BackspaceAfterTableKeepsKeyboard", "Backspace after table: Zellende" + stamp + " at the end of b4, no empty paragraph after it",
      has("b4Zellende" + stamp) and "Nach der Tabelle" in block_text_of(after_table)),
 ]
 # Keyboard toolbar (test15): its own paragraph "Leiste<stamp>" with formats, line break, link, undo, block type,
@@ -1104,18 +1103,18 @@ def walk_marks(node):
         walk_marks(child)
 walk_marks(doc)
 checks += [
-    (E + "test15_ToolbarActions", "Toolbar: italic, underline, strikethrough, code, highlight",
+    ("FormatUITests/test15_ToolbarActions", "Toolbar: italic, underline, strikethrough, code, highlight",
      has("Kursiv" + stamp, "italic") and has("Unter" + stamp, "underline") and has("Durch" + stamp, "strike")
      and has("Kode" + stamp, "code") and has("Mark" + stamp, "highlight")),
-    (E + "test15_ToolbarActions", "Toolbar: line break before Umbruch" + stamp,
+    ("FormatUITests/test15_ToolbarActions", "Toolbar: line break before Umbruch" + stamp,
      any(inline[i].get("type") == "hardBreak" and i + 1 < len(inline) and inline[i + 1].get("text", "").startswith("Umbruch" + stamp) for i in range(len(inline)))),
-    (E + "test15_ToolbarActions", "Toolbar: link https://example.com/" + stamp, link_to("https://example.com/" + stamp)),
-    (E + "test15_ToolbarActions", "Toolbar: Danach typed after the link is outside it", has("Danach") and not has("Danach", "link")),
-    (E + "test15_ToolbarActions", "Toolbar: undo removes Rueck" + stamp, not has("Rueck" + stamp)),
-    (E + "test15_ToolbarActions", "Toolbar: heading 2 after undo/redo", block.get("type") == "heading" and (block.get("attrs") or {}).get("level") == 2),
-    (E + "test15_ToolbarActions", "Toolbar: Eingefuegt" + stamp + " right after it, code block via the code block button",
+    ("FormatUITests/test15_ToolbarActions", "Toolbar: link https://example.com/" + stamp, link_to("https://example.com/" + stamp)),
+    ("FormatUITests/test15_ToolbarActions", "Toolbar: Danach typed after the link is outside it", has("Danach") and not has("Danach", "link")),
+    ("FormatUITests/test15_ToolbarActions", "Toolbar: undo removes Rueck" + stamp, not has("Rueck" + stamp)),
+    ("FormatUITests/test15_ToolbarActions", "Toolbar: heading 2 after undo/redo", block.get("type") == "heading" and (block.get("attrs") or {}).get("level") == 2),
+    ("FormatUITests/test15_ToolbarActions", "Toolbar: Eingefuegt" + stamp + " right after it, code block via the code block button",
      index >= 0 and index + 1 < len(blocks) and ("Eingefuegt" + stamp) in block_text_of(blocks[index + 1]) and blocks[index + 1].get("type") == "codeBlock"),
-    (E + "test15_ToolbarActions", "Toolbar: duplicate deleted again", len(leiste) == 1),
+    ("FormatUITests/test15_ToolbarActions", "Toolbar: duplicate deleted again", len(leiste) == 1),
 ]
 sys.exit(0 if report(checks) else 1)
 ' "$STAMP" "$PAGE" || CHECKS_FAILED=1
@@ -1152,7 +1151,7 @@ sys.exit(0 if report(checks) else 1)
 PY
 fi
 
-# Templates (EditorUITests test78): the page from the space's template and the empty page filled from the global one,
+# Templates (PageUITests test78): the page from the space's template and the empty page filled from the global one,
 # both with the template's content. Then deletes them and the templates.
 if [ -n "$TEMPLATES" ]; then
 python3 - "$STAMP" "$PAGE" "$TEMPLATES" <<'PY' || CHECKS_FAILED=1
@@ -1172,13 +1171,13 @@ made = {title: next((p for p in roots if p.get("title") == title), None)
 checks = []
 for title, found in list(made.items())[:2]:
     content = call("pages/info", {"pageId": found["id"], "format": "json"})["content"] if found else None
-    checks.append(("EditorUITests/test78_Templates", "Templates: page " + title + " with Agenda" + stamp, found is not None and ("Agenda" + stamp) in plain(content)))
+    checks.append(("PageUITests/test78_Templates", "Templates: page " + title + " with Agenda" + stamp, found is not None and ("Agenda" + stamp) in plain(content)))
 # test110 (Docmost 0.98): the fields' values as text on the page, no field left.
 if len(templates) > 2:
     found = made["Vorlage" + stamp + " Felder"]
     content = call("pages/info", {"pageId": found["id"], "format": "json"})["content"] if found else {}
     text = plain(content)
-    checks.append(("EditorUITests/test110_TemplateFields", "Templates: fields filled in as text (Kunde: ACME" + stamp + ", Stand: fertig)",
+    checks.append(("PageUITests/test110_TemplateFields", "Templates: fields filled in as text (Kunde: ACME" + stamp + ", Stand: fertig)",
                    ("Kunde: ACME" + stamp) in text and "Stand: fertig" in text and "templateVariable" not in str(content)))
 passed = report(checks)
 for found in made.values():
@@ -1190,7 +1189,7 @@ sys.exit(0 if passed else 1)
 PY
 fi
 
-# Comments (EditorUITests test33): inline comment with its mark in the content; page comment deleted again.
+# Comments (PageUITests test33): inline comment with its mark in the content; page comment deleted again.
 python3 - "$STAMP" "$PAGE" <<'PY' || CHECKS_FAILED=1
 import sys
 from dev_api import session
@@ -1212,20 +1211,19 @@ def walk(node):
     for child in node.get("content") or []:
         walk(child)
 walk(call("pages/info", {"pageId": page, "format": "json"})["content"])
-E = "EditorUITests/"
 checks = [
-    (E + "test33_Comments", "Comment: text \"" + str((inline or {}).get("selection")) + "\" as inline comment Inline" + stamp,
+    ("PageUITests/test33_Comments", "Comment: text \"" + str((inline or {}).get("selection")) + "\" as inline comment Inline" + stamp,
      inline is not None and inline.get("type") == "inline" and bool(inline.get("selection"))),
-    (E + "test33_Comments", "Comment: mark on the commented text in the page content", inline is not None and inline["id"] in mark_ids),
-    (E + "test33_Comments", "Comment: Weg" + stamp + " deleted, and its passage's mark with it (only Inline" + stamp + "'s left)",
+    ("PageUITests/test33_Comments", "Comment: mark on the commented text in the page content", inline is not None and inline["id"] in mark_ids),
+    ("PageUITests/test33_Comments", "Comment: Weg" + stamp + " deleted, and its passage's mark with it (only Inline" + stamp + "'s left)",
      deleted_inline is None and inline is not None and mark_ids == {inline["id"]}),
-    (E + "test33_Comments", "Comment: Seitenkommentar" + stamp + " edited and deleted again",
+    ("PageUITests/test33_Comments", "Comment: Seitenkommentar" + stamp + " edited and deleted again",
      not any(plain(c.get("content")).startswith("Seitenkommentar" + stamp) for c in comments)),
 ]
 sys.exit(0 if report(checks) else 1)
 PY
 
-# Attachments (EditorUITests test77): from 0.97 on the uploaded Anhang<stamp>.txt deleted from the list, and the files
+# Attachments (PageUITests test77): from 0.97 on the uploaded Anhang<stamp>.txt deleted from the list, and the files
 # of earlier runs whose test didn't get that far removed; 0.96 can't delete files, so there they stay.
 docmost_097 && DELETES_FILES=1 || DELETES_FILES=0
 python3 - "$STAMP" "$PAGE" "$DELETES_FILES" <<'PY' || CHECKS_FAILED=1
@@ -1237,14 +1235,14 @@ if not deletes:
     sys.exit(0)
 call = session().call
 left = call("pages/attachments", {"pageId": page, "query": "Anhang" + stamp, "limit": 10})["items"]
-passed = report([("EditorUITests/test77_PageAttachments", "Attachments: Anhang" + stamp + ".txt deleted from the list", not left)])
+passed = report([("PageUITests/test77_PageAttachments", "Attachments: Anhang" + stamp + ".txt deleted from the list", not left)])
 for attachment in call("pages/attachments", {"pageId": page, "query": "Anhang", "limit": 100})["items"]:
     if re.fullmatch(r"Anhang\d+\.txt", attachment["fileName"]):
         call("attachments/delete", {"attachmentId": attachment["id"]})
 sys.exit(0 if passed else 1)
 PY
 
-# Inserting via "/" and "+" (EditorUITests test34–39): expects the nodes the web editor creates.
+# Inserting via "/" and "+" (SlashMenuUITests test34–39): expects the nodes the web editor creates.
 # Afterwards deletes the databases the tests created.
 python3 - "$STAMP" "$PAGE" <<'PY' || CHECKS_FAILED=1
 import re, sys
@@ -1302,32 +1300,31 @@ plus_next = after(lambda b: b.get("type") == "paragraph" and text(b) == "Plus" +
 fab_date = next((b for b in blocks if b.get("type") == "paragraph" and ("FabDatum" + stamp) in text(b)), {})
 bases = [b for b in blocks if b.get("type") == "base" and attrs(b).get("pageId")]
 
-E = "EditorUITests/"
 checks = [
-    (E + "test34_InsertMenuListsWebCommands", "Slash: divider via \"/trenn\" + Return, followed by NachTrenn" + stamp,
+    ("SlashMenuUITests/test34_InsertMenuListsWebCommands", "Slash: divider via \"/trenn\" + Return, followed by NachTrenn" + stamp,
      any(b.get("type") == "paragraph" and text(b) == "NachTrenn" + stamp for b in hr_then)),
-    (E + "test35_InlineCommands", "Slash: date (" + year + ") and time in the text", dated(inline) and re.search(r"\d{1,2}:\d{2}", text(inline)) is not None),
-    (E + "test35_InlineCommands", "Slash: status Offen" + stamp + " (red after the tap)", attrs(status).get("text") == "Offen" + stamp and attrs(status).get("color") == "red"),
-    (E + "test35_InlineCommands", "Slash: inline math x^2", attrs(math).get("text") == "x^2"),
-    (E + "test35_InlineCommands", "Slash: emoji before Fest" + stamp, ("🎉Fest" + stamp) in text(inline)),
-    (E + "test35_InlineCommands", "Slash: footnote reference in the paragraph, footnote text Quelle" + stamp,
+    ("SlashMenuUITests/test35_InlineCommands", "Slash: date (" + year + ") and time in the text", dated(inline) and re.search(r"\d{1,2}:\d{2}", text(inline)) is not None),
+    ("SlashMenuUITests/test35_InlineCommands", "Slash: status Offen" + stamp + " (red after the tap)", attrs(status).get("text") == "Offen" + stamp and attrs(status).get("color") == "red"),
+    ("SlashMenuUITests/test35_InlineCommands", "Slash: inline math x^2", attrs(math).get("text") == "x^2"),
+    ("SlashMenuUITests/test35_InlineCommands", "Slash: emoji before Fest" + stamp, ("🎉Fest" + stamp) in text(inline)),
+    ("SlashMenuUITests/test35_InlineCommands", "Slash: footnote reference in the paragraph, footnote text Quelle" + stamp,
      any(n.get("type") == "footnoteReference" for n in items) and ("Quelle" + stamp) in text(footnotes)),
-    (E + "test36_BlockCommands", "Slash: subpages, page break, Draw.io", "subpages" in types and "pageBreak" in types and "drawio" in types),
-    (E + "test36_BlockCommands", "Slash: math block a^2+b^2=c^2", attrs(math_block).get("text") == "a^2+b^2=c^2"),
-    (E + "test36_BlockCommands", "Slash: YouTube embed with link", attrs(embed).get("provider") == "youtube" and "youtube.com/watch?v=dQw4w9WgXcQ" in (attrs(embed).get("src") or "")),
-    (E + "test36_BlockCommands", "Slash: Mermaid code block with example", "A --> B" in text(mermaid)),
-    (E + "test37_Columns", "Columns: three (three_equal), Links" + stamp + " in the first, Mitte" + stamp + " in the second",
+    ("SlashMenuUITests/test36_BlockCommands", "Slash: subpages, page break, Draw.io", "subpages" in types and "pageBreak" in types and "drawio" in types),
+    ("SlashMenuUITests/test36_BlockCommands", "Slash: math block a^2+b^2=c^2", attrs(math_block).get("text") == "a^2+b^2=c^2"),
+    ("SlashMenuUITests/test36_BlockCommands", "Slash: YouTube embed with link", attrs(embed).get("provider") == "youtube" and "youtube.com/watch?v=dQw4w9WgXcQ" in (attrs(embed).get("src") or "")),
+    ("SlashMenuUITests/test36_BlockCommands", "Slash: Mermaid code block with example", "A --> B" in text(mermaid)),
+    ("SlashMenuUITests/test37_Columns", "Columns: three (three_equal), Links" + stamp + " in the first, Mitte" + stamp + " in the second",
      len(cols) == 3 and attrs(columns).get("layout") == "three_equal" and ("Links" + stamp) in text(cols[0]) and ("Mitte" + stamp) in text(cols[1])),
-    (E + "test38_SyncedBlocks", "Synced: original with Sync" + stamp + ", an embed (Paste) and an unsynced one (/)", bool(attrs(sync).get("id")) and len(references) >= 1),
-    (E + "test38_SyncedBlocks", "Synced: the unsynced copy has Sync" + stamp + " Kopie with an id of its own, the original Sync" + stamp,
+    ("SlashMenuUITests/test38_SyncedBlocks", "Synced: original with Sync" + stamp + ", an embed (Paste) and an unsynced one (/)", bool(attrs(sync).get("id")) and len(references) >= 1),
+    ("SlashMenuUITests/test38_SyncedBlocks", "Synced: the unsynced copy has Sync" + stamp + " Kopie with an id of its own, the original Sync" + stamp,
      bool(copy) and text(sync) == "Sync" + stamp and attrs(copy).get("id") not in copied_ids),
-    (E + "test38_SyncedBlocks", "Synced: \"Text ▾\" turns Wrap" + stamp + " into a synced block", bool(wrapped)),
-    (E + "test39_PlusMenusAndDatabase", "Plus: heading 2 PlusH2" + stamp + " right after Plus" + stamp,
+    ("SlashMenuUITests/test38_SyncedBlocks", "Synced: \"Text ▾\" turns Wrap" + stamp + " into a synced block", bool(wrapped)),
+    ("SlashMenuUITests/test39_PlusMenusAndDatabase", "Plus: heading 2 PlusH2" + stamp + " right after Plus" + stamp,
      plus_next.get("type") == "heading" and attrs(plus_next).get("level") == 2 and text(plus_next) == "PlusH2" + stamp),
-    (E + "test39_PlusMenusAndDatabase", "Plus: date from the floating \"+\" (FabDatum" + stamp + ")", dated(fab_date)),
-    (E + "test39_PlusMenusAndDatabase", "Plus: FabDatum" + stamp + " right after PlusH2" + stamp + " (no empty paragraph between)",
+    ("SlashMenuUITests/test39_PlusMenusAndDatabase", "Plus: date from the floating \"+\" (FabDatum" + stamp + ")", dated(fab_date)),
+    ("SlashMenuUITests/test39_PlusMenusAndDatabase", "Plus: FabDatum" + stamp + " right after PlusH2" + stamp + " (no empty paragraph between)",
      ("FabDatum" + stamp) in text(after(lambda b: text(b) == "PlusH2" + stamp))),
-    (E + "test39_PlusMenusAndDatabase", "Plus: database (inline) embedded", len(bases) >= 1),
+    ("SlashMenuUITests/test39_PlusMenusAndDatabase", "Plus: database (inline) embedded", len(bases) >= 1),
 ]
 passed = report(checks)
 # Delete the created databases again (they are subpages of the test page).
@@ -1339,7 +1336,7 @@ for base in bases:
 sys.exit(0 if passed else 1)
 PY
 
-# Content Docmost 0.97 introduced (EditorUITests test69, test70, test72, test73), on 0.97 and newer only.
+# Content Docmost 0.97 introduced (BlockMenuUITests test69, test70, test73, SlashMenuUITests test72), on 0.97 and newer only.
 if docmost_097; then
   python3 - "$STAMP" "$PAGE" "$INTEGRATIONS" <<'PY' || CHECKS_FAILED=1
 import sys
@@ -1384,26 +1381,25 @@ def walk(node):
 walk(doc)
 mentions = [m for m in nodes(doc, "integrationMention") if attrs(m).get("url") == link]
 
-E = "EditorUITests/"
 checks = [
-    (E + "test69_Tabs", "Tabs: Tab 1, Dritter" + stamp + ", Tab 2 (" + ", ".join(labels) + ")", labels == ["Tab 1", "Dritter" + stamp, "Tab 2"]),
-    (E + "test69_Tabs", "Tabs: Reiter" + stamp + " in the first tab", bool(items) and ("Reiter" + stamp) in text(part(items[0], "tabPanel"))),
-    (E + "test69_Tabs", "Tabs: every tab has an id of its own", bool(ids) and all(ids) and len(set(ids)) == len(ids)),
-    (E + "test73_TabDrag", "Tabs: Tab 2 dragged before Tab 1 (" + ", ".join(dragged_labels) + "), Zieh" + stamp + " still in Tab 1",
+    ("BlockMenuUITests/test69_Tabs", "Tabs: Tab 1, Dritter" + stamp + ", Tab 2 (" + ", ".join(labels) + ")", labels == ["Tab 1", "Dritter" + stamp, "Tab 2"]),
+    ("BlockMenuUITests/test69_Tabs", "Tabs: Reiter" + stamp + " in the first tab", bool(items) and ("Reiter" + stamp) in text(part(items[0], "tabPanel"))),
+    ("BlockMenuUITests/test69_Tabs", "Tabs: every tab has an id of its own", bool(ids) and all(ids) and len(set(ids)) == len(ids)),
+    ("BlockMenuUITests/test73_TabDrag", "Tabs: Tab 2 dragged before Tab 1 (" + ", ".join(dragged_labels) + "), Zieh" + stamp + " still in Tab 1",
      dragged_labels == ["Tab 2", "Tab 1"] and ("Zieh" + stamp) in text(part(dragged_items[1], "tabPanel"))),
-    (E + "test70_SubpagesSort", "Subpages: sorted by title (sortBy title-asc)", len(sorted_subpages) >= 1),
+    ("BlockMenuUITests/test70_SubpagesSort", "Subpages: sorted by title (sortBy title-asc)", len(sorted_subpages) >= 1),
 ]
 if "github" in integrations:
     checks += [
-        (E + "test72_PasteIntegrationLink", "Integration: card for " + link + " with provider github", len(cards) == 1 and attrs(cards[0]).get("provider") == "github"),
-        (E + "test72_PasteIntegrationLink", "Integration: mention shown as a link with integrationProvider github",
+        ("SlashMenuUITests/test72_PasteIntegrationLink", "Integration: card for " + link + " with provider github", len(cards) == 1 and attrs(cards[0]).get("provider") == "github"),
+        ("SlashMenuUITests/test72_PasteIntegrationLink", "Integration: mention shown as a link with integrationProvider github",
          not mentions and any(l.get("integrationProvider") == "github" for l in links)),
     ]
 sys.exit(0 if report(checks) else 1)
 PY
 fi
 
-# Content Docmost 0.98 introduced (EditorUITests test109), on 0.98 and newer only.
+# Content Docmost 0.98 introduced (SlashMenuUITests test109), on 0.98 and newer only.
 if docmost_098; then
   python3 - "$STAMP" "$PAGE" "${RUN_START%% *}" <<'PY' || CHECKS_FAILED=1
 import datetime, sys
@@ -1424,14 +1420,14 @@ termin = next((b for b in nodes(doc, "paragraph") if ("Termin" + stamp) in text(
 dates = [(n.get("attrs") or {}).get("date") for n in nodes(termin, "date")]
 today = datetime.date.today().isoformat()
 checks = [
-    ("EditorUITests/test109_Dates", "Date: one date node, " + today + ", in Termin" + stamp + " (" + str(dates) + ")",
+    ("SlashMenuUITests/test109_Dates", "Date: one date node, " + today + ", in Termin" + stamp + " (" + str(dates) + ")",
      len(dates) == 1 and dates[0] in (started, today)),
 ]
 sys.exit(0 if report(checks) else 1)
 PY
 fi
 
-# Docmost 0.98.1's order of columns and footnotes (EditorUITests test113), as the server reads the page: still 3, 1, 2
+# Docmost 0.98.1's order of columns and footnotes (TableUITests test113), as the server reads the page: still 3, 1, 2
 # and B before A, the text typed at the end of "Zelle eins" there, and the new row's under "Spalte 1".
 if [ -n "$ORDER_PAGE" ]; then
   python3 - "$STAMP" "$ORDER_PAGE" <<'PY' || CHECKS_FAILED=1
@@ -1447,14 +1443,14 @@ rows = [[text(cell) for cell in row.get("content") or []] for row in table.get("
 notes = [text(note) for block in blocks if block.get("type") == "footnotes" for note in block.get("content") or []]
 expected = [["Spalte 3", "Spalte 1", "Spalte 2"], ["Zelle drei", "Zelle eins neu" + stamp, "Zelle zwei"], ["", "Neu" + stamp, ""]]
 checks = [
-    ("EditorUITests/test113_ColumnOrderOfDocmost0981", "Column order: the table reads " + str(rows), rows == expected),
-    ("EditorUITests/test113_ColumnOrderOfDocmost0981", "Column order: the footnotes read " + str(notes), notes == ["Fußnote B", "Fußnote A"]),
+    ("TableUITests/test113_ColumnOrderOfDocmost0981", "Column order: the table reads " + str(rows), rows == expected),
+    ("TableUITests/test113_ColumnOrderOfDocmost0981", "Column order: the footnotes read " + str(notes), notes == ["Fußnote B", "Fußnote A"]),
 ]
 sys.exit(0 if report(checks) else 1)
 PY
 fi
 
-# Append Note (EditorUITests test85, test86): the note on the page without footnotes; none on the page with them, which
+# Append Note (PageUITests test85, test86): the note on the page without footnotes; none on the page with them, which
 # still ends with its footnotes. Without their pages the two tests skip, and so do their checks.
 python3 - "$STAMP" "$APPEND_PAGE" "$FOOTNOTES_PAGE" <<'PY' || CHECKS_FAILED=1
 import json, sys
@@ -1466,19 +1462,19 @@ def content(page):
     return call("pages/info", {"pageId": page, "format": "json"}).get("content") or {}
 checks = []
 if append_page:
-    checks.append(("EditorUITests/test85_AppendNoteKeptAcrossLaunches", "Append Note: Angehängt" + stamp + " on its page",
+    checks.append(("PageUITests/test85_AppendNoteKeptAcrossLaunches", "Append Note: Angehängt" + stamp + " on its page",
                    ("Angehängt" + stamp) in json.dumps(content(append_page), ensure_ascii=False)))
 if footnotes_page:
     refused = content(footnotes_page)
     blocks = refused.get("content") or []
     last = blocks[-1].get("type") if blocks else None
-    checks.append(("EditorUITests/test86_AppendNoteRefusedOnAPageWithFootnotes",
+    checks.append(("PageUITests/test86_AppendNoteRefusedOnAPageWithFootnotes",
                    "Append Note: no Abgewiesen" + stamp + " on the page with footnotes, which ends with them (" + str(last) + ")",
                    ("Abgewiesen" + stamp) not in json.dumps(refused, ensure_ascii=False) and last == "footnotes"))
 sys.exit(0 if report(checks) else 1)
 PY
 
-# Tree drop zones (EditorUITests test79): "Baum-Quelle<stamp>" ended up in "Baum-Ziel<stamp>", after "Baum-Kind<stamp>".
+# Tree drop zones (PageUITests test79): "Baum-Quelle<stamp>" ended up in "Baum-Ziel<stamp>", after "Baum-Kind<stamp>".
 # Then deletes both pages with their subpages.
 python3 - "$STAMP" "$PAGE" <<'PY' || CHECKS_FAILED=1
 import sys
@@ -1490,7 +1486,7 @@ made = [p for p in call("pages/sidebar-pages", {"pageId": page, "limit": 100})["
         if p.get("title") in ("Baum-Ziel" + stamp, "Baum-Quelle" + stamp)]
 target = next((p for p in made if p.get("title") == "Baum-Ziel" + stamp), None)
 children = [p.get("title") for p in call("pages/sidebar-pages", {"pageId": target["id"], "limit": 100})["items"]] if target else []
-passed = report([("EditorUITests/test79_TreeDropZones",
+passed = report([("PageUITests/test79_TreeDropZones",
                   "Tree: Baum-Quelle" + stamp + " in Baum-Ziel" + stamp + " after Baum-Kind" + stamp + " (subpages: " + ", ".join(map(str, children)) + ")",
                   children == ["Baum-Kind" + stamp, "Baum-Quelle" + stamp])])
 for p in made:
@@ -1498,7 +1494,7 @@ for p in made:
 sys.exit(0 if passed else 1)
 PY
 
-# Image menu (EditorUITests test118): "Fixture: Bildmenü" holds two images, "Erstes<stamp> mit Licht" aligned left and
+# Image menu (BlockMenuUITests test118): "Fixture: Bildmenü" holds two images, "Erstes<stamp> mit Licht" aligned left and
 # its copy, and "Unter den Bildern" right after "Mitte".
 if [ -n "$IMAGE_PAGE" ]; then
   python3 - "$STAMP" "$IMAGE_PAGE" <<'PY' || CHECKS_FAILED=1
@@ -1511,15 +1507,15 @@ images = [{key: value for key, value in (b.get("attrs") or {}).items() if key in
 lines = ["".join(t.get("text", "") for t in b.get("content") or []) if b.get("type") == "paragraph" else b.get("type") for b in blocks]
 after = lines[lines.index("Mitte") + 1:lines.index("Mitte") + 2] if "Mitte" in lines else []
 sys.exit(0 if report([
-    ("EditorUITests/test118_ImageMenu", "Image menu: the image and its copy, aligned left, with the alt text Erstes" + stamp + " mit Licht " + str(images),
+    ("BlockMenuUITests/test118_ImageMenu", "Image menu: the image and its copy, aligned left, with the alt text Erstes" + stamp + " mit Licht " + str(images),
      images == [{"alt": "Erstes" + stamp + " mit Licht", "align": "left"}] * 2),
-    ("EditorUITests/test118_ImageMenu", "Image menu: Zweites" + stamp + " deleted, \"Unter den Bildern\" right after \"Mitte\" (" + ", ".join(map(str, lines)) + ")",
+    ("BlockMenuUITests/test118_ImageMenu", "Image menu: Zweites" + stamp + " deleted, \"Unter den Bildern\" right after \"Mitte\" (" + ", ".join(map(str, lines)) + ")",
      after == ["Unter den Bildern"]),
 ]) else 1)
 PY
 fi
 
-# Video and diagram menus (EditorUITests test119): "Fixture: Medienmenü" holds the video, aligned left with the alt text
+# Video and diagram menus (BlockMenuUITests test119): "Fixture: Medienmenü" holds the video, aligned left with the alt text
 # "Film<stamp> eins", and one diagram "Diagramm<stamp>", aligned right (its copy deleted), in the order seeded.
 if [ -n "$MEDIA_PAGE" ]; then
   python3 - "$STAMP" "$MEDIA_PAGE" <<'PY' || CHECKS_FAILED=1
@@ -1534,15 +1530,15 @@ lines = ["".join(t.get("text", "") for t in b.get("content") or []) if b.get("ty
 while lines and lines[-1] == "":
     lines.pop()
 sys.exit(0 if report([
-    ("EditorUITests/test119_VideoAndDiagramMenus", "Video menu: the video aligned left, with the alt text Film" + stamp + " eins " + str(attrs("video")),
+    ("BlockMenuUITests/test119_VideoAndDiagramMenus", "Video menu: the video aligned left, with the alt text Film" + stamp + " eins " + str(attrs("video")),
      attrs("video") == [{"alt": "Film" + stamp + " eins", "align": "left"}]),
-    ("EditorUITests/test119_VideoAndDiagramMenus", "Diagram menu: Diagramm" + stamp + " aligned right, its copy deleted " + str(attrs("drawio")) + " (" + ", ".join(map(str, lines)) + ")",
+    ("BlockMenuUITests/test119_VideoAndDiagramMenus", "Diagram menu: Diagramm" + stamp + " aligned right, its copy deleted " + str(attrs("drawio")) + " (" + ", ".join(map(str, lines)) + ")",
      attrs("drawio") == [{"title": "Diagramm" + stamp, "align": "right"}] and lines == ["Über den Medien", "video", "Mitte", "drawio", "Unter den Medien"]),
 ]) else 1)
 PY
 fi
 
-# File and embed menus (EditorUITests test120): on "Fixture: Dateimenü" the PDF became an attachment and the attachment a
+# File and embed menus (BlockMenuUITests test120): on "Fixture: Dateimenü" the PDF became an attachment and the attachment a
 # PDF, each with its file and name; one audio is left of it and its copy, and the embed with its link, the one without
 # a link and the stalled upload deleted; in the order seeded.
 if [ -n "$FILE_PAGE" ]; then
@@ -1559,7 +1555,7 @@ def files(kind):
     found = [b.get("attrs") or {} for b in blocks if b.get("type") == kind]
     return [((a.get("src") or a.get("url") or "").rsplit("/", 1)[-1], a.get("name"), a.get("mime")) for a in found]
 embeds = [(b.get("attrs") or {}).get("src") for b in blocks if b.get("type") == "embed"]
-test = "EditorUITests/test120_FileAndEmbedMenus"
+test = "BlockMenuUITests/test120_FileAndEmbedMenus"
 sys.exit(0 if report([
     (test, "File menus: the PDF is an attachment, the attachment a PDF, with their files " + str(files("attachment") + files("pdf")),
      files("attachment") == [("erstes.pdf", "PDF" + stamp + ".pdf", "application/pdf")] and [f[:2] for f in files("pdf")] == [("zweites.pdf", "Anhang" + stamp + ".pdf")]),
@@ -1570,7 +1566,7 @@ sys.exit(0 if report([
 PY
 fi
 
-# Menus of dividers, page breaks, page lists, cards and databases (EditorUITests test121): on "Fixture: Blockmenü" one
+# Menus of dividers, page breaks, page lists, cards and databases (BlockMenuUITests test121): on "Fixture: Blockmenü" one
 # divider is left of it and its copy, the SharePoint folder and its copy and the database are there, the integration card
 # is its link, and the page break, the link card, the page lists and the SharePoint file are deleted; in the order seeded.
 if [ -n "$BLOCK_PAGE" ]; then
@@ -1586,7 +1582,7 @@ while lines and lines[-1] == "":
 url = "https://github.com/docmost/docmost/issues/" + stamp
 links = [m.get("attrs") or {} for b in blocks if b.get("type") == "paragraph" for t in b.get("content") or [] for m in t.get("marks") or []
          if m.get("type") == "link"]
-test = "EditorUITests/test121_LineListAndCardMenus"
+test = "BlockMenuUITests/test121_LineListAndCardMenus"
 sys.exit(0 if report([
     (test, "Block menus: one divider, the folder and its copy, the database and the card as its link left, the rest deleted (" + ", ".join(map(str, lines)) + ")",
      lines == ["Über den Blöcken", "horizontalRule", "Mitte", url, "microsoftFolder", "microsoftFolder", "base", "Unter den Blöcken"]),
@@ -1596,7 +1592,7 @@ sys.exit(0 if report([
 PY
 fi
 
-# The keyboard bar's block actions (EditorUITests test122): on "Fixture: Blockleiste" the list with its copy joined to it
+# The keyboard bar's block actions (BlockMenuUITests test122): on "Fixture: Blockleiste" the list with its copy joined to it
 # (bullet lists next to each other become one), each item with its nested list, the toggle and its copy, one of them
 # without its list, and the table and its copy are left, the quote is deleted.
 if [ -n "$BAR_PAGE" ]; then
@@ -1612,7 +1608,7 @@ while lines and lines[-1] == "":
 kinds = lambda nodes: [n.get("type") for n in nodes or []]
 lists = [[kinds(item.get("content")) for item in b.get("content") or []] for b in blocks if b.get("type") == "bulletList"]
 toggles = sorted(kinds(b["content"][1].get("content")) for b in blocks if b.get("type") == "details" and len(b.get("content") or []) > 1)
-test = "EditorUITests/test122_ContainerActionsInTheKeyboardBar"
+test = "BlockMenuUITests/test122_ContainerActionsInTheKeyboardBar"
 sys.exit(0 if report([
     (test, "Keyboard bar: the toggle and the table duplicated, the list's copy joined to it, the quote deleted (" + ", ".join(map(str, lines)) + ")",
      lines == ["Über der Leiste", "bulletList", "details", "details", "table", "table", "Unter der Leiste"]),
@@ -1623,7 +1619,7 @@ sys.exit(0 if report([
 PY
 fi
 
-# The keyboard bar's actions on boxes (EditorUITests test123): on "Fixture: Kastenleiste" the callout is a warning now and
+# The keyboard bar's actions on boxes (BlockMenuUITests test123): on "Fixture: Kastenleiste" the callout is a warning now and
 # has a copy, one of the columns, of the tabs and of the columns with dividers are left of each and its copy, with their
 # content, and the Mermaid diagram is deleted.
 if [ -n "$BOX_PAGE" ]; then
@@ -1642,7 +1638,7 @@ of = lambda kind: [b for b in blocks if b.get("type") == kind]
 callouts = [((b.get("attrs") or {}).get("type"), text(b)) for b in of("callout")]
 columns = [[text(c) for c in b.get("content") or []] for b in of("columns")]
 tabs = [[[text(part) for part in tab.get("content") or []] for tab in b.get("content") or []] for b in of("tabs")]
-test = "EditorUITests/test123_BoxActionsInTheKeyboardBar"
+test = "BlockMenuUITests/test123_BoxActionsInTheKeyboardBar"
 sys.exit(0 if report([
     (test, "Keyboard bar: the callout duplicated, a copy of the columns and of the tabs deleted again, the Mermaid diagram deleted (" + ", ".join(map(str, lines)) + ")",
      lines == ["Über den Kästen", "callout", "callout", "columns", "tabs", "columns", "Unter den Kästen"]),
@@ -1653,7 +1649,7 @@ sys.exit(0 if report([
 PY
 fi
 
-# The formula's editor and a YouTube block's menu (EditorUITests test124): on "Fixture: Formelmenü" the formula's copy is
+# The formula's editor and a YouTube block's menu (BlockMenuUITests test124): on "Fixture: Formelmenü" the formula's copy is
 # left, with what was typed into it, the YouTube block with its copy and the columns with theirs; the callout is deleted.
 if [ -n "$MATH_PAGE" ]; then
   python3 - "$STAMP" "$MATH_PAGE" <<'PY' || CHECKS_FAILED=1
@@ -1667,15 +1663,15 @@ found = [(b.get("type"), (b.get("attrs") or {}).get(attr[b.get("type")])) for b 
 video = ("youtube", "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
 boxes = [b.get("type") for b in blocks if b.get("type") in ("callout", "columns")]
 sys.exit(0 if report([
-    ("EditorUITests/test124_FormulaEditorAndYouTubeMenu", "Formula: the callout with only a formula deleted, the columns with synced blocks duplicated " + str(boxes),
+    ("BlockMenuUITests/test124_FormulaEditorAndYouTubeMenu", "Formula: the callout with only a formula deleted, the columns with synced blocks duplicated " + str(boxes),
      boxes == ["columns", "columns"]),
-    ("EditorUITests/test124_FormulaEditorAndYouTubeMenu", "Formula: the copy left, changed, the YouTube block duplicated " + str(found),
+    ("BlockMenuUITests/test124_FormulaEditorAndYouTubeMenu", "Formula: the copy left, changed, the YouTube block duplicated " + str(found),
      found == [("mathBlock", "x_{" + stamp + "}+1"), video, video]),
 ]) else 1)
 PY
 fi
 
-# The slash menu in a table cell (EditorUITests test125): on "Fixture: Zellenmenü" the formula is in the first cell after
+# The slash menu in a table cell (TableUITests test125): on "Fixture: Zellenmenü" the formula is in the first cell after
 # its text, the subpages and the copy their menu made in the second, and the divider below the table.
 if [ -n "$CELL_PAGE" ]; then
   python3 - "$CELL_PAGE" <<'PY' || CHECKS_FAILED=1
@@ -1687,7 +1683,7 @@ def filled(nodes):
     return [n.get("type") for n in nodes or [] if n.get("type") != "paragraph" or n.get("content")]
 table = next((b for b in blocks if b.get("type") == "table"), {})
 cells = [filled(c.get("content")) for row in table.get("content") or [] for c in row.get("content") or []]
-test = "EditorUITests/test125_SlashInATableCell"
+test = "TableUITests/test125_SlashInATableCell"
 sys.exit(0 if report([
     (test, "Table cell: the formula and the subpages are in their cells " + str(cells), cells == [["paragraph", "mathBlock"], ["paragraph", "subpages", "subpages"]]),
     (test, "Table cell: the divider is below the table " + str(filled(blocks)), filled(blocks) == ["paragraph", "table", "horizontalRule", "paragraph"]),
@@ -1702,7 +1698,7 @@ import json, sys
 from uitest_checks import report
 items = json.load(sys.stdin)["items"]
 first = items[0] if items else {}
-sys.exit(0 if report([("EditorUITests/test11_TreeDragToTop", "Tree: test page is the first root page (" + str(first.get("title")) + ")",
+sys.exit(0 if report([("PageUITests/test11_TreeDragToTop", "Tree: test page is the first root page (" + str(first.get("title")) + ")",
                        first.get("id") == sys.argv[1])]) else 1)
 ' "$PAGE" || CHECKS_FAILED=1
 

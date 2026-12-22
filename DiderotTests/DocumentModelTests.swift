@@ -2520,7 +2520,7 @@ struct DocumentModelTests {
 
     /// The engine's event for the change can come before the cursor moves (it follows the read the cursor waits for,
     /// and the system pauses the engine at times): editing goes on meanwhile, although the item went. It ended there, and
-    /// the keyboard hid and showed again (EditorUITests' test16 on a busy simulator).
+    /// the keyboard hid and showed again (TypingUITests' test16 on a busy simulator).
     @Test(.timeLimit(.minutes(1))) func editingGoesOnWhileLeavingAList() async throws {
         let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [Self.list([("a", "Eins"), ("b", nil)])]))
         let model = try Self.model(engine)

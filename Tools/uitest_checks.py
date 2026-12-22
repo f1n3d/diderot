@@ -2,12 +2,12 @@
 import os
 
 # The tests the run selected (ONLY, also set by AREA): a class ("HomeUITests") or one of its tests
-# ("EditorUITests/test16_ExitListKeepsKeyboard"). None selected: the whole suite ran.
+# ("TypingUITests/test16_ExitListKeepsKeyboard"). None selected: the whole suite ran.
 SELECTED = [test for test in os.environ.get("ONLY", "").split(",") if test]
 
 
 def ran(test):
-    """Whether `test` ("EditorUITests/test1_TapParagraphTypeAndBold") was part of the run."""
+    """Whether `test` ("TypingUITests/test1_TapParagraphTypeAndBold") was part of the run."""
     return not SELECTED or any(test == selected or test.startswith(selected + "/") for selected in SELECTED)
 
 
