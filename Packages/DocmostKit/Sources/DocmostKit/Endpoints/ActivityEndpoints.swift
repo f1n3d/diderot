@@ -43,23 +43,20 @@ extension Endpoints {
 
     public enum Favorites {
         public struct ListBody: Encodable, Sendable {
-            public var type: String?
-            public var spaceId: String?
             public var limit: Int?
             public var cursor: String?
         }
 
-        public static func list(type: FavoriteType? = nil, spaceId: String? = nil, cursor: String? = nil, limit: Int = 100) -> Endpoint<Paginated<Favorite>> {
-            .post("favorites", body: ListBody(type: type?.rawValue, spaceId: spaceId, limit: limit, cursor: cursor))
+        public static func list(cursor: String? = nil, limit: Int = 100) -> Endpoint<Paginated<Favorite>> {
+            .post("favorites", body: ListBody(limit: limit, cursor: cursor))
         }
 
         public struct IdsBody: Encodable, Sendable {
             public let type: String
-            public var spaceId: String?
         }
 
-        public static func ids(type: FavoriteType, spaceId: String? = nil) -> Endpoint<FavoriteIds> {
-            .post("favorites/ids", body: IdsBody(type: type.rawValue, spaceId: spaceId))
+        public static func ids(type: FavoriteType) -> Endpoint<FavoriteIds> {
+            .post("favorites/ids", body: IdsBody(type: type.rawValue))
         }
 
         public struct ToggleBody: Encodable, Sendable {

@@ -55,8 +55,6 @@ public struct Attachment: Codable, Sendable, Hashable, Identifiable {
     public var isAudio: Bool { mimeType?.hasPrefix("audio/") == true }
     public var isPDF: Bool { mimeType == "application/pdf" }
 
-    public var contentNode: PMNode { contentNode(asAttachment: false) }
-
     /// Node for the page: image, video, audio and PDF embed, anything else is an attachment card. `asAttachment` always
     /// gives a card, like "File attachment" in the web editor.
     public func contentNode(asAttachment: Bool) -> PMNode {

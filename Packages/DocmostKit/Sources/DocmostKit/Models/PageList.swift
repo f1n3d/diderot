@@ -12,19 +12,6 @@ public struct RecentlyUpdatedPage: Codable, Sendable, Hashable, Identifiable {
     public let spaceName: String?
     public let lastEditorName: String?
 
-    public init(id: String, slugId: String? = nil, title: String? = nil, icon: String? = nil, isBase: Bool? = nil,
-                updatedAt: Date? = nil, spaceSlug: String? = nil, spaceName: String? = nil, lastEditorName: String? = nil) {
-        self.id = id
-        self.slugId = slugId
-        self.title = title
-        self.icon = icon
-        self.isBase = isBase
-        self.updatedAt = updatedAt
-        self.spaceSlug = spaceSlug
-        self.spaceName = spaceName
-        self.lastEditorName = lastEditorName
-    }
-
     public var displayTitle: String { PageTitle.display(title) }
 }
 
@@ -52,19 +39,6 @@ public struct LabeledPage: Codable, Sendable, Hashable, Identifiable {
     public let space: Space?
     /// By name; only when the block shows labels.
     public let labels: [String]?
-
-    public init(id: String, slugId: String? = nil, title: String? = nil, icon: String? = nil, isBase: Bool? = nil,
-                updatedAt: Date? = nil, createdAt: Date? = nil, space: Space? = nil, labels: [String]? = nil) {
-        self.id = id
-        self.slugId = slugId
-        self.title = title
-        self.icon = icon
-        self.isBase = isBase
-        self.updatedAt = updatedAt
-        self.createdAt = createdAt
-        self.space = space
-        self.labels = labels
-    }
 
     public var displayTitle: String { PageTitle.display(title) }
 }
