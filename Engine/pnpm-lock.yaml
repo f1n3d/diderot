@@ -171,7 +171,7 @@ importers:
     dependencies:
       '@hocuspocus/provider':
         specifier: 4.5.0
-        version: 4.5.0(y-protocols@1.0.7(yjs@13.6.30))(yjs@13.6.30)
+        version: 4.5.0(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       '@tiptap/core':
         specifier: 3.35.0
         version: 3.35.0(@tiptap/pm@3.35.0)
@@ -180,7 +180,7 @@ importers:
         version: 3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)
       '@tiptap/extension-collaboration':
         specifier: 3.35.0
-        version: 3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)(@tiptap/y-tiptap@3.3.1(patch_hash=ca4c43332aaf346511eb19aca092ff784d1cf71740401df291bf448fb901a8c9)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.30))(yjs@13.6.30))(yjs@13.6.30)
+        version: 3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)(@tiptap/y-tiptap@3.3.1(patch_hash=ca4c43332aaf346511eb19aca092ff784d1cf71740401df291bf448fb901a8c9)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33)
       '@tiptap/extension-color':
         specifier: 3.35.0
         version: 3.35.0(@tiptap/extension-text-style@3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0)))
@@ -231,13 +231,13 @@ importers:
         version: 3.35.0
       '@tiptap/y-tiptap':
         specifier: 3.3.1
-        version: 3.3.1(patch_hash=ca4c43332aaf346511eb19aca092ff784d1cf71740401df291bf448fb901a8c9)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.30))(yjs@13.6.30)
+        version: 3.3.1(patch_hash=ca4c43332aaf346511eb19aca092ff784d1cf71740401df291bf448fb901a8c9)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       nanoid:
         specifier: 5.1.6
         version: 5.1.6
       yjs:
-        specifier: 13.6.30
-        version: 13.6.30
+        specifier: 13.6.33
+        version: 13.6.33
     devDependencies:
       '@braintree/sanitize-url':
         specifier: 7.1.2
@@ -870,8 +870,8 @@ packages:
     peerDependencies:
       yjs: ^13.0.0
 
-  yjs@13.6.30:
-    resolution: {integrity: sha512-vv/9h42eCMC81ZHDFswuu/MKzkl/vyq1BhaNGfHyOonwlG4CJbQF4oiBBJPvfdeCt/PlVDWh7Nov9D34YY09uQ==}
+  yjs@13.6.33:
+    resolution: {integrity: sha512-q/UYvr1gOk4XII+Cu1CW2dINjYqJJFifTzogEaIARznrvX7uOlHsdTEXcnOBMuIsrCGEEKdNxi74kyMLZlKVfw==}
     engines: {node: '>=16.0.0', npm: '>=8.0.0'}
 
 snapshots:
@@ -971,13 +971,13 @@ snapshots:
     dependencies:
       lib0: 0.2.119
 
-  '@hocuspocus/provider@4.5.0(y-protocols@1.0.7(yjs@13.6.30))(yjs@13.6.30)':
+  '@hocuspocus/provider@4.5.0(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)':
     dependencies:
       '@hocuspocus/common': 4.7.0
       '@lifeomic/attempt': 3.1.0
       lib0: 0.2.119
-      y-protocols: 1.0.7(yjs@13.6.30)
-      yjs: 13.6.30
+      y-protocols: 1.0.7(yjs@13.6.33)
+      yjs: 13.6.33
 
   '@lifeomic/attempt@3.1.0': {}
 
@@ -1014,12 +1014,12 @@ snapshots:
     dependencies:
       '@tiptap/core': 3.35.0(@tiptap/pm@3.35.0)
 
-  '@tiptap/extension-collaboration@3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)(@tiptap/y-tiptap@3.3.1(patch_hash=ca4c43332aaf346511eb19aca092ff784d1cf71740401df291bf448fb901a8c9)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.30))(yjs@13.6.30))(yjs@13.6.30)':
+  '@tiptap/extension-collaboration@3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)(@tiptap/y-tiptap@3.3.1(patch_hash=ca4c43332aaf346511eb19aca092ff784d1cf71740401df291bf448fb901a8c9)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33))(yjs@13.6.33)':
     dependencies:
       '@tiptap/core': 3.35.0(@tiptap/pm@3.35.0)
       '@tiptap/pm': 3.35.0
-      '@tiptap/y-tiptap': 3.3.1(patch_hash=ca4c43332aaf346511eb19aca092ff784d1cf71740401df291bf448fb901a8c9)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.30))(yjs@13.6.30)
-      yjs: 13.6.30
+      '@tiptap/y-tiptap': 3.3.1(patch_hash=ca4c43332aaf346511eb19aca092ff784d1cf71740401df291bf448fb901a8c9)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
+      yjs: 13.6.33
 
   '@tiptap/extension-color@3.35.0(@tiptap/extension-text-style@3.35.0(@tiptap/core@3.35.0(@tiptap/pm@3.35.0)))':
     dependencies:
@@ -1216,15 +1216,15 @@ snapshots:
       '@tiptap/core': 3.35.0(@tiptap/pm@3.35.0)
       '@tiptap/pm': 3.35.0
 
-  '@tiptap/y-tiptap@3.3.1(patch_hash=ca4c43332aaf346511eb19aca092ff784d1cf71740401df291bf448fb901a8c9)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.30))(yjs@13.6.30)':
+  '@tiptap/y-tiptap@3.3.1(patch_hash=ca4c43332aaf346511eb19aca092ff784d1cf71740401df291bf448fb901a8c9)(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)':
     dependencies:
       lib0: 0.2.119
       prosemirror-model: 1.25.12
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.2
       prosemirror-view: 1.42.6
-      y-protocols: 1.0.7(yjs@13.6.30)
-      yjs: 13.6.30
+      y-protocols: 1.0.7(yjs@13.6.33)
+      yjs: 13.6.33
 
   '@types/hast@3.0.5':
     dependencies:
@@ -1410,11 +1410,11 @@ snapshots:
 
   w3c-keyname@2.2.8: {}
 
-  y-protocols@1.0.7(yjs@13.6.30):
+  y-protocols@1.0.7(yjs@13.6.33):
     dependencies:
       lib0: 0.2.119
-      yjs: 13.6.30
+      yjs: 13.6.33
 
-  yjs@13.6.30:
+  yjs@13.6.33:
     dependencies:
       lib0: 0.2.119
