@@ -131,6 +131,10 @@ final class UnsentEdits {
             } catch let error where UnsentChanges.isFinal(error) {
                 AppLog.session.error("Kept field dropped: \(error.userMessage, privacy: .public)")
                 dropped.append(DroppedChange(name: kept.typed.isEmpty ? kept.propertyName : kept.typed, reason: error.userMessage))
+            } catch APIError.server(status: 400, _) {
+                // Docmost's answer to a value it refuses names no status (BACKLOG.md, "Databases"): this field waits on,
+                // the others go. They stayed on the device behind it.
+                continue
             } catch {
                 break
             }
