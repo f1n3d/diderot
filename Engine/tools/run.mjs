@@ -18,6 +18,13 @@ if (args.includes("--docmost") && !fs.existsSync(editorExt)) {
   console.error(`No Docmost checkout at ${path.dirname(path.dirname(path.dirname(editorExt)))}`);
   process.exit(1);
 }
+// Older packages make checks red that have nothing wrong (table-check with a Yjs before 13.6.33). pnpm keeps what it installed
+// as the lockfile's last part.
+const installedLock = path.join(engine, "node_modules/.pnpm/lock.yaml");
+if (!fs.existsSync(installedLock) || !fs.readFileSync(path.join(engine, "pnpm-lock.yaml"), "utf8").endsWith(fs.readFileSync(installedLock, "utf8"))) {
+  console.error("Engine/node_modules isn't what pnpm-lock.yaml asks for: run `corepack pnpm install --frozen-lockfile` in Engine/");
+  process.exit(1);
+}
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), "engine-tool-"));
 const outfile = path.join(directory, "tool.cjs");
 /**

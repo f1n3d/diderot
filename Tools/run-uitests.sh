@@ -16,6 +16,11 @@
 #
 # Each run makes its test page anew: "Editor-Test" at the root of the space "demo" (DOCMOST_UITEST_PAGE_TITLE,
 # DOCMOST_UITEST_SPACE_SLUG). A page of that title there from an earlier run is deleted for good, with its subpages.
+#
+# Up to five tests that failed, or whose server checks did, run once more by themselves on a new page. The run fails
+# either way: with 2 if they passed then (flaky, not green), else with 1. RERUN=no leaves the second run out, as does a
+# check that broke (what it would have found is unknown). What a
+# failed run recorded stays as Tools/.cache/uitests-failed-<stamp>.xcresult, the last three of them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # What a run leaves is this user's only: the result bundle (XCTest writes every typed text into its activities, the
@@ -189,18 +194,24 @@ if ! grep -qE "Test Case .* (passed|failed|skipped)" "$RUN_OUTPUT"; then
   echo "No test ran: ONLY takes TypingUITests/test16_… or a class, without DiderotUITests/" >&2
   TEST_FAILED=1
 fi
+# One name a line; the server checks add theirs.
+export FAILED_TESTS="Tools/.cache/uitests-failed.txt"
+: > "$FAILED_TESTS"
 # The tests that failed, from the result bundle: one ended at its allowance or with the runner may have no line above.
 xcrun xcresulttool get test-results tests --path "$RESULTS" 2> /dev/null | python3 -c '
 import json, sys
 def walk(node):
     if node.get("nodeType") == "Test Case" and node.get("result") == "Failed":
         why = next((c.get("name", "") for c in node.get("children", []) if c.get("nodeType") == "Failure Message"), "")
-        print("Failed:", node.get("nodeIdentifier") or node.get("name"), "-", why[:300])
+        name = (node.get("nodeIdentifier") or node.get("name") or "").removesuffix("()")
+        print("Failed:", name, "-", why[:300])
+        with open(sys.argv[1], "a") as names:
+            print(name, file=names)
     for child in node.get("children", []):
         walk(child)
 for node in json.load(sys.stdin).get("testNodes", []):
     walk(node)
-' || true
+' "$FAILED_TESTS" || true
 
 mkdir -p "$ATTACHMENTS"
 xcrun xcresulttool export attachments --path "$RESULTS" --output-path "$ATTACHMENTS" >/dev/null 2>&1 || true
@@ -222,10 +233,33 @@ fi
 echo "Waiting for the server state (stamp $STAMP) …"
 perl -e 'sleep 12'
 CHECKS_FAILED=0
-Tools/uitest_checks.py "$PAGE" "$STAMP" "$SERVER_VERSION" "$INTEGRATIONS" "${RUN_START%% *}" || CHECKS_FAILED=1
+Tools/uitest_checks.py "$PAGE" "$STAMP" "$SERVER_VERSION" "$INTEGRATIONS" "${RUN_START%% *}" || CHECKS_FAILED=$?
 
 # A skip says why in its line above; a run whose test data failed counts as failed.
 SKIPPED=$(grep -c "' skipped (" "$RUN_OUTPUT" || true)
 [ "$SKIPPED" = 0 ] || echo "$SKIPPED test(s) skipped: see their lines above"
 [ "$SETUP_FAILED" = 0 ] || echo "Test data failed (\"No test data …\" or \"Could not …\" above): the tests and checks that need it didn't run" >&2
-exit $(( TEST_FAILED || CHECKS_FAILED || SETUP_FAILED ))
+[ $(( TEST_FAILED || CHECKS_FAILED || SETUP_FAILED )) = 1 ] || exit 0
+
+if [ -d "$RESULTS" ]; then
+  mv "$RESULTS" "Tools/.cache/uitests-failed-$STAMP.xcresult"
+  echo "The failed run's recording: Tools/.cache/uitests-failed-$STAMP.xcresult"
+  # By their time: a stamp is the time of day only.
+  find Tools/.cache -maxdepth 1 -name 'uitests-failed-*.xcresult' -exec stat -f '%m %N' {} + | sort -rn | tail -n +4 | cut -d' ' -f2- |
+    while IFS= read -r old; do rm -rf "$old"; done
+fi
+
+AGAIN=$(sort -u "$FAILED_TESTS" | paste -sd, -)
+COUNT=$(sort -u "$FAILED_TESTS" | grep -c . || true)
+if [ "${RERUN:-yes}" = no ] || [ "$SETUP_FAILED" = 1 ] || [ "$CHECKS_FAILED" -gt 1 ] || [ "$COUNT" = 0 ] || [ "$COUNT" -gt 5 ]; then exit 1; fi
+echo "Once more, by themselves: $AGAIN"
+trap - EXIT
+cleanup
+# What this run's data put into the tests' environment is the next one's to say.
+for name in $(compgen -e TEST_RUNNER_); do unset "$name"; done
+if AREA="" ONLY="$AGAIN" RERUN=no Tools/run-uitests.sh; then
+  echo "Flaky: failed first and passed the second time: $AGAIN" >&2
+  exit 2
+fi
+echo "Failed twice, or something else the second time: $AGAIN" >&2
+exit 1
