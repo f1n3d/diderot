@@ -252,6 +252,19 @@ const notedPage = noted.getXmlFragment("default");
 installChildOrder(noted);
 updateYFragment(noted, notedPage, notes("c"), initProseMirrorDoc(notedPage, schema).meta);
 expect("deleting several references keeps the note of the one that stays", notes("c").toJSON(), initProseMirrorDoc(notedPage, schema).doc.toJSON());
+// Yjs before 13.6.31 lost a block's attributes on the server when one undo took back their change and the block's deletion
+// (within half a second, one step): the app showed the callout's color, everyone else none.
+const colored = page(element("callout", [element("paragraph", [yText("Hello")])], { type: "danger" }));
+const server = new Y.Doc();
+Y.applyUpdate(server, Y.encodeStateAsUpdate(colored));
+colored.on("update", (update: Uint8Array) => Y.applyUpdate(server, update));
+const undoing = new Y.UndoManager(colored.getXmlFragment("default"));
+(colored.getXmlFragment("default").get(0) as Y.XmlElement).setAttribute("type", "success");
+colored.getXmlFragment("default").delete(0, 1);
+undoing.undo();
+expect("an undone deletion reaches the server with the block's attributes", "danger",
+  (server.getXmlFragment("default").get(0) as Y.XmlElement).getAttribute("type"));
+
 // Only a server from 0.98.1 writes an order, so a page that holds one is read by it where the app doesn't know the version.
 const held = (make: () => Y.Doc) => holdsChildOrder(make().getXmlFragment("default"));
 expect("a page with moved columns holds an order", true, held(layoutPages[0][1]));
