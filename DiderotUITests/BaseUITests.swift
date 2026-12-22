@@ -103,7 +103,7 @@ import XCTest
     }
 
     /// Embedded database: card with title; a double tap opens the database page, as on the web (a tap selects it while
-    /// editing and shows its menu, EditorUITests test121).
+    /// editing and shows its menu, BlockMenuUITests test121).
     func test23_BaseEmbedOpensBase() {
         let app = launch(page: environment["DOCMOST_UITEST_BASE_HOST"])
         let card = app.buttons["base-embed-\(environment["DOCMOST_UITEST_BASE"]!)"]
