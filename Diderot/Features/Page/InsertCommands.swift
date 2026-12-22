@@ -22,6 +22,22 @@ enum EmbedProvider: String, CaseIterable {
         }
     }
 
+    /// In the insert menus. The web shows the services' logos; these are neutral.
+    var icon: ImageResource {
+        switch self {
+        case .iframe: .Tabler.appWindow
+        case .airtable, .gsheets: .Tabler.table
+        case .loom: .Tabler.playerRecord
+        case .figma: .Tabler.palette
+        case .typeform: .Tabler.forms
+        case .miro: .Tabler.chalkboard
+        case .youtube, .vimeo: .Tabler.playerPlay
+        case .framer: .Tabler.frame
+        case .gdrive: .Tabler.folder
+        }
+    }
+
+    /// On the card of an embed without a link.
     var symbol: String {
         switch self {
         case .iframe: "globe"
@@ -279,33 +295,34 @@ enum InsertCommand: Hashable, Identifiable {
         }
     }
 
-    var symbol: String {
+    /// As in the web's slash menu, but for its logos (Mermaid, Draw.io, Excalidraw) and its drawings of four and five columns.
+    var icon: ImageResource {
         switch self {
-        case .block(let template): template.symbol
-        case .pageBreak: "rectangle.split.1x2"
-        case .footnote: "textformat.superscript"
-        case .image: "photo"
-        case .camera: "camera"
-        case .video: "video"
-        case .audio: "waveform"
-        case .pdf: "doc.richtext"
-        case .attachment: "paperclip"
-        case .base: "tablecells.badge.ellipsis"
-        case .kanban: "rectangle.3.group"
-        case .mathInline: "function"
-        case .mathBlock: "x.squareroot"
-        case .mermaid: "flowchart"
-        case .drawio: "pencil.and.outline"
-        case .excalidraw: "scribble.variable"
-        case .date: "calendar"
-        case .time: "clock"
-        case .status: "tag"
-        case .emoji: "face.smiling"
-        case .subpages: "list.bullet.indent"
-        case .syncedBlock, .pasteSyncedBlock: "arrow.triangle.2.circlepath"
-        case .tabs: "rectangle.topthird.inset.filled"
-        case .columns(let count): count == 2 ? "rectangle.split.2x1" : "rectangle.split.3x1"
-        case .embed(let provider): provider.symbol
+        case .block(let template): template.icon
+        case .pageBreak: .Tabler.pageBreak
+        case .footnote: .Tabler.superscript
+        case .image: .Tabler.photo
+        case .camera: .Tabler.camera
+        case .video: .Tabler.movie
+        case .audio: .Tabler.music
+        case .pdf: .Tabler.fileTypePdf
+        case .attachment: .Tabler.paperclip
+        case .base: .Tabler.table
+        case .kanban: .Tabler.layoutKanban
+        case .mathInline: .Tabler.mathFunction
+        case .mathBlock: .Tabler.math
+        case .mermaid: .Tabler.schema
+        case .drawio: .Tabler.vector
+        case .excalidraw: .Tabler.scribble
+        case .date: .Tabler.calendar
+        case .time: .Tabler.clock
+        case .status: .Tabler.tag
+        case .emoji: .Tabler.moodSmile
+        case .subpages: .Tabler.sitemap
+        case .syncedBlock, .pasteSyncedBlock: .Tabler.rotate2
+        case .tabs: .Tabler.layoutNavbar
+        case .columns(let count): count == 2 ? .Tabler.columns2 : .Tabler.columns3
+        case .embed(let provider): provider.icon
         }
     }
 
@@ -448,30 +465,30 @@ struct AddBlockMenuContent: View {
     var body: some View {
         let available = model.availableCommands()
         ForEach(Self.basics.filter(available.contains)) { button($0) }
-        group("More Text Blocks", symbol: "text.append", Self.moreText, available)
+        group("More Text Blocks", .Tabler.typography, Self.moreText, available)
         Divider()
-        group("Media", symbol: "photo.on.rectangle", Self.media, available)
+        group("Media", .Tabler.photo, Self.media, available)
         Menu {
             ForEach(Self.blocks.filter(available.contains)) { button($0) }
-            group("Columns", symbol: "rectangle.split.3x1", Self.columns, available)
+            group("Columns", .Tabler.columns3, Self.columns, available)
         } label: {
-            Label("More Blocks", systemImage: "square.grid.2x2")
+            Label("More Blocks", image: .Tabler.layoutGrid)
         }
-        group("In the Text", symbol: "text.cursor", Self.inline, available)
-        group("Diagrams", symbol: "flowchart", Self.diagrams, available)
-        group("Embeds", symbol: "globe", EmbedProvider.allCases.map { .embed($0) }, available)
+        group("In the Text", .Tabler.cursorText, Self.inline, available)
+        group("Diagrams", .Tabler.schema, Self.diagrams, available)
+        group("Embeds", .Tabler.appWindow, EmbedProvider.allCases.map { .embed($0) }, available)
     }
 
-    private func group(_ title: LocalizedStringKey, symbol: String, _ commands: [InsertCommand], _ available: [InsertCommand]) -> some View {
+    private func group(_ title: LocalizedStringKey, _ icon: ImageResource, _ commands: [InsertCommand], _ available: [InsertCommand]) -> some View {
         Menu {
             ForEach(commands.filter(available.contains)) { button($0) }
         } label: {
-            Label(title, systemImage: symbol)
+            Label(title, image: icon)
         }
     }
 
     private func button(_ command: InsertCommand) -> some View {
-        Button(command.title, systemImage: command.symbol) {
+        Button(command.title, image: command.icon) {
             model.performAtEnd(command)
         }
         .disabled(!model.isEnabled(command))

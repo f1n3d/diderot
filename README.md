@@ -53,7 +53,7 @@ A safe, stable app with an editor as simple and robust as possible that still co
   - While typing, the line with the cursor stays visible, and the slash and mention menus move above the keyboard when needed. Switching blocks (tap, Return, Backspace, leaving a list) keeps the keyboard.
   - Backspace in an empty paragraph after a table jumps to the end of the text before it (in a table, to its last cell). Right after an image, a divider, a formula or another block without text, Backspace at the start of a line removes that block, as on the web; in an empty line the first Backspace marks it, where the web selects it, and the second removes it. A tap below the last block puts the cursor at the end; Return makes a new block, Backspace at the start joins. As on the web, Backspace at the start of a list's first item takes its line out of the list, and a quote's first line out of the quote; right after a list, quote or callout it joins the line with their last line; Return in an empty last item of a nested list makes it an item of the list around it; in an empty code block it makes a paragraph of it, an empty callout goes whole, and at the start of a toggle's title the toggle dissolves into its title and its content.
   - Markdown marks typed at a paragraph's start turn the line into its block, as on the web: "# " to "### ", "- ", "* " or "+ ", "1. ", "[] ", "> ", "``` " and "---". The line stays the one being edited, so typing goes on at once.
-  - A toolbar above the keyboard shows the active formats:
+  - A toolbar above the keyboard, with the web's icons as in the blocks' menus and the insert list, shows the active formats:
     - block type, including "Synced block" like "Turn into" on the web
     - "+" for the insert list below the block
     - in a list item, outdent and indent: the item one level out or in, as Shift-Tab and Tab on the web
@@ -104,6 +104,7 @@ Please report bugs as a [GitHub issue](https://github.com/f1n3d/diderot/issues/n
 | `Diderot/` | The app target (SwiftUI). A synced folder: new files are part of the project automatically. `App/MainTabView` is the frame (one navigation stack per tab); `Features/` holds home, spaces, reader, editor, search, favorites, notifications and settings. |
 | `Diderot/Resources/Localizable.xcstrings` | String catalog (English as the base, German translated). |
 | `Diderot/Resources/Islands/` | KaTeX and Mermaid for the web view islands, built by `Tools/build-islands.mjs` from their npm packages (versions in `Tools/islands.mjs`): KaTeX's fonts as woff2 only, Mermaid without the ELK layout engine; a diagram asking for ELK is laid out with Mermaid's default, dagre. |
+| `Diderot/Resources/Assets.xcassets/Tabler/` | The icons of the editor's menus and bar, the same as in Docmost's web editor: [Tabler Icons](https://tabler.io/icons) (MIT), copied by `Tools/tabler-icons.py`. |
 | `Diderot/Resources/Engine/engine.js` | The bundled editor engine (TipTap, Yjs and the Hocuspocus provider with Docmost's document format), built from `Engine/` and checked in. |
 | `Diderot/Resources/Engine/highlight.js` | The syntax colors of code blocks (lowlight with highlight.js and the grammars Docmost's client registers), built from `Engine/src/highlight.ts` and checked in. The app runs it in a JavaScript context of its own. |
 | `Engine/` | The editor engine's sources (TypeScript, pnpm, esbuild), with its own extensions for Docmost's document format: [Engine/FORMAT.md](Engine/FORMAT.md). |
@@ -208,6 +209,9 @@ Tools/screenshots.sh                            # App Store screenshots of the d
 
 # Rebuild KaTeX and Mermaid for the islands (Mermaid without ELK), then the notices
 node Tools/build-islands.mjs
+
+# Copy the editor's icons, listed in the script, from the npm package @tabler/icons, then the notices
+Tools/tabler-icons.py <folder of the package>
 
 # Rewrite THIRD_PARTY_NOTICES.md and the app's licenses page after changing bundled libraries
 node Tools/third-party-notices.mjs

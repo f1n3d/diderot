@@ -79,21 +79,21 @@ enum BlockTemplate: String, CaseIterable, Identifiable {
         }
     }
 
-    var symbol: String {
+    var icon: ImageResource {
         switch self {
-        case .paragraph: "text.alignleft"
-        case .heading1: "1.square"
-        case .heading2: "2.square"
-        case .heading3: "3.square"
-        case .bulletList: "list.bullet"
-        case .orderedList: "list.number"
-        case .taskList: "checklist"
-        case .quote: "text.quote"
-        case .callout: "info.bubble"
-        case .toggle: "chevron.right.square"
-        case .codeBlock: "chevron.left.forwardslash.chevron.right"
-        case .table: "tablecells"
-        case .divider: "minus"
+        case .paragraph: .Tabler.typography
+        case .heading1: .Tabler.h1
+        case .heading2: .Tabler.h2
+        case .heading3: .Tabler.h3
+        case .bulletList: .Tabler.list
+        case .orderedList: .Tabler.listNumbers
+        case .taskList: .Tabler.checkbox
+        case .quote: .Tabler.blockquote
+        case .callout: .Tabler.infoCircle
+        case .toggle: .Tabler.caretRightFilled
+        case .codeBlock: .Tabler.code
+        case .table: .Tabler.table
+        case .divider: .Tabler.menu4
         }
     }
 

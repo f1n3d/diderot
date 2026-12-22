@@ -1,7 +1,8 @@
 // Writes the license notices of the third-party code the app ships: THIRD_PARTY_NOTICES.md for the repository and
 // Diderot/Resources/ThirdPartyNotices.json for the app's Licenses page. It covers the packages esbuild bundles into
 // the editor engine and into the syntax colors of code blocks (from Engine/node_modules), and KaTeX and Mermaid in Diderot/Resources/Islands with the packages
-// Mermaid bundles, which npm installs into Tools/.cache/islands for their license texts (Tools/islands.mjs).
+// Mermaid bundles, which npm installs into Tools/.cache/islands for their license texts (Tools/islands.mjs), and the
+// editor's icons, whose license Tools/tabler-icons.py copies.
 //
 //   node Tools/third-party-notices.mjs      (after `corepack pnpm install` in Engine/)
 import { createRequire } from "node:module";
@@ -102,6 +103,10 @@ const sections = [
     { name: "mhchem", version: "3.3.0", license: "MIT, Apache-2.0", text: fs.readFileSync(path.join(islandFiles, "katex-mhchem-license.txt"), "utf8").trim() },
   ]) },
   { title: "Mermaid", note: "Diderot/Resources/Islands/mermaid.min.js, with the packages it bundles.", entries: grouped([island("mermaid"), ...mermaidDependencies]) },
+  { title: "Icons", note: "The editor's icons, in Diderot/Resources/Assets.xcassets/Tabler.", entries: grouped([{
+    name: "@tabler/icons", version: /^VERSION = "([\d.]+)"/m.exec(fs.readFileSync(path.join(root, "Tools/tabler-icons.py"), "utf8"))[1], license: "MIT",
+    text: fs.readFileSync(path.join(root, "Tools/tabler-icons-license.txt"), "utf8").trim(),
+  }]) },
 ];
 
 fs.writeFileSync(path.join(root, "Diderot/Resources/ThirdPartyNotices.json"), `${JSON.stringify({ sections }, null, 1)}\n`);

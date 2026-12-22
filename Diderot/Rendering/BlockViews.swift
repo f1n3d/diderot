@@ -372,9 +372,10 @@ struct CalloutView: View {
             if let icon {
                 Text(icon).font(.title3)
             } else {
-                Image(systemName: kind.symbol)
-                    .font(.title3)
+                EditorIcon(kind.icon, size: 22)
                     .foregroundStyle(kind.tint)
+                    // VoiceOver reads it here though it's hidden, by its file's name without this.
+                    .accessibilityLabel(Text(kind.title))
             }
             BlockStack(blocks: blocks)
         }
@@ -412,13 +413,14 @@ extension CalloutKind {
     }
 
     /// The web shows the info icon for "default" too.
-    var symbol: String {
+    /// The web's; the note is its only outlined one.
+    var icon: ImageResource {
         switch self {
-        case .default, .info: "info.circle"
-        case .note: "pencil.and.list.clipboard"
-        case .success: "checkmark.circle"
-        case .warning: "exclamationmark.triangle"
-        case .danger: "exclamationmark.octagon"
+        case .default, .info: .Tabler.infoCircleFilled
+        case .note: .Tabler.notes
+        case .success: .Tabler.circleCheckFilled
+        case .warning: .Tabler.alertTriangleFilled
+        case .danger: .Tabler.circleXFilled
         }
     }
 }

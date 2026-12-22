@@ -42,7 +42,7 @@ struct EditorToolbar: View {
             }
             // Each row starts at its beginning ("Back" first), not where the last one was scrolled to.
             .id(mode)
-            iconButton("Done", "keyboard.chevron.compact.down", id: "editor-done") { model.deactivate() }
+            iconButton("Done", .Tabler.keyboardHide, id: "editor-done") { model.deactivate() }
                 .padding(.leading, 6)
         }
         // The table rows stay while the cursor goes from cell to cell, as their actions move it to new rows and columns.
@@ -71,68 +71,68 @@ struct EditorToolbar: View {
         // The blocks around the cursor, each with its own actions.
         ForEach(Array(model.activeContainers.enumerated()), id: \.offset) { index, ref in
             let container = BlockContainer(ref.type)
-            iconButton(container.title, container.symbol, id: "editor-\(container.id)") {
+            iconButton(container.title, container.icon, id: "editor-\(container.id)") {
                 mode = ref.type == "table" ? .table : .container(index)
             }
         }
-        iconButton("Insert block", "plus", id: "editor-insert", active: model.showsPlusMenu) { model.togglePlusMenu() }
+        iconButton("Insert block", .Tabler.plus, id: "editor-insert", active: model.showsPlusMenu) { model.togglePlusMenu() }
         // In a list item, as Shift-Tab and Tab on the web: the item one level out or in.
         if model.isInListItem {
             let levels = model.activeItemLevels
-            iconButton("Outdent", "decrease.indent", id: "editor-outdent") { Task { await model.moveActiveItemLevel(inward: false) } }
+            iconButton("Outdent", .Tabler.indentDecrease, id: "editor-outdent") { Task { await model.moveActiveItemLevel(inward: false) } }
                 .disabled(levels?.outdent != true)
-            iconButton("Indent", "increase.indent", id: "editor-indent") { Task { await model.moveActiveItemLevel(inward: true) } }
+            iconButton("Indent", .Tabler.indentIncrease, id: "editor-indent") { Task { await model.moveActiveItemLevel(inward: true) } }
                 .disabled(levels?.indent != true)
         }
         divider
         Group {
-            iconButton("Bold", "bold", id: "format-bold", active: hasIntent(.stronglyEmphasized)) { toggleIntent(.stronglyEmphasized) }
-            iconButton("Italic", "italic", id: "format-italic", active: hasIntent(.emphasized)) { toggleIntent(.emphasized) }
-            iconButton("Underline", "underline", id: "format-underline", active: isUnderlined) { toggleUnderline() }
-            iconButton("Strikethrough", "strikethrough", id: "format-strike", active: isStruck) { toggleStrikethrough() }
+            iconButton("Bold", .Tabler.bold, id: "format-bold", active: hasIntent(.stronglyEmphasized)) { toggleIntent(.stronglyEmphasized) }
+            iconButton("Italic", .Tabler.italic, id: "format-italic", active: hasIntent(.emphasized)) { toggleIntent(.emphasized) }
+            iconButton("Underline", .Tabler.underline, id: "format-underline", active: isUnderlined) { toggleUnderline() }
+            iconButton("Strikethrough", .Tabler.strikethrough, id: "format-strike", active: isStruck) { toggleStrikethrough() }
             // Inline code sits with the formats, as on the web.
-            iconButton("Inline code", "chevron.left.forwardslash.chevron.right", id: "format-code", active: isCodeFormatted) { toggleCode() }
+            iconButton("Inline code", .Tabler.code, id: "format-code", active: isCodeFormatted) { toggleCode() }
         }
         .disabled(isCode)
         // Like "/code"; footnotes hold only paragraphs, so they don't offer it.
         if !inFootnote {
-            iconButton("Code block", "curlybraces.square", id: "editor-code-block", active: isCode) { toggleCodeBlock() }
+            iconButton("Code block", .Tabler.braces, id: "editor-code-block", active: isCode) { toggleCodeBlock() }
         }
         Group {
-            iconButton("Highlight", "highlighter", id: "format-highlight", active: isHighlighted) { toggleHighlight() }
-            iconButton("Color", "paintpalette", id: "format-color", active: hasTextColor) { mode = .color }
-            iconButton("Link", "link", id: "format-link", active: isActive { $0.link != nil }) { model.editsLink = true }
-            iconButton("Line break", "return", id: "format-linebreak") { model.insertLineBreak() }
+            iconButton("Highlight", .Tabler.highlight, id: "format-highlight", active: isHighlighted) { toggleHighlight() }
+            iconButton("Color", .Tabler.palette, id: "format-color", active: hasTextColor) { mode = .color }
+            iconButton("Link", .Tabler.link, id: "format-link", active: isActive { $0.link != nil }) { model.editsLink = true }
+            iconButton("Line break", .Tabler.cornerDownLeft, id: "format-linebreak") { model.insertLineBreak() }
         }
         .disabled(isCode)
         // After the formats, which are used more and stay on the first screen of an iPhone's toolbar.
         if !model.isInListItem, let steps = model.activeIndentSteps {
             // In a paragraph or heading, as Shift-Tab and Tab on the web (Docmost's Indent): a step out or in.
-            iconButton("Outdent", "decrease.indent", id: "editor-block-outdent") { Task { await model.indentActive(inward: false) } }
+            iconButton("Outdent", .Tabler.indentDecrease, id: "editor-block-outdent") { Task { await model.indentActive(inward: false) } }
                 .disabled(!steps.outdent)
-            iconButton("Indent", "increase.indent", id: "editor-block-indent") { Task { await model.indentActive(inward: true) } }
+            iconButton("Indent", .Tabler.indentIncrease, id: "editor-block-indent") { Task { await model.indentActive(inward: true) } }
                 .disabled(!steps.indent)
         }
         if model.alignsActiveBlock {
-            iconButton("Alignment", model.activeAlignment.symbol, id: "editor-alignment") { mode = .alignment }
+            iconButton("Alignment", model.activeAlignment.icon, id: "editor-alignment") { mode = .alignment }
                 .accessibilityValue(Text(model.activeAlignment.title))
         }
         // Like "Comment" in the selection menu.
         if model.canComment {
-            iconButton("Comment", "text.bubble", id: "format-comment") { model.editsComment = true }
+            iconButton("Comment", .Tabler.message, id: "format-comment") { model.editsComment = true }
                 .disabled(!model.canCommentOnSelection)
         }
         divider
-        iconButton("Undo", "arrow.uturn.backward", id: "editor-undo") { Task { await model.undo() } }
-        iconButton("Redo", "arrow.uturn.forward", id: "editor-redo") { Task { await model.redo() } }
+        iconButton("Undo", .Tabler.arrowBackUp, id: "editor-undo") { Task { await model.undo() } }
+        iconButton("Redo", .Tabler.arrowForwardUp, id: "editor-redo") { Task { await model.redo() } }
         divider
         if !isFixedPart {
-            iconButton("Duplicate", "plus.square.on.square", id: "editor-duplicate") {
+            iconButton("Duplicate", .Tabler.copyPlus, id: "editor-duplicate") {
                 guard let ref = model.active?.ref else { return }
                 Task { await model.duplicate(ref) }
             }
         }
-        iconButton("Delete", "trash", id: "editor-delete") { confirmsDelete = true }
+        iconButton("Delete", .Tabler.trash, id: "editor-delete") { confirmsDelete = true }
             // On the button: iOS shows the confirmation as a popover from the view it's attached to.
             .confirmationDialog("Delete this block?", isPresented: $confirmsDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
@@ -144,17 +144,17 @@ struct EditorToolbar: View {
 
     @ViewBuilder
     private var blockTypeRow: some View {
-        iconButton("Back", "chevron.left", id: "editor-back") { mode = .main }
+        iconButton("Back", .Tabler.chevronLeft, id: "editor-back") { mode = .main }
         divider
         ForEach(model.conversionTemplates) { template in
-            iconButton(template.titleResource, template.symbol, id: "type-\(template.rawValue)") {
+            iconButton(template.titleResource, template.icon, id: "type-\(template.rawValue)") {
                 mode = .main
                 model.convertActive(to: template)
             }
         }
         // Like the web's "Turn into → Synced block": the block becomes a synced block's source.
         if model.active?.ref.isTopLevel == true {
-            iconButton("Synced block", "arrow.triangle.2.circlepath", id: "type-synced-block") {
+            iconButton("Synced block", .Tabler.quote, id: "type-synced-block") {
                 mode = .main
                 Task { await model.wrapActiveInSyncedBlock() }
             }
@@ -164,7 +164,7 @@ struct EditorToolbar: View {
     /// The code block's language, as the web's picker in the block's header sets it; the header here shows it.
     @ViewBuilder
     private var languageRow: some View {
-        iconButton("Back", "chevron.left", id: "editor-back") { mode = .main }
+        iconButton("Back", .Tabler.chevronLeft, id: "editor-back") { mode = .main }
         divider
         ForEach(Self.languages, id: \.self) { language in
             toolbarChoice(active: language == codeLanguage, width: nil) {
@@ -193,7 +193,7 @@ struct EditorToolbar: View {
     /// offered; a justified block shows none of the three as chosen.
     @ViewBuilder
     private var alignmentRow: some View {
-        iconButton("Back", "chevron.left", id: "editor-back") { mode = .main }
+        iconButton("Back", .Tabler.chevronLeft, id: "editor-back") { mode = .main }
         divider
         alignButton(.left, "Align left")
         alignButton(.center, "Align center")
@@ -201,7 +201,7 @@ struct EditorToolbar: View {
     }
 
     private func alignButton(_ align: TextAlign, _ title: LocalizedStringResource) -> some View {
-        iconButton(title, align.symbol, id: "align-\(align.rawValue)", active: model.activeAlignment == align) {
+        iconButton(title, align.icon, id: "align-\(align.rawValue)", active: model.activeAlignment == align) {
             mode = .main
             Task { await model.alignActive(align) }
         }
@@ -211,7 +211,7 @@ struct EditorToolbar: View {
     /// format buttons, a color applies to the selection, or to what is typed next.
     @ViewBuilder
     private var colorRow: some View {
-        iconButton("Back", "chevron.left", id: "editor-back") { mode = .main }
+        iconButton("Back", .Tabler.chevronLeft, id: "editor-back") { mode = .main }
         divider
         textColorButton(nil)
         ForEach(EditorText.textColors, id: \.name) { textColorButton((key: $0.name, value: $0.hex)) }
@@ -253,7 +253,7 @@ struct EditorToolbar: View {
                     .overlay(Circle().strokeBorder(Color(.separator)))
                     .frame(width: 20, height: 20)
             } else {
-                Image(systemName: "circle.slash")
+                EditorIcon(.Tabler.ban)
             }
         }
         .accessibilityLabel(Text(EditorText.colorTitle(name)))
@@ -266,51 +266,51 @@ struct EditorToolbar: View {
     @ViewBuilder
     private var tableRow: some View {
         let table = model.activeTableState ?? DocumentModel.TableState()
-        iconButton("Back", "chevron.left", id: "editor-back") { mode = .main }
+        iconButton("Back", .Tabler.chevronLeft, id: "editor-back") { mode = .main }
         divider
-        tableButton("Add row above", "arrow.up.to.line", id: "table-insert-row-above", .insertRowAbove)
-        tableButton("Add row below", "arrow.down.to.line", id: "table-insert-row-below", .insertRowBelow)
-        tableButton("Add column left", "arrow.left.to.line", id: "table-insert-column-left", .insertColumnLeft)
-        tableButton("Add column right", "arrow.right.to.line", id: "table-insert-column-right", .insertColumnRight)
+        tableButton("Add row above", .Tabler.rowInsertTop, id: "table-insert-row-above", .insertRowAbove)
+        tableButton("Add row below", .Tabler.rowInsertBottom, id: "table-insert-row-below", .insertRowBelow)
+        tableButton("Add column left", .Tabler.columnInsertLeft, id: "table-insert-column-left", .insertColumnLeft)
+        tableButton("Add column right", .Tabler.columnInsertRight, id: "table-insert-column-right", .insertColumnRight)
         divider
-        iconButton("Color and alignment", "paintpalette", id: "table-format") {
+        iconButton("Color and alignment", .Tabler.palette, id: "table-format") {
             formatScope = .cell
             mode = .tableFormat
         }
         divider
-        tableButton("Header row", "rectangle.topthird.inset.filled", id: "table-header-row", .toggleHeaderRow, active: table.headerRow)
-        tableButton("Header column", "rectangle.leadingthird.inset.filled", id: "table-header-column", .toggleHeaderColumn,
+        tableButton("Header row", .Tabler.tableRow, id: "table-header-row", .toggleHeaderRow, active: table.headerRow)
+        tableButton("Header column", .Tabler.tableColumn, id: "table-header-column", .toggleHeaderColumn,
                     active: table.headerColumn)
-        tableButton("Header cell", "rectangle.inset.filled", id: "table-header-cell", .toggleHeaderCell, active: table.headerCell)
+        tableButton("Header cell", .Tabler.boxAlignTopLeft, id: "table-header-cell", .toggleHeaderCell, active: table.headerCell)
         divider
-        tableButton("Merge with the cell to the right", "arrow.right.and.line.vertical.and.arrow.left", id: "table-merge-right", .mergeRight)
+        tableButton("Merge with the cell to the right", .Tabler.viewportNarrow, id: "table-merge-right", .mergeRight)
             .disabled(!table.canMergeRight)
-        tableButton("Merge with the cell below", "arrow.down.and.line.horizontal.and.arrow.up", id: "table-merge-down", .mergeDown)
+        tableButton("Merge with the cell below", .Tabler.viewportShort, id: "table-merge-down", .mergeDown)
             .disabled(!table.canMergeDown)
-        tableButton("Split cell", "square.split.2x2", id: "table-split", .split)
+        tableButton("Split cell", .Tabler.squareToggle, id: "table-split", .split)
             .disabled(!table.canSplit)
         divider
-        tableButton("Move row up", "arrow.up.square", id: "table-move-row-up", .moveRowUp)
+        tableButton("Move row up", .Tabler.arrowUp, id: "table-move-row-up", .moveRowUp)
             .disabled(!table.canMoveRowUp)
-        tableButton("Move row down", "arrow.down.square", id: "table-move-row-down", .moveRowDown)
+        tableButton("Move row down", .Tabler.arrowDown, id: "table-move-row-down", .moveRowDown)
             .disabled(!table.canMoveRowDown)
-        tableButton("Move column left", "arrow.left.square", id: "table-move-column-left", .moveColumnLeft)
+        tableButton("Move column left", .Tabler.arrowLeft, id: "table-move-column-left", .moveColumnLeft)
             .disabled(!table.canMoveColumnLeft)
-        tableButton("Move column right", "arrow.right.square", id: "table-move-column-right", .moveColumnRight)
+        tableButton("Move column right", .Tabler.arrowRight, id: "table-move-column-right", .moveColumnRight)
             .disabled(!table.canMoveColumnRight)
-        tableButton("Sort A → Z", "chart.bar.xaxis.ascending", id: "table-sort-ascending", .sort(descending: false))
+        tableButton("Sort A → Z", .Tabler.sortAscendingLetters, id: "table-sort-ascending", .sort(descending: false))
             .disabled(!table.canSort)
-        tableButton("Sort Z → A", "chart.bar.xaxis.descending", id: "table-sort-descending", .sort(descending: true))
+        tableButton("Sort Z → A", .Tabler.sortDescendingLetters, id: "table-sort-descending", .sort(descending: true))
             .disabled(!table.canSort)
         divider
-        iconButton("Duplicate table", "plus.square.on.square", id: "table-duplicate") {
+        iconButton("Duplicate table", .Tabler.copyPlus, id: "table-duplicate") {
             guard let path = model.activeTablePosition?.tablePath, let table = model.node(at: path) else { return }
             Task { await model.duplicate(NodeRef(path: path, node: table)) }
         }
         divider
-        tableButton("Delete row", "minus.rectangle", id: "table-delete-row", .deleteRow)
-        tableButton("Delete column", "minus.rectangle.portrait", id: "table-delete-column", .deleteColumn)
-        iconButton("Delete table", "trash", id: "table-delete") { confirmsTableDelete = true }
+        tableButton("Delete row", .Tabler.rowRemove, id: "table-delete-row", .deleteRow)
+        tableButton("Delete column", .Tabler.columnRemove, id: "table-delete-column", .deleteColumn)
+        iconButton("Delete table", .Tabler.trashX, id: "table-delete") { confirmsTableDelete = true }
             .confirmationDialog("Delete this table?", isPresented: $confirmsTableDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) { Task { await model.editTable(.deleteTable) } }
             }
@@ -322,7 +322,7 @@ struct EditorToolbar: View {
         let table = model.activeTableState ?? DocumentModel.TableState()
         // Of the cell: its row or column can have several.
         let shows = formatScope == .cell
-        iconButton("Back", "chevron.left", id: "editor-back") { mode = .table }
+        iconButton("Back", .Tabler.chevronLeft, id: "editor-back") { mode = .table }
         divider
         scopeButton("Cell", .cell)
         scopeButton("Row", .row)
@@ -332,18 +332,18 @@ struct EditorToolbar: View {
             colorButton(color, active: shows && table.color == color)
         }
         divider
-        tableButton("Align left", TextAlign.left.symbol, id: "table-align-left", .align(.left, formatScope), active: shows && table.align == .left)
-        tableButton("Align center", TextAlign.center.symbol, id: "table-align-center", .align(.center, formatScope), active: shows && table.align == .center)
-        tableButton("Align right", TextAlign.right.symbol, id: "table-align-right", .align(.right, formatScope), active: shows && table.align == .right)
+        tableButton("Align left", TextAlign.left.icon, id: "table-align-left", .align(.left, formatScope), active: shows && table.align == .left)
+        tableButton("Align center", TextAlign.center.icon, id: "table-align-center", .align(.center, formatScope), active: shows && table.align == .center)
+        tableButton("Align right", TextAlign.right.icon, id: "table-align-right", .align(.right, formatScope), active: shows && table.align == .right)
         divider
-        tableButton("Clear", "eraser", id: "table-clear", .clear(formatScope))
+        tableButton("Clear", .Tabler.eraser, id: "table-clear", .clear(formatScope))
     }
 
     /// The own actions of a block around the cursor, on the whole block: the table's row has the table's.
     @ViewBuilder
     private func containerRow(_ index: Int) -> some View {
         let containers = model.activeContainers
-        iconButton("Back", "chevron.left", id: "editor-back") { mode = .main }
+        iconButton("Back", .Tabler.chevronLeft, id: "editor-back") { mode = .main }
         divider
         if containers.indices.contains(index) {
             let ref = containers[index]
@@ -355,10 +355,10 @@ struct EditorToolbar: View {
                 columnsButtons(ref)
                 divider
             }
-            iconButton(container.duplicate, "plus.square.on.square", id: "\(container.id)-duplicate") {
+            iconButton(container.duplicate, .Tabler.copyPlus, id: "\(container.id)-duplicate") {
                 Task { await model.duplicate(ref) }
             }
-            iconButton(container.delete, "trash", id: "\(container.id)-delete") { confirmsContainerDelete = true }
+            iconButton(container.delete, .Tabler.trash, id: "\(container.id)-delete") { confirmsContainerDelete = true }
                 // On the button: iOS shows the confirmation as a popover from the view it's attached to.
                 .confirmationDialog(Text(container.question), isPresented: $confirmsContainerDelete, titleVisibility: .visible) {
                     Button("Delete", role: .destructive) {
@@ -377,7 +377,7 @@ struct EditorToolbar: View {
         let icon = callout?.calloutIcon
         // The emoji keyboard: an emoji becomes the icon, its delete key takes the icon away (`pickCalloutIcon`).
         toolbarChoice(active: false) { model.pickCalloutIcon(path: ref.path) } label: {
-            icon.map { Text(verbatim: $0) } ?? Text(Image(systemName: "face.smiling"))
+            if let icon { Text(verbatim: icon) } else { EditorIcon(.Tabler.moodSmile) }
         }
         .accessibilityLabel("Emoji")
         .accessibilityValue(icon ?? "")
@@ -387,7 +387,7 @@ struct EditorToolbar: View {
             toolbarChoice(active: kind == callout?.calloutKind) {
                 Task { await model.setAttributes(of: ref, ["type": .string(kind.rawValue)]) }
             } label: {
-                Image(systemName: kind.symbol).foregroundStyle(kind.tint)
+                EditorIcon(kind.icon).foregroundStyle(kind.tint)
             }
             .accessibilityLabel(Text(kind.title))
             .accessibilityIdentifier("callout-\(kind.rawValue)")
@@ -411,7 +411,7 @@ struct EditorToolbar: View {
             divider
             let layout = columns?.string("layout") ?? ""
             ForEach(presets, id: \.layout) { preset in
-                iconButton(preset.title, preset.symbol, id: "columns-\(preset.layout)",
+                iconButton(preset.title, preset.icon, id: "columns-\(preset.layout)",
                            active: preset.layout == layout || (layout.isEmpty && preset.layout.hasSuffix("_equal"))) {
                     Task { await model.setAttributes(of: ref, ["layout": .string(preset.layout)]) }
                 }
@@ -420,15 +420,14 @@ struct EditorToolbar: View {
     }
 
     /// The web's layouts, which only two and three columns have.
-    private static func columnPresets(_ count: Int) -> [(layout: String, title: LocalizedStringResource, symbol: String)] {
+    private static func columnPresets(_ count: Int) -> [(layout: String, title: LocalizedStringResource, icon: ImageResource)] {
         switch count {
         case 2:
-            [("two_equal", "Equal columns", "rectangle.split.2x1"), ("two_left_sidebar", "Left sidebar", "sidebar.left"),
-             ("two_right_sidebar", "Right sidebar", "sidebar.right")]
+            [("two_equal", "Equal columns", .Tabler.columns2), ("two_left_sidebar", "Left sidebar", .Tabler.layoutSidebar),
+             ("two_right_sidebar", "Right sidebar", .Tabler.layoutSidebarRight)]
         case 3:
-            [("three_equal", "Equal columns", "rectangle.split.3x1"), ("three_with_sidebars", "Wide center", "rectangle.center.inset.filled"),
-             ("three_left_wide", "Left wide", "rectangle.leadinghalf.inset.filled"),
-             ("three_right_wide", "Right wide", "rectangle.trailinghalf.inset.filled")]
+            [("three_equal", "Equal columns", .Tabler.columns3), ("three_with_sidebars", "Wide center", .Tabler.layoutAlignCenter),
+             ("three_left_wide", "Left wide", .Tabler.layoutSidebarRight), ("three_right_wide", "Right wide", .Tabler.layoutSidebar)]
         default: []
         }
     }
@@ -437,9 +436,9 @@ struct EditorToolbar: View {
         Divider().frame(height: 20)
     }
 
-    private func tableButton(_ title: LocalizedStringResource, _ symbol: String, id: String, _ edit: DocumentModel.TableEdit,
+    private func tableButton(_ title: LocalizedStringResource, _ icon: ImageResource, id: String, _ edit: DocumentModel.TableEdit,
                              active: Bool = false) -> some View {
-        iconButton(title, symbol, id: id, active: active) { Task { await model.editTable(edit) } }
+        iconButton(title, icon, id: id, active: active) { Task { await model.editTable(edit) } }
     }
 
     private func scopeButton(_ title: LocalizedStringResource, _ scope: DocumentModel.TableScope) -> some View {
@@ -454,7 +453,7 @@ struct EditorToolbar: View {
     private func colorButton(_ color: DocumentModel.TableColor, active: Bool) -> some View {
         toolbarChoice(active: active) { Task { await model.editTable(.background(color, formatScope)) } } label: {
             if color == .none {
-                Image(systemName: "circle.slash")
+                EditorIcon(.Tabler.ban)
             } else {
                 Circle()
                     .fill(HighlightPalette.color(name: color.name, hex: color.hex))
@@ -466,12 +465,8 @@ struct EditorToolbar: View {
         .accessibilityIdentifier("table-color-\(color.rawValue)")
     }
 
-    /// All toolbar symbols in the same regular weight (the toolbar would draw them bolder).
-    private func iconButton(_ title: LocalizedStringResource, _ symbol: String, id: String, active: Bool = false, action: @escaping () -> Void) -> some View {
-        toolbarChoice(active: active, action: action) {
-            Image(systemName: symbol)
-                .fontWeight(active ? .semibold : .regular)
-        }
+    private func iconButton(_ title: LocalizedStringResource, _ icon: ImageResource, id: String, active: Bool = false, action: @escaping () -> Void) -> some View {
+        toolbarChoice(active: active, action: action) { EditorIcon(icon) }
         .accessibilityLabel(Text(title))
         .accessibilityIdentifier(id)
     }
@@ -495,7 +490,7 @@ struct EditorToolbar: View {
         Button(action: action) {
             HStack(spacing: 3) {
                 value.font(.subheadline.weight(.semibold))
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                EditorIcon(.Tabler.chevronDown, size: 14)
             }
             .padding(.horizontal, 8)
             .frame(height: 30)
@@ -819,12 +814,12 @@ struct LinkSheet: View {
 
 extension TextAlign {
     /// The toolbar's symbol; "Alignment" shows the block's own, justified included.
-    var symbol: String {
+    var icon: ImageResource {
         switch self {
-        case .left: "text.alignleft"
-        case .center: "text.aligncenter"
-        case .right: "text.alignright"
-        case .justify: "text.justify"
+        case .left: .Tabler.alignLeft
+        case .center: .Tabler.alignCenter
+        case .right: .Tabler.alignRight
+        case .justify: .Tabler.alignJustified
         }
     }
 
