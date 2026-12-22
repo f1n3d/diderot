@@ -51,9 +51,6 @@ struct EditorToolbar: View {
             if case .container = mode { mode = .main }
             if mode == .blockType || mode == .language || mode == .color || model.activeTablePosition == nil { mode = .main }
         }
-        // Editing anew, on the block it ended on too: the bar keeps its row while the keyboard is away, and sees no change
-        // of `active` then. Not each time it shows: after a callout's emoji keyboard it goes on with the callout's row.
-        .onChange(of: model.editingStarts) { mode = .main }
     }
 
     // MARK: - Rows
