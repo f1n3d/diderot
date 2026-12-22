@@ -144,12 +144,18 @@ extension DocumentModel {
         case paragraphAfterCode
     }
 
-    /// In a table the cell above or below, and out of the table at its first or last row; elsewhere the text block before
-    /// or after in reading order (`arrowTextBlocks`).
+    /// The text block before or after in reading order (`arrowTextBlocks`). In a table that of the same cell, then the cell
+    /// above or below, and out of the table at its first or last row.
     private func neighbor(up: Bool) -> Neighbor? {
         guard let active else { return nil }
+        let blocks = document.arrowTextBlocks()
+        func next(from path: [Int], in container: [Int] = []) -> NodeRef? {
+            up ? blocks.last { $0.path.precedes(path) && $0.path.starts(with: container) }
+                : blocks.first { path.precedes($0.path) && !$0.path.starts(with: path) && $0.path.starts(with: container) }
+        }
         var from = active.ref.path
         if let position = activeTablePosition, let table = node(at: position.tablePath) {
+            if let inCell = next(from: from, in: position.tablePath + [position.row, position.column]) { return .block(inCell) }
             let row = position.row + (up ? -1 : 1)
             if table.children.indices.contains(row) {
                 let column = min(position.column, max(table.children[row].children.count - 1, 0))
@@ -157,9 +163,7 @@ extension DocumentModel {
             }
             from = position.tablePath
         }
-        let blocks = document.arrowTextBlocks()
-        let found = up ? blocks.last { $0.path.precedes(from) } : blocks.first { from.precedes($0.path) && !$0.path.starts(with: from) }
-        if let found { return .block(found) }
+        if let found = next(from: from) { return .block(found) }
         // At the page's very end (before the footnotes, if any), as the web leaves code only there.
         let following = document.children.dropFirst((active.ref.path.first ?? 0) + 1).filter { $0.type != "footnotes" }
         return !up && active.type == "codeBlock" && active.ref.isTopLevel && following.isEmpty ? .paragraphAfterCode : nil

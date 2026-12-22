@@ -243,6 +243,40 @@ struct EditorKeysTests {
         #expect(engine.inserted.first?.position == .after)
     }
 
+    /// ↑ and ↓ go through a cell's own text blocks before they leave it, as the web's table arrows do; ↓ used to jump from
+    /// a cell's first paragraph into the next row. Into a cell they go to its first text, from below too, as there.
+    @Test func arrowsGoThroughACellBeforeTheyLeaveIt() throws {
+        func text(_ id: String) -> PMNode { PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: id)]) }
+        func cell(_ children: PMNode...) -> PMNode { PMNode(type: "tableCell", content: children) }
+        func row(_ cells: PMNode...) -> PMNode { PMNode(type: "tableRow", content: cells) }
+        let list = PMNode(type: "bulletList", content: [PMNode(type: "listItem", content: [text("item")])])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [
+            text("before"),
+            PMNode(type: "table", content: [row(cell(text("a1"), text("a2"), list), cell(text("b"))),
+                                            row(cell(text("c1"), text("c2")), cell(text("d")))]),
+            text("after"),
+        ]))
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
+        let model = DocumentModel(page: page, initialDocument: nil, engine: engine, readOnlyReason: nil)
+        engine.sendDocument()
+        let first = try #require(model.node(at: [1, 0, 0, 0]))
+        model.activate(NodeRef(path: [1, 0, 0, 0], node: first), node: first)
+        func path(after key: EditorKeyAction) -> [Int]? {
+            model.handleKey(key)
+            return model.active?.ref.path
+        }
+        #expect(path(after: .lineDown) == [1, 0, 0, 1], "the cell's second paragraph")
+        #expect(path(after: .lineDown) == [1, 0, 0, 2, 0, 0], "its list")
+        #expect(path(after: .lineDown) == [1, 1, 0, 0], "the cell below, not the one beside")
+        #expect(path(after: .lineDown) == [1, 1, 0, 1])
+        #expect(path(after: .lineDown) == [2], "out of the table")
+        let last = try #require(model.node(at: [1, 1, 0, 1]))
+        model.activate(NodeRef(path: [1, 1, 0, 1], node: last), node: last)
+        #expect(path(after: .lineUp) == [1, 1, 0, 0])
+        #expect(path(after: .lineUp) == [1, 0, 0, 0], "the first text of the cell above")
+        #expect(path(after: .lineUp) == [0], "out of the table")
+    }
+
     /// ↑ and ↓ leave the block only from its first or last line, by the caret's place.
     @Test func arrowsLeaveOnlyFromTheEdgeLines() {
         let view = UITextView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
