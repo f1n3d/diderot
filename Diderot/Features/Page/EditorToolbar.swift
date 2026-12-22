@@ -130,13 +130,13 @@ struct EditorToolbar: View {
                 Task { await model.duplicate(ref) }
             }
         }
+        // The line, or the block around it where the line can't go alone: the question names it.
+        let deleted = model.trashTarget
         iconButton("Delete", .Tabler.trash, id: "editor-delete") { confirmsDelete = true }
+            .disabled(deleted == nil)
             // On the button: iOS shows the confirmation as a popover from the view it's attached to.
-            .confirmationDialog("Delete this block?", isPresented: $confirmsDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) {
-                    guard let ref = model.active?.ref else { return }
-                    Task { await model.delete(ref) }
-                }
+            .confirmationDialog(Text(BlockContainer.question(deleting: deleted?.type)), isPresented: $confirmsDelete, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) { Task { await model.trash(deleted?.type) } }
             }
     }
 

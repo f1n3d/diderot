@@ -37,6 +37,10 @@ const image: JSONContent = { type: "image", attrs: { src: "/a.png" } };
 const divider: JSONContent = { type: "horizontalRule" };
 const formula: JSONContent = { type: "mathBlock", attrs: { text: "x^2" } };
 const columns = (...each: JSONContent[][]): JSONContent => ({ type: "columns", content: each.map((content) => ({ type: "column", content })) });
+const tabs = (...each: JSONContent[][]): JSONContent => ({ type: "tabs", content: each.map((content, index) => ({
+  type: "tab", attrs: { id: `t${++ids}` }, content: [{ type: "tabLabel", content: text(`Tab ${index + 1}`) }, { type: "tabPanel", content }],
+})) });
+const synced = (...content: JSONContent[]): JSONContent => ({ type: "transclusionSource", attrs: { id: `s${++ids}` }, content });
 const table = (...cells: JSONContent[]): JSONContent => ({ type: "table", content: [{ type: "tableRow", content: cells.map((cell) => ({ type: "tableCell", content: [cell] })) }] });
 // A page ends with a paragraph, so Docmost's trailing paragraph doesn't show in its result.
 const end = () => p("Ende");
@@ -115,6 +119,9 @@ const split = "open (BACKLOG): Return in an item with a nested list takes the li
 const movesIn = "open (BACKLOG): the web moves the line into the block before, whose last block is no text line";
 const meet = "kept: the cursor stays where the texts meet, as for any join (and after Tiptap's quote since 3.35); Docmost's callout puts it at the end";
 const unselected = "kept: the web selects the block before; the app has no block selection";
+const staysALine = "kept: a toggle's title becomes a line of its own, which holds the cursor; on the web that line joins the text before in the same step";
+const oneLine = "kept: a toggle that holds nothing leaves one empty line, where the web leaves its title's and its content's";
+const holdNothing = "kept: columns, tabs and a table that hold nothing go with Backspace, an empty line in their place; the web's key does nothing there, only their menus delete them";
 const marks = "kept: the app marks the block and keeps the line, which holds the keyboard; the next Backspace removes the block (src/keys.ts)";
 
 type Case = { name: string; page: JSONContent[]; at: number[]; offset?: number; key: "Enter" | "Backspace"; why?: string };
@@ -204,6 +211,28 @@ const cases: Case[] = [
   { name: "a column's first line", page: [columns([p("A")], [p("B")]), end()], at: [0, 1, 0], key: B },
   { name: "a column's second line", page: [columns([p("A"), p("Z")], [p("B")]), end()], at: [0, 0, 1], key: B },
   { name: "a table cell's line", page: [table(p("a")), end()], at: [0, 0, 0, 0], key: B },
+  // Backspace in a block that holds nothing
+  { name: "empty columns", page: [p("Vor"), columns([p()], [p()]), end()], at: [1, 0, 0], key: B, why: holdNothing },
+  { name: "empty columns, the second", page: [p("Vor"), columns([p()], [p()]), end()], at: [1, 1, 0], key: B, why: holdNothing },
+  { name: "an empty column beside one with text", page: [p("Vor"), columns([p()], [p("B")]), end()], at: [1, 0, 0], key: B },
+  { name: "empty tabs", page: [p("Vor"), tabs([p()], [p()]), end()], at: [1, 0, 1, 0], key: B, why: holdNothing },
+  { name: "empty tabs, the second", page: [p("Vor"), tabs([p()], [p()]), end()], at: [1, 1, 1, 0], key: B, why: holdNothing },
+  { name: "an empty tab before one with text", page: [p("Vor"), tabs([p()], [p("B")]), end()], at: [1, 0, 1, 0], key: B },
+  { name: "an empty toggle's title", page: [p("Vor"), toggle(true, "", p()), end()], at: [1, 0], key: B, why: staysALine },
+  { name: "an empty toggle's content", page: [p("Vor"), toggle(true, "", p()), end()], at: [1, 1, 0], key: B },
+  { name: "an empty closed toggle's title", page: [p("Vor"), toggle(false, "", p()), end()], at: [1, 0], key: B, why: staysALine },
+  { name: "a toggle's empty title above text", page: [p("Vor"), toggle(true, "", p("Inhalt")), end()], at: [1, 0], key: B, why: staysALine },
+  { name: "a toggle's empty content below its title", page: [p("Vor"), toggle(true, "Titel", p()), end()], at: [1, 1, 0], key: B },
+  { name: "a toggle's empty first line above another", page: [p("Vor"), toggle(true, "Titel", p(), p("Zwei")), end()], at: [1, 1, 0], key: B },
+  { name: "a toggle's empty second line", page: [p("Vor"), toggle(true, "Titel", p("Eins"), p()), end()], at: [1, 1, 1], key: B },
+  { name: "the title of a toggle without content", page: [p("Vor"), toggle(true, "Titel"), end()], at: [1, 0], key: B, why: staysALine },
+  { name: "the empty title of a toggle without content", page: [p("Vor"), toggle(true, ""), end()], at: [1, 0], key: B, why: staysALine },
+  { name: "an empty toggle's title, first on the page", page: [toggle(true, "", p()), end()], at: [0, 0], key: B, why: oneLine },
+  { name: "a toggle's title", page: [p("Vor"), toggle(true, "Titel", p("Inhalt")), end()], at: [1, 0], key: B, why: staysALine },
+  { name: "an empty callout, first on the page", page: [callout(p()), end()], at: [0, 0], key: B },
+  { name: "an empty table's cell", page: [p("Vor"), table(p(), p()), end()], at: [1, 0, 0, 0], key: B, why: holdNothing },
+  { name: "an empty synced block", page: [p("Vor"), synced(p()), end()], at: [1, 0], key: B },
+  { name: "empty lines in a column", page: [p("Vor"), columns([p(), p()], [p()]), end()], at: [1, 0, 0], key: B, why: holdNothing },
   // Backspace right after a list, quote or callout
   { name: "a line after a list", page: [list(item(p("A")), item(p("B"))), p("Nach"), end()], at: [1], key: B },
   { name: "a line after a nested list", page: [list(item(p("A"), list(item(p("B"))))), p("Nach"), end()], at: [1], key: B },

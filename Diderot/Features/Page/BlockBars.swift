@@ -78,6 +78,13 @@ struct BlockContainer {
             question = "Delete this list?"
         }
     }
+
+    /// What the main row's trash asks before it takes a block of `type` (`DocumentModel.trashTarget`).
+    static func question(deleting type: String?) -> LocalizedStringResource {
+        guard let type else { return "Delete this block?" }
+        if type == "transclusionSource" { return "Delete this synced block? Pages that embed it show that it no longer exists." }
+        return PMNode.barContainerTypes.contains(type) ? BlockContainer(type).question : "Delete this block?"
+    }
 }
 
 /// Duplicates or deletes a block around another.

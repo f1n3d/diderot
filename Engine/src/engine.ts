@@ -297,9 +297,10 @@ class DocmostEngine {
     return applied ? path! : applied;
   }
 
-  /** The user's "Delete" on a block: it goes, with the item, list or quote that holds only it (`remove` in src/steps.ts). */
-  deleteBlock(target: Target): boolean | null {
-    return this.batch([{ op: "remove", target }]);
+  /** The user's "Delete" on a block: it goes, with the item, list or quote that holds only it; with `around`, the nearest
+   * block of that type around it goes instead (`remove` in src/steps.ts). */
+  deleteBlock(target: Target, around?: string | null): boolean | null {
+    return this.batch([{ op: "remove", target, around }]);
   }
 
   /** Moves a block before or after another block; a list's item on its own, also into another list or out of lists

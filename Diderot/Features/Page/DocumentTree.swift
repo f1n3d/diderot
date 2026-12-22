@@ -138,8 +138,34 @@ extension PMNode {
         return path
     }
 
-    /// Last directly editable text or non-mermaid code block before `path` in document order: in a table its last
-    /// cell, for a collapsed toggle its summary.
+    /// The block that the keyboard bar's trash takes with the cursor in the line at `path`, which is empty if `isEmpty`
+    /// (what was typed may not be in the document yet): the line, or the block around it where the line can't go alone, as
+    /// an empty one comes back in its place. So a toggle goes for its title, a callout for its only line, and columns,
+    /// tabs, a table, a synced block or a toggle without a title for an empty line that is all there is in its column, tab,
+    /// cell or content. Nil where nothing would go: an empty line that is all a footnote or the page holds.
+    func trashPath(for path: [Int], isEmpty: Bool) -> [Int]? {
+        let around = Array(path.dropLast())
+        guard let line = node(at: path), line.type != "codeBlock", let parent = node(at: around) else { return path }
+        if line.type == "detailsSummary" { return around }
+        guard parent.children.count == 1 else { return path }
+        if parent.type == "callout" { return around }
+        guard isEmpty else { return path }
+        switch parent.type {
+        case "transclusionSource": return around
+        case "column": return Array(around.dropLast())
+        case "tabPanel", "tableCell", "tableHeader": return Array(around.dropLast(2))
+        case "detailsContent":
+            // Below a title the line goes alone: a toggle's content can be empty.
+            let toggle = Array(around.dropLast())
+            return node(at: toggle + [0])?.children.isEmpty == false ? path : toggle
+        case "doc", "footnote": return nil
+        default: return path
+        }
+    }
+
+    /// Last directly editable text or non-mermaid code block before `path` in document order, where Backspace goes: in a
+    /// table its last cell, in columns the last one, for a collapsed toggle its summary, and in tabs the first tab, or the
+    /// one `path` is in (the others don't show).
     func lastTextBlock(before path: [Int]) -> NodeRef? {
         var result: NodeRef?
         /// Visits the children in document order; returns `false` once `path` is reached.
@@ -154,7 +180,10 @@ extension PMNode {
                     if let summary = child.children.first, summary.type == "detailsSummary" {
                         result = NodeRef(path: childPath + [0], node: summary)
                     }
-                } else if Self.inPlaceContainers.contains(child.type) {
+                } else if child.type == "tabs" {
+                    let tab = childPath + [isAncestor ? path[childPath.count] : 0]
+                    if let panel = self.node(at: tab)?.children.last, !visit(panel, at: tab + [1]) { return false }
+                } else if Self.inPlaceContainers.contains(child.type) || Self.arrowContainers.contains(child.type) {
                     if !visit(child, at: childPath) { return false }
                 }
             }

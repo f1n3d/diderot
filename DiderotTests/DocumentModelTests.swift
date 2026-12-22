@@ -2638,6 +2638,104 @@ struct DocumentModelTests {
         #expect(model.active?.ref == NodeRef(path: [0], id: "n"))
     }
 
+    /// The bar's trash goes by what the editor shows, before it is saved: an empty line that is all a column holds stands
+    /// for the columns, one with a letter for itself.
+    @Test func theTrashGoesByWhatWasTyped() throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "a"])
+        let columns = PMNode(type: "columns", content: [PMNode(type: "column", content: [line]), PMNode(type: "column", content: [PMNode(type: "paragraph")])])
+        let model = try Self.model(FakeDocumentEngine(document: PMNode(type: "doc", content: [columns])))
+        #expect(model.trashTarget == nil)
+        model.activate(NodeRef(path: [0, 0, 0], node: line), node: line)
+        #expect(model.trashTarget == NodeRef(path: [0], node: columns))
+        #expect(model.trashTarget?.type == "columns")
+        model.activeText.append(AttributedString("x"))
+        model.activeTextChanged()
+        #expect(model.trashTarget == NodeRef(path: [0, 0, 0], id: "a"))
+    }
+
+    /// The trash deletes the block its question named, also after a collaborator's line above moved it: the engine finds
+    /// columns by the line in them. No other kind of block: with their line beside it, only the line itself would go.
+    @Test func theTrashDeletesWhatItsQuestionNamed() async throws {
+        func line(_ id: String, _ text: String? = nil) -> PMNode {
+            PMNode(type: "paragraph", attrs: ["id": .string(id)], content: text.map { [PMNode(type: "text", text: $0)] })
+        }
+        func columns(_ first: PMNode...) -> PMNode {
+            PMNode(type: "columns", content: [PMNode(type: "column", content: first), PMNode(type: "column", content: [line("b")])])
+        }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [columns(line("a"))]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0, 0, 0], node: line("a")), node: line("a"))
+        let asked = model.trashTarget?.type
+        engine.sendDocument(PMNode(type: "doc", content: [line("n", "Neu"), columns(line("a"), line("c", "Dazu"))]))
+        await model.trash(asked)
+        #expect(engine.deleted.isEmpty)
+
+        engine.sendDocument(PMNode(type: "doc", content: [line("n", "Neu"), columns(line("a"))]))
+        await model.trash(asked)
+        #expect(engine.deleted == [.id("a")])
+        #expect(engine.deletedAround == ["columns"])
+        #expect(model.active == nil)
+    }
+
+    /// A line on its own goes by its id, also when it moved while the question showed, and what was typed goes in first,
+    /// so that Undo brings it back. Its type was lost with the move, and the trash did nothing.
+    @Test func theTrashDeletesALineThatMoved() async throws {
+        func line(_ id: String, _ text: String) -> PMNode {
+            PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: text)])
+        }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line("a", "Eins"), line("b", "Zwei")]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line("a", "Eins")), node: line("a", "Eins"))
+        let asked = model.trashTarget?.type
+        model.activeText.append(AttributedString("!"))
+        model.activeTextChanged()
+        engine.sendDocument(PMNode(type: "doc", content: [line("n", "Neu"), line("a", "Eins"), line("b", "Zwei")]))
+        #expect(model.active?.ref.path == [1])
+        await model.trash(asked)
+        #expect(engine.saved.last?.plainText == "Eins!")
+        #expect(engine.deleted == [.id("a")])
+        #expect(engine.deletedAround == [nil])
+        #expect(engine.lifecycle.last == "delete after 1", "The line went before its last letter was saved")
+        #expect(model.active == nil)
+    }
+
+    /// With no engine to take the deletion (its web process ended), the line stays with what was typed, which goes in once
+    /// the engine is back.
+    @Test func theTrashKeepsInputWithoutAnEngine() async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Eins")])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "callout", content: [line])]))
+        engine.savesUnavailable = true
+        engine.deletionResult = .unavailable
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0, 0], node: line), node: line)
+        model.activeText.append(AttributedString("!"))
+        model.activeTextChanged()
+        await model.trash("callout")
+        #expect(engine.deletedAround == ["callout"])
+        #expect(String(model.activeText.characters) == "Eins!")
+        #expect(model.session.overrides["a"]?.plainText == "Eins!", "The input is gone, and the line isn't")
+    }
+
+    /// A tap into another line while the trash still saves the first: neither goes. The other one went, being a paragraph too.
+    @Test(.timeLimit(.minutes(1))) func theTrashLeavesALineTappedMeanwhile() async throws {
+        func line(_ id: String, _ text: String) -> PMNode {
+            PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: text)])
+        }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line("a", "Eins"), line("b", "Zwei")]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line("a", "Eins")), node: line("a", "Eins"))
+        model.activeText.append(AttributedString("!"))
+        model.activeTextChanged()
+        engine.holdsNextSave = true
+        let trash = Task { await model.trash("paragraph") }
+        while engine.heldSave == nil { try await Task.sleep(for: .milliseconds(10)) }
+        model.activate(NodeRef(path: [1], node: line("b", "Zwei")), node: line("b", "Zwei"))
+        engine.heldSave?.resume()
+        await trash.value
+        #expect(engine.deleted.isEmpty)
+        #expect(model.active?.ref.id == "b")
+    }
+
     /// Backspace in an empty line after a divider marks the divider first, as the web selects it, and the line stays with
     /// the keyboard: nothing goes to the engine. The next Backspace names it, the engine removes it, and the line, moved up
     /// into its place, stays the block being edited (Engine/tools/keys-check.ts).
@@ -3397,7 +3495,7 @@ final class FakeDocumentEngine: DocumentEngine {
     /// Why saving the unsent changes (`saveUnsentChanges`, `close`) fails, like a full disk; nil keeps them.
     var unsentChangesError: (any Error)?
     private(set) var opened: [String] = []
-    /// "open" and "close" in order.
+    /// "open" and "close", saves of what isn't sent, and deletions, in order.
     private(set) var lifecycle: [String] = []
     /// Blocks written with `replaceBlock(_:with:base:expected:)`, and the bases passed with them.
     private(set) var saved: [PMNode] = []
@@ -3411,6 +3509,10 @@ final class FakeDocumentEngine: DocumentEngine {
     /// The blocks of each `replaceBlock(_:withNodes:)`.
     private(set) var replacedWith: [[PMNode]] = []
     private(set) var deleted: [BlockTarget] = []
+    /// The type of the block around each of them that went instead; nil for the block itself.
+    private(set) var deletedAround: [String?] = []
+    /// What `deleteBlock` answers.
+    var deletionResult = EngineResult.applied
     /// The next save waits until the test resumes `heldSave`, like a slow engine roundtrip.
     var holdsNextSave = false
     private(set) var heldSave: CheckedContinuation<Void, Never>?
@@ -3577,9 +3679,11 @@ final class FakeDocumentEngine: DocumentEngine {
         }
         return (result, result.isApplied ? placed.map { $0 + (inside ?? []) } : nil)
     }
-    func deleteBlock(_ target: BlockTarget) async -> EngineResult {
+    func deleteBlock(_ target: BlockTarget, around type: String?) async -> EngineResult {
         deleted.append(target)
-        return .applied
+        deletedAround.append(type)
+        lifecycle.append("delete after \(saved.count)")
+        return deletionResult
     }
     /// The list items moved a level in or out, as the model sent them, and what the engine says about the active one.
     private(set) var itemLevelMoves: [(target: BlockTarget, inward: Bool)] = []

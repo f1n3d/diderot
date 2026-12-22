@@ -6,10 +6,12 @@
 // The rules are the app's, which follow the web where it lifts a line out of a list, quote, callout or toggle, and in
 // what Backspace does at a block's start: it takes a first item's line out of its list and a quote's first line out of
 // the quote, joins a line right after a list, quote or callout with their last line, turns an empty code block into a
-// paragraph, removes an empty callout, dissolves a toggle from its title and removes an image, a divider or another
-// block without content right before the line (from an empty line, the first Backspace selects it on the web; the app
-// marks it). Where the app differs from the web, it keeps its own: a heading split mid-text continues in a paragraph, a
-// new line takes no attributes. `pnpm run compare-keys` puts the rules beside Docmost's editor, case by case.
+// paragraph, removes an empty callout and an empty first line of a toggle's content, dissolves a toggle from its title
+// and removes an image, a divider or another block without content right before the line (from an empty line, the first
+// Backspace selects it on the web; the app marks it). Where the app differs from the web, it keeps its own: a heading
+// split mid-text continues in a paragraph, a new line takes no attributes, and columns, tabs and tables that hold nothing
+// go with Backspace, where the web's key does nothing. `pnpm run compare-keys` puts the rules beside Docmost's editor,
+// case by case.
 import type { JSONContent } from "@tiptap/core";
 import { Fragment, Node as PMNode, type ResolvedPos, type Schema } from "@tiptap/pm/model";
 import { EditorState } from "@tiptap/pm/state";
@@ -24,11 +26,12 @@ export type KeyEdit = { steps: Step[]; cursor: Cursor };
 
 /**
  * What Backspace at a block's start does: joins it with the text block at `path` (the one before it, or the last line of
- * a list, quote or callout right before it), removes it (an empty line after a table or a closed toggle, or an empty
- * callout with its line; the app puts the cursor in the text before, which it knows), leaves the list or quote (a first
- * item's only line or a quote's first line, with its text), becomes a plain paragraph (an empty code block, or a
- * toggle's title, whose toggle goes), removes the block without content at `path` right before it (an image, a divider,
- * a formula …), selects that block from an empty line, or nothing.
+ * a list, quote or callout right before it), removes it (an empty line after a table or a closed toggle, a toggle's empty
+ * first line, or an empty callout with its line; the app puts the cursor in the text before, which it knows), leaves the
+ * list or quote (a first item's only line or a quote's first line, with its text), becomes a plain paragraph (an empty
+ * code block, a toggle's title, whose toggle goes, or a line of columns, tabs or a table that hold nothing, in their
+ * place), removes the block without content at `path` right before it (an image, a divider, a formula …), selects that
+ * block from an empty line, or nothing.
  */
 export type BackspacePlan =
   | { kind: "join"; path: number[] }
@@ -44,6 +47,36 @@ const joinable = new Set(["paragraph", "heading", "detailsSummary"]);
 const paragraph: JSONContent = { type: "paragraph" };
 /** A new list item of `type` with `line`: a task starts open. */
 const newItem = (type: string, line: JSONContent): JSONContent => ({ type, ...(type === "taskItem" ? { attrs: { checked: false } } : {}), content: [line] });
+
+/** The levels from what holds a line of columns, tabs or a table (a column, a tab's panel, a cell) up to the block. */
+const levelsToBox: Record<string, number> = { column: 1, tabPanel: 2, tableCell: 2, tableHeader: 2 };
+
+/**
+ * The position of the columns, tabs or table around the line right after `$line`, if they hold nothing but that line and
+ * empty ones: no key got rid of them.
+ */
+function emptyBoxAround($line: ResolvedPos): number | undefined {
+  const levels = levelsToBox[$line.parent.type.name];
+  if (!levels) return undefined;
+  const depth = $line.depth - levels;
+  return holdsNothing($line.node(depth), $line.nodeAfter) ? $line.before(depth) : undefined;
+}
+
+/**
+ * Whether `block` holds nothing but empty lines, `line` aside, whose text the caller knows better: no text, no block
+ * without content (an image, a divider …) and no synced block, which other pages may show. A tab's name counts once it
+ * isn't the one it began with ("Tab 1").
+ */
+function holdsNothing(block: PMNode, line?: PMNode | null): boolean {
+  let nothing = true;
+  block.descendants((node) => {
+    if (node === line || !nothing) return false;
+    if (node.type.name === "tabLabel") nothing = /^(Tab \d+)?$/.test(node.textContent);
+    else if (node.isAtom || node.type.name === "transclusionSource") nothing = false;
+    return node.type.name !== "tabLabel";
+  });
+  return nothing;
+}
 
 /**
  * The app's line `json` as the engine holds it by now: the app's input (`base` → `json`) applied onto what a
@@ -218,10 +251,12 @@ export function backspacePlan(doc: PMNode, target: Target, empty: boolean, marke
   } else {
     if (index === 0) {
       // A quote's first line leaves the quote, as on the web (ProseMirror lifts it), and an empty callout goes whole, as
-      // Docmost's Backspace has it: a callout keeps the key otherwise, and so does a toggle's content.
+      // Docmost's Backspace has it: a callout keeps the key otherwise.
       if (parent.type.name === "blockquote") return { kind: "leave" };
       if (parent.type.name === "callout" && parent.childCount === 1 && empty) return { kind: "remove" };
-      return { kind: "none" };
+      // A toggle's empty first line goes, as on the web, the cursor into its title: from there the toggle goes.
+      if (parent.type.name === "detailsContent" && empty) return { kind: "remove" };
+      return { kind: empty && emptyBoxAround($pos) !== undefined ? "plain" : "none" };
     }
     const inside = lastLineIn(doc, previous(path), $pos);
     previousPath = inside ?? previous(path);
@@ -269,11 +304,15 @@ export function backspaceEdit(schema: Schema, doc: PMNode, target: Target, json:
   }
   if (plan.kind === "plain") {
     if (found.node.type.name !== "detailsSummary") {
-      return { edit: { steps: [{ op: "replace", target: { path, type: found.node.type.name }, json: [paragraph] }], cursor: { path, offset: 0 } }, plan };
+      // The code block's place, or that of the columns, tabs or table around the line, takes an empty line.
+      const box = found.node.type.name === "codeBlock" ? undefined : emptyBoxAround($pos);
+      const node = box === undefined ? found.node : doc.nodeAt(box)!, place = box === undefined ? path : pathOf(doc, box);
+      return { edit: { steps: [{ op: "replace", target: { path: place, type: node.type.name }, json: [paragraph] }], cursor: { path: place, offset: 0 } }, plan };
     }
-    // The toggle's place takes its title as a paragraph, with what was typed, and its content's blocks after it.
+    // The toggle's place takes its title as a paragraph, with what was typed, and its content's blocks after it; of a
+    // toggle that holds nothing, only the line with the cursor is left.
     const toggle = $pos.parent, togglePath = path.slice(0, -1);
-    const blocks = dissolvedToggle(schema, toggle, typed.content);
+    const blocks = typed.content.size === 0 && holdsNothing(toggle, found.node) ? [paragraph] : dissolvedToggle(schema, toggle, typed.content);
     return { edit: { steps: [{ op: "replace", target: { path: togglePath, type: toggle.type.name }, json: blocks }], cursor: { path: togglePath, offset: 0 } }, plan };
   }
   if (plan.kind === "leave") {
