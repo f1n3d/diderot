@@ -984,7 +984,7 @@ checks = [
      lines_from("Vortabs" + stamp, 4) == [("paragraph", word + kind + stamp) for kind in ("tabs", "table") for word in ("Vor", "Statt")]),
     (E + "test129_TypingGoesOnThroughReturn", "Typing through Return: the paragraphs Eins, Zwei and Drei" + stamp + " (Backspace and an x at its end), the items Punkt and Noch" + stamp + ", Bauch" + stamp + " in the toggle Kopf" + stamp,
      lines_from("Eins" + stamp, 3) == [("paragraph", "Eins" + stamp), ("paragraph", "Zwei" + stamp), ("paragraph", "Drei" + stamp[:-1] + "x")]
-     and [block_text_of(i) for i in bullet_items if stamp in block_text_of(i) and block_text_of(i)[:4] in ("Punk", "Noch")] == ["Punkt" + stamp, "Noch" + stamp]
+     and [t for t in map(block_text_of, bullet_items) if t.startswith(("Punkt" + stamp, "Noch" + stamp))] == ["Punkt" + stamp, "Noch" + stamp]
      and [[block_text_of(c) for c in b.get("content", [])] for b in doc.get("content", []) if b.get("type") == "details" and ("Kopf" + stamp) in block_text_of(b)] == [["Kopf" + stamp, "Bauch" + stamp]]),
     (E + "test94_MarkdownMarksTurnLines", "Markdown: a bullet item Mdliste" + stamp + ", typed in one go with its mark",
      any(block_text_of(i) == "Mdliste" + stamp for i in bullet_items)),
