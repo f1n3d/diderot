@@ -16,6 +16,8 @@ struct WebEditorView: View {
     private let storeID: UUID
     /// Made once: built in `init`, a page and its store came anew on every pass of the page view while the editor showed.
     @State private var parts = Once<Parts>()
+    /// The server's home page while the editor loads (`open`).
+    @State private var homePage: WebPage?
     @State private var phase = Phase.loading
     /// Counts "Try Again": each one loads the editor anew.
     @State private var attempt = 0
@@ -56,6 +58,7 @@ struct WebEditorView: View {
         NavigationStack {
             WebView(webPage)
                 .opacity(isReady ? 1 : 0)
+                .background { if let homePage { EngineHost(page: homePage) } }
                 .overlay {
                     switch phase {
                     case .loading: ProgressView("Loading editor…")
@@ -106,7 +109,11 @@ struct WebEditorView: View {
         if let cookie = HTTPCookie.docmostAuth(token: token, serverURL: serverURL) {
             await dataStore.httpCookieStore.setCookie(cookie)
         }
-        try await Self.open(ContentLinkRouter.webPageURL(server: serverURL, slugId: page.slugId ?? page.id), home: serverURL, in: webPage)
+        let home = WebViews.webEditor(server: serverURL, store: storeID).page
+        homePage = home
+        defer { homePage = nil }
+        try await Self.open(ContentLinkRouter.webPageURL(server: serverURL, slugId: page.slugId ?? page.id), in: webPage,
+                            home: serverURL, in: home)
     }
 
     /// A load the editor's limit stopped (`WebNavigationLimit`): the server sent it to another address, such as a
@@ -132,15 +139,17 @@ struct WebEditorView: View {
         return error
     }
 
-    /// Loads the server's home page and then the page into the editor's web page. Throws why a load failed (offline,
-    /// the server unreachable or redirecting elsewhere): the sheet says so, as WebKit draws nothing for a load that
-    /// never began.
-    static func open(_ pageURL: URL, home: URL, in webPage: WebPage) async throws {
+    /// Loads the server's home page out of sight and then the page into the editor's web page. Throws why a load failed
+    /// (offline, the server unreachable or redirecting elsewhere): the sheet says so, as WebKit draws nothing for a load
+    /// that never began.
+    static func open(_ pageURL: URL, in webPage: WebPage, home: URL, in homePage: WebPage) async throws {
         // The web client's page view crashes while its user cache `localStorage.currentUser` is empty (first load);
-        // the home page fills it, once it has asked the server who's signed in.
-        webPage.load(URLRequest(url: home))
-        try await loaded(webPage)
-        _ = try? await webPage.callJavaScript(userCachedScript)
+        // the home page fills it, once it has asked the server who's signed in. In a web page of its own with the same
+        // store: loading the page over it stops the requests the client still has running, to which it answers by
+        // reloading the home page, and that took the page's place (seen on Docmost 0.98.2 on December 22, 2026).
+        homePage.load(URLRequest(url: home))
+        try await loaded(homePage)
+        _ = try? await homePage.callJavaScript(userCachedScript)
         // Closing the editor cancels this task, also mid-wait; don't open the page then.
         try Task.checkCancellation()
         webPage.load(URLRequest(url: pageURL))
