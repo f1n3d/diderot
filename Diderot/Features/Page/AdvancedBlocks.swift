@@ -115,7 +115,7 @@ struct SyncedBlockNodeView: View {
                             Task { await model.unsyncSource(ref) }
                         }
                         Button("Delete Synced Block", systemImage: "trash", role: .destructive) { confirmsDelete = true }
-                        ContainerActions(model: model, path: ref.path)
+                        Section { ContainerActions(model: model, path: ref.path) }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .padding(4)
@@ -189,7 +189,7 @@ struct SyncedReferenceNodeView: View {
                             Task { await model.delete(ref) }
                         }
                         .disabled(isUnsyncing)
-                        ContainerActions(model: model, path: ref.path)
+                        Section { ContainerActions(model: model, path: ref.path) }
                     } label: {
                         Image(systemName: "ellipsis.circle")
                             .padding(4)

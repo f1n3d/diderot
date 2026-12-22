@@ -114,12 +114,13 @@ struct ContainerActions: View {
     var body: some View {
         ForEach(model.containersWithoutCursor(around: path), id: \.path) { ref in
             let container = BlockContainer(ref.type)
-            Section {
-                Menu {
-                    ContainerButtons(model: model, ref: ref, then: then)
-                } label: {
-                    Label { Text(container.title) } icon: { Image(systemName: container.symbol) }
-                }
+            Menu {
+                ContainerButtons(model: model, ref: ref, then: then)
+            } label: {
+                Label { Text(container.title) } icon: { Image(systemName: container.symbol) }
+                    // In the editor's form a menu takes taps on its label only, not on its whole row as a button does.
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
             }
         }
     }
