@@ -1,0 +1,40 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 6c65eb7d57e207a8cd1f2a2ae3bb99507c405cef..043a9e4a01b4267c43b4b0a46f051c1fa2eb411d 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -1485,6 +1485,7 @@ function removeRow(tr, { map, table, tableStart }, row) {
+ 				rowspan: attrs.rowspan - 1
+ 			});
+ 			col += attrs.colspan - 1;
++			index += attrs.colspan - 1;
+ 		} else if (row < map.height && pos == map.map[index + map.width]) {
+ 			const cell = table.nodeAt(pos);
+ 			const attrs = cell.attrs;
+@@ -1495,6 +1496,7 @@ function removeRow(tr, { map, table, tableStart }, row) {
+ 			const newPos = map.positionAt(row + 1, col, table);
+ 			tr.insert(tr.mapping.slice(mapFrom).map(tableStart + newPos), copy);
+ 			col += attrs.colspan - 1;
++			index += attrs.colspan - 1;
+ 		}
+ 	}
+ }
+diff --git a/dist/index.js b/dist/index.js
+index 5b4ac25594ba5722409332b1e5c812f108c9bf11..dbd02347741bac402cafd881366102ac0a8814af 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1485,6 +1485,7 @@ function removeRow(tr, { map, table, tableStart }, row) {
+ 				rowspan: attrs.rowspan - 1
+ 			});
+ 			col += attrs.colspan - 1;
++			index += attrs.colspan - 1;
+ 		} else if (row < map.height && pos == map.map[index + map.width]) {
+ 			const cell = table.nodeAt(pos);
+ 			const attrs = cell.attrs;
+@@ -1495,6 +1496,7 @@ function removeRow(tr, { map, table, tableStart }, row) {
+ 			const newPos = map.positionAt(row + 1, col, table);
+ 			tr.insert(tr.mapping.slice(mapFrom).map(tableStart + newPos), copy);
+ 			col += attrs.colspan - 1;
++			index += attrs.colspan - 1;
+ 		}
+ 	}
+ }
