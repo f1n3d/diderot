@@ -38,27 +38,36 @@ fi
 # The tests that run decide on the test data and the server checks too (Tools/uitest_checks.py).
 export ONLY="${ONLY:-}"
 
-# One UI run at a time on this Mac, from any checkout: two share the simulator and the dev instance, and each deletes
-# the other's test page. A lock left by a run that was killed goes with the next run.
-LOCK="${TMPDIR:-/tmp}/diderot-uitests.lock"
-if ! mkdir "$LOCK" 2> /dev/null; then
-  HOLDER=$(cat "$LOCK/pid" 2> /dev/null || true)
-  if [ -n "$HOLDER" ] && kill -0 "$HOLDER" 2> /dev/null; then
-    echo "A UI run is going already (PID $HOLDER): one at a time" >&2
-    exit 1
-  fi
-  rm -rf "$LOCK" && mkdir "$LOCK"
-fi
-echo $$ > "$LOCK/pid"
 # What runs beside the script ends with it, however it ends.
 cleanup() {
   # Waited for once ended: bash then doesn't print the job's whole text as "Terminated".
   for job in "${KEYBOARD_KEEPER:-}" "${WATCHDOG:-}"; do [ -z "$job" ] || { kill "$job"; wait "$job"; } 2> /dev/null || true; done
   [ -z "${COLLEAGUE:-}" ] || rm -rf "$COLLEAGUE"
-  rm -rf "$LOCK"
+  [ -z "${LOCKS[*]-}" ] || rm -rf "${LOCKS[@]}"
 }
 trap cleanup EXIT
-# The whole suite takes over an hour: the Mac doesn't go to sleep meanwhile.
+
+# take <lock> <what>: ends the run if another one has it. Two runs at once need a checkout (their results and builds), a
+# server (each deletes the other's test page) and a simulator each. A lock left by a run that was killed goes with the
+# next run.
+LOCKS=()
+take() {
+  local holder
+  if ! mkdir "$1" 2> /dev/null; then
+    holder=$(cat "$1/pid" 2> /dev/null || true)
+    if [ -n "$holder" ] && kill -0 "$holder" 2> /dev/null; then
+      echo "A UI run is using $2 already (PID $holder)" >&2
+      exit 1
+    fi
+    rm -rf "$1" && mkdir "$1"
+  fi
+  LOCKS+=("$1")
+  echo $$ > "$1/pid"
+}
+take Tools/.cache/uitests.lock "this checkout"
+take "${TMPDIR:-/tmp}/diderot-uitests-port-${PORT:-3000}.lock" "the server on port ${PORT:-3000}"
+
+# The whole suite takes over an hour (95 minutes on December 22, 2026, before its waits got shorter): the Mac doesn't go to sleep meanwhile.
 caffeinate -i -w $$ &
 
 [ $# -eq 0 ] || { echo "run-uitests.sh takes no page ID any more: it makes the test page anew (see its head)" >&2; exit 1; }
@@ -78,10 +87,12 @@ if [ -n "${UDID:-}" ]; then
   DEFAULT_SERVER="http://$(scutil --get LocalHostName).local:$PORT"
   # Second address of the same dev instance for the server-switch test (the device reaches it via the LAN address).
   ALT_SERVER="http://$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1):$PORT"
+  take "${TMPDIR:-/tmp}/diderot-uitests-$UDID.lock" "this device"
 else
   DEFAULT_SERVER="$DOCMOST_SEED_URL"
   ALT_SERVER="http://127.0.0.1:$PORT"
   UDID=$(Tools/simulator-udid.py "$DEVICE")
+  take "${TMPDIR:-/tmp}/diderot-uitests-$UDID.lock" "the simulator $DEVICE"
   # The simulator's on-screen keyboard stays up while a test types. With automatic minimization on, as the test
   # simulator had it on November 18, 2026, the keyboard folds away once XCUITest's keys arrive (they count as a
   # hardware keyboard's) and comes back a moment later, or not until the app starts again: a tap on a text field brings
@@ -170,7 +181,7 @@ RUN_OUTPUT="Tools/.cache/uitests-output.log"
 # The runner is a process on the Mac in the simulator only.
 (seen=0 gone=0
  while kill -0 $$ 2> /dev/null && perl -e 'sleep 5'; do
-   if pgrep -f DiderotUITests-Runner > /dev/null; then seen=1 gone=0
+   if pgrep -f "$UDID.*DiderotUITests-Runner" > /dev/null; then seen=1 gone=0
    elif [ "$seen" = 1 ]; then
      gone=$((gone + 5))
      if [ "$gone" -ge 90 ]; then
