@@ -84,7 +84,10 @@ import XCTest
         let plus = app.buttons["space-new-page"]
         XCTAssertTrue(plus.appears(within: 10), "“+” missing")
         let switcher = app.segmentedControls.firstMatch
-        XCTAssertEqual(plus.frame.midY, switcher.frame.midY, accuracy: 4, "“+” isn't beside “Hierarchy | Recent”")
+        // Once the space has slid in and its rows have their place.
+        let beside = NSPredicate { _, _ in abs(plus.frame.midY - switcher.frame.midY) <= 4 }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: beside, object: nil)], timeout: 5), .completed,
+                       "“+” isn't beside “Hierarchy | Recent”: \(plus.frame), \(switcher.frame)")
         if UIDevice.current.userInterfaceIdiom == .phone {
             XCTAssertTrue(searchTab.goes(within: 5), "The Search tab still shows in the space")
         } else {

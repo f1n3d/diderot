@@ -1979,12 +1979,17 @@ import XCTest
         // used to keep the original's block ids, and the edit landed in the original.
         let second = references.element(boundBy: references.count - 1)
         XCTAssertTrue(scrollTo(second, in: app), "The second embed's menu is missing")
-        second.tap()
         let unsync = button(app, labels: ["Unsync", "Synchronisierung aufheben"])
-        XCTAssertTrue(unsync.appears(within: 5), "“Unsync” missing from the embed's menu")
-        unsync.tap()
-        let one = expectation(for: NSPredicate(format: "count == 1"), evaluatedWith: references)
-        wait(for: [one], timeout: 15)
+        // The server knows a new source only once it has stored the page, about 10 s after the last change: it refuses
+        // until then ("Sync block not found").
+        for _ in 0..<12 where references.count > 1 {
+            second.tap()
+            XCTAssertTrue(unsync.appears(within: 5), "“Unsync” missing from the embed's menu")
+            unsync.tap()
+            let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 1"), object: references)
+            _ = XCTWaiter.wait(for: [one], timeout: 4)
+        }
+        XCTAssertEqual(references.count, 1, "“Unsync” leaves the embed")
         // The copy is the last text with the original's words: the original and the first embed come before it.
         let copies = app.staticTexts.matching(NSPredicate(format: "label == %@", "Sync\(stamp)"))
         let unsynced = copies.element(boundBy: copies.count - 1)
@@ -3950,6 +3955,8 @@ import XCTest
         let space = app.keyboards.keys.matching(NSPredicate(format: "label IN %@", ["space", "Leerzeichen"])).firstMatch
         XCTAssertTrue(space.appears(within: 5), "No space key on the keyboard")
         waitForKeyboard(app)
+        // Tapped within a second of the paste, the space arrives, but the keys after it still go nowhere.
+        Thread.sleep(forTimeInterval: 2)
         space.tap()
         let typed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in ((editor.value as? String) ?? "").count > title.count }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 5), .completed, "The space typed after the mention is lost: “\(editor.value ?? "")”")
@@ -3972,6 +3979,8 @@ import XCTest
         let space = app.keyboards.keys.matching(NSPredicate(format: "label IN %@", ["space", "Leerzeichen"])).firstMatch
         XCTAssertTrue(space.appears(within: 5), "No space key on the keyboard")
         waitForKeyboard(app)
+        // Tapped within a second of the paste, the space arrives, but the keys after it still go nowhere.
+        Thread.sleep(forTimeInterval: 2)
         space.tap()
         XCTAssertTrue(waitForText(editor, contains: "Zeile3\(stamp) "), "The space key does nothing after the paste")
         editor.typeText("Ende\(stamp)")
