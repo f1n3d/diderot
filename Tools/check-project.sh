@@ -38,6 +38,7 @@ fi
 # A UI test in no area runs only with the whole suite.
 python3 Tools/uitest_areas.py --check
 python3 Tools/test_uitest_areas.py -q
+python3 Tools/test_uitest_checks.py -q
 
 # On a command line, ps shows a password or token to every user of the Mac: a token in a header, .env read by the
 # shell (which also expands $ in it), or the app's sign-in as devicectl's JSON. (The brackets keep this line out.)
