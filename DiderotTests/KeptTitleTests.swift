@@ -211,6 +211,39 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A kept title the app sent on its own (back online) no longer waits on its open page, which loads again: it still
+        /// said "Not sent yet", and leaving the field, untouched, sent it once more, over a colleague's later rename.
+        @Test func aTitleTheAppSentLaterDoesntGoAgain() async throws {
+            let session = try await sessionOnA()
+            defer { UnsentChanges.removeAll(server: a) }
+            let onA = try #require(session.ready)
+            func page(_ title: String) throws -> Page {
+                try JSONDecoder().decode(Page.self, from: Data(#"{"id": "p1", "title": "\#(title)", "spaceId": "s1"}"#.utf8))
+            }
+            let edit = PageTitleEdit()
+            edit.text = "Plan"
+            StubURLProtocol.offline.withLock { $0 = true }
+            await edit.commit(try page("Alt"), in: onA, session: session, changes: ContentChanges(), sent: {}) { _ in }?.value
+            StubURLProtocol.offline.withLock { $0 = false }
+            #expect(edit.unsent == "Plan")
+
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "p1", "title": "Plan"}}"# }
+            defer { StubURLProtocol.body.withLock { $0 = nil } }
+            #expect(await session.sendUnsentTitles().spaces == ["s1"])
+            func showUnsent() async throws -> Bool {
+                await edit.showUnsent(of: try page("Alt"), consented: nil, typing: { true }, isOffline: { false },
+                                      session: session, changes: ContentChanges()) { _ in }
+            }
+            #expect(try await showUnsent(), "the page loads again")
+            #expect(edit.unsent == nil)
+            #expect(try await !showUnsent(), "once")
+            let renamed = try page("Von der Kollegin")
+            edit.show(renamed, typing: true)
+            #expect(edit.text == "Von der Kollegin")
+            #expect(edit.commit(renamed, in: onA, session: session, changes: ContentChanges(), sent: {}) { _ in } == nil, "nothing goes over it")
+            await removeCaches()
+        }
+
         /// The title the page loaded with, typed back while a rename is on its way, goes after it: skipped as unchanged,
         /// the rename's late answer left the page with the title the field no longer showed.
         @Test(.timeLimit(.minutes(1))) func theLoadedTitleTypedBackGoesAfterARenameOnItsWay() async throws {
