@@ -60,6 +60,8 @@ struct BaseRowDetailSheet: View {
                 }
             }
         }
+        .onChange(of: rowId, initial: true) { model.openRowId = rowId }
+        .onDisappear { if model.openRowId == rowId { model.openRowId = nil } }
         // Outside the navigation: a picker opened over the fields doesn't stop a file's download.
         .keepsDownloads()
         .presentationDetents([.medium, .large])
@@ -230,7 +232,7 @@ private struct BaseTitleField: View {
                 .onChange(of: draft.text) { old, text in
                     // Titles are single-line: Return ends the input instead of adding a line break (`SingleLineInput`),
                     // only while the user types.
-                    guard focused, let taken = SingleLineInput.taking(text, after: old) else { return }
+                    guard focused, draft.isTyped, let taken = SingleLineInput.taking(text, after: old) else { return }
                     draft.text = taken.text
                     if taken.endsInput { focused = false }
                 }

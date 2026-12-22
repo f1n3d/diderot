@@ -131,6 +131,9 @@ struct BaseFieldRow: View {
 struct BaseDraft {
     var text = ""
     var original = ""
+
+    /// Whether it differs from the value it started from.
+    var isTyped: Bool { text != original }
 }
 
 /// What a database input's typed text saves as.
@@ -171,7 +174,9 @@ private struct BaseDraftModifier: ViewModifier {
                 if !isFocused { commit() }
             }
             .onChange(of: stored) { _, _ in
-                guard !focused else { return }
+                // Once typed in, the input wins. Until then it takes the newer value, also with the cursor in it: the next
+                // letter saved the older one over it.
+                guard !focused || !draft.isTyped else { return }
                 showStored()
             }
             .onDisappear(perform: commit)
@@ -188,7 +193,7 @@ private struct BaseDraftModifier: ViewModifier {
     }
 
     private func commit() {
-        guard draft.text != draft.original else { return }
+        guard draft.isTyped else { return }
         switch value(draft.text) {
         case .invalid(let message):
             draft.text = draft.original
@@ -264,7 +269,7 @@ struct BaseTextFieldEditor: View {
         }
         .onChange(of: draft.text) { old, text in
             // Text is single-line but wraps: Return ends the input (`SingleLineInput`), only while the user types.
-            guard kind == .text, focused, let taken = SingleLineInput.taking(text, after: old) else { return }
+            guard kind == .text, focused, draft.isTyped, let taken = SingleLineInput.taking(text, after: old) else { return }
             draft.text = taken.text
             if taken.endsInput { focused = false }
         }
