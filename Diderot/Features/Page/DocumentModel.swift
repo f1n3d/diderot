@@ -2752,6 +2752,12 @@ final class DocumentModel {
         report(await engine.setAttributes(.path(itemPath, type: item.type), attributes: ["checked": .bool(!(item.bool("checked") ?? false))]))
     }
 
+    /// What the bar's trash takes now (`PMNode.trashPath`): the active block or one around it; nil where nothing would go.
+    var trashTarget: NodeRef? {
+        guard let active, let path = document.trashPath(for: active.ref.path, isEmpty: activeText.characters.isEmpty) else { return nil }
+        return path == active.ref.path ? active.ref : node(at: path).map { NodeRef(path: path, node: $0) }
+    }
+
     func delete(_ ref: NodeRef) async {
         guard let engine else { return }
         // Otherwise a pending commit would write into the deleted block and show an error.

@@ -34,6 +34,11 @@ const toggle = (open: boolean, title: string, ...content: JSONContent[]): JSONCo
   content: [{ type: "detailsSummary", content: text(title) }, { type: "detailsContent", content }],
 });
 const code = (value = ""): JSONContent => ({ type: "codeBlock", ...(value ? { content: text(value) } : {}) });
+const columns = (...each: JSONContent[][]): JSONContent => ({ type: "columns", content: each.map((content) => ({ type: "column", content })) });
+const tabs = (...each: [string, ...JSONContent[]][]): JSONContent => ({ type: "tabs", content: each.map(([label, ...content], index) => ({
+  type: "tab", attrs: { id: `t${index}` }, content: [{ type: "tabLabel", content: text(label) }, { type: "tabPanel", content }],
+})) });
+const table = (...cells: JSONContent[]): JSONContent => ({ type: "table", content: [{ type: "tableRow", content: cells.map((cell) => ({ type: "tableCell", content: [cell] })) }] });
 const image: JSONContent = { type: "image", attrs: { src: "/a.png" } };
 const divider: JSONContent = { type: "horizontalRule" };
 const page = (...content: JSONContent[]) => PMNode.fromJSON(schema, { type: "doc", content });
@@ -286,6 +291,41 @@ expect("a callout's empty first line with more below", "nothing", backspace(page
 expect("a toggle's title dissolves the toggle", "Vor Titel Eins Zwei Nach @1:0",
   backspace(page(paragraph("v", "Vor"), toggle(true, "Titel", paragraph("a", "Eins"), paragraph("b", "Zwei")), paragraph("n", "Nach")), [1, 0]));
 expect("…an empty title too", "∅ Eins @0:0", backspace(page(toggle(false, "", paragraph("a", "Eins"))), [0, 0]));
+// A toggle's empty first line goes, as on the web (the app puts the cursor into the title), and then the toggle from its
+// title: of one that holds nothing, only the line with the cursor is left.
+const betweenLines = (content: JSONContent) => page(paragraph("v", "Vor"), content, paragraph("n", "Nach"));
+expect("a toggle's only line, empty", "Vor details(>Titel, detailsContent()) Nach", backspace(betweenLines(toggle(true, "Titel", paragraph("a"))), [1, 1, 0]));
+expect("a toggle's empty first line above another", "Vor details(>Titel, detailsContent(Zwei)) Nach",
+  backspace(betweenLines(toggle(true, "Titel", paragraph("a"), paragraph("b", "Zwei"))), [1, 1, 0]));
+expect("the empty title of a toggle without content", "Vor ∅ Nach @1:0", backspace(betweenLines(toggle(true, "")), [1, 0]));
+expect("the empty title of a toggle that holds nothing", "Vor ∅ Nach @1:0", backspace(betweenLines(toggle(true, "", paragraph("a"))), [1, 0]));
+expect("…of one that holds an image", "Vor ∅ image Nach @1:0", backspace(betweenLines(toggle(true, "", image)), [1, 0]));
+
+// Columns, tabs and a table that hold nothing go from any of their lines, an empty line in their place: no key got rid of
+// them. With text, an image or a renamed tab, the key does nothing there, as on the web.
+const empty = (id: string) => paragraph(id);
+expect("columns that hold nothing", "Vor ∅ Nach @1:0", backspace(betweenLines(columns([empty("a")], [empty("b")])), [1, 0, 0]));
+expect("…from the second", "Vor ∅ Nach @1:0", backspace(betweenLines(columns([empty("a")], [empty("b")])), [1, 1, 0]));
+expect("…with empty lines, a list and a toggle", "Vor ∅ Nach @1:0",
+  backspace(betweenLines(columns([empty("a"), empty("b")], [list(item(empty("c"))), toggle(true, "", empty("d"))])), [1, 0, 0]));
+expect("an empty column beside one with text", "nothing", backspace(betweenLines(columns([empty("a")], [paragraph("b", "B")])), [1, 0, 0]));
+expect("an empty column beside one with an image", "nothing", backspace(betweenLines(columns([empty("a")], [image])), [1, 0, 0]));
+expect("a column's line with text", "nothing", backspace(betweenLines(columns([paragraph("a", "A")], [empty("b")])), [1, 0, 0]));
+expect("an empty list in columns: the line leaves the list first", "Vor columns(column(∅), column(∅)) Nach @1.0.0:0",
+  backspace(betweenLines(columns([list(item(empty("a")))], [empty("b")])), [1, 0, 0, 0, 0]));
+expect("tabs that hold nothing", "Vor ∅ Nach @1:0", backspace(betweenLines(tabs(["Tab 1", empty("a")], ["Tab 2", empty("b")])), [1, 0, 1, 0]));
+expect("…from the second", "Vor ∅ Nach @1:0", backspace(betweenLines(tabs(["Tab 1", empty("a")], ["Tab 2", empty("b")])), [1, 1, 1, 0]));
+expect("an empty tab before one with text", "nothing", backspace(betweenLines(tabs(["Tab 1", empty("a")], ["Tab 2", paragraph("b", "B")])), [1, 0, 1, 0]));
+expect("empty tabs, one renamed", "nothing", backspace(betweenLines(tabs(["Tab 1", empty("a")], ["Notizen", empty("b")])), [1, 0, 1, 0]));
+expect("a table that holds nothing", "Vor ∅ Nach @1:0", backspace(betweenLines(table(empty("a"), empty("b"))), [1, 0, 1, 0]));
+expect("…in a callout", "Vor callout(∅) Nach @1.0:0", backspace(betweenLines(callout(table(empty("a"), empty("b")))), [1, 0, 0, 0, 0]));
+expect("an empty cell beside one with text", "nothing", backspace(betweenLines(table(empty("a"), paragraph("b", "B"))), [1, 0, 0, 0]));
+expect("a synced block that holds nothing stays: other pages may show it", "nothing",
+  backspace(betweenLines({ type: "transclusionSource", attrs: { id: "s" }, content: [empty("a")] }), [1, 0]));
+// Asked ahead for a line emptied since: the engine still holds its text, which doesn't count, unlike another column's.
+expect("what Backspace does, asked ahead", [{ kind: "plain" }, { kind: "none" }],
+  [true, false].map((emptied) => backspacePlan(betweenLines(columns([paragraph("a", "A")], [empty("b")])), { id: "a" }, emptied)));
+expect("…beside a column with text", { kind: "none" }, backspacePlan(betweenLines(columns([paragraph("a", "A")], [paragraph("b", "B")])), { id: "a" }, true));
 
 // An empty code block becomes a paragraph where it is, as on the web; with code, the key is the text view's.
 expect("an empty code block", "Vor ∅ Nach @1:0", backspace(page(paragraph("v", "Vor"), code(), paragraph("n", "Nach")), [1]));

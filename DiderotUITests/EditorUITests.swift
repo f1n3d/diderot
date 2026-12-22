@@ -3095,6 +3095,68 @@ import XCTest
         finishEditing(app)
     }
 
+    /// A block that holds nothing goes by the bar's trash, which names it, and by Backspace, which leaves an empty line in its
+    /// place: a toggle (also from its content, which sends the cursor to its title), columns (from the line below, which
+    /// sends it into the last one), tabs and a table. The trash deleted the line with the cursor, which came back at once,
+    /// and Backspace did nothing. The script checks that only the lines typed before and after them are on the page.
+    func test126_EmptyBlocksGoByTrashAndBackspace() throws {
+        try requireDocmost097()
+        let app = launchPage()
+        var editor = appendParagraph(app)
+        for (kind, id, question) in [
+            ("toggle", "block-toggle", ["Delete this toggle?", "Diesen aufklappbaren Block löschen?"]),
+            ("columns", "columns-2", ["Delete these columns and their content?", "Diese Spalten samt Inhalt löschen?"]),
+            ("tabs", "tabs", ["Delete these tabs and their content?", "Diese Registerkarten samt Inhalt löschen?"]),
+            ("table", "block-table", ["Delete this table?", "Diese Tabelle löschen?"]),
+        ] {
+            let button = app.buttons["editor-\(kind)"]
+            func insert() {
+                editor.typeText("\n")
+                Thread.sleep(forTimeInterval: 1.2)
+                slash(app, kind, pick: id)
+                XCTAssertTrue(button.waitForExistence(timeout: 8), "The cursor isn't in the new \(kind)")
+                Thread.sleep(forTimeInterval: 0.8)
+            }
+            func backspace() {
+                activeEditor(app).typeText(XCUIKeyboardKey.delete.rawValue)
+                Thread.sleep(forTimeInterval: 1.2)
+            }
+            editor.typeText("Vor\(kind)\(stamp)")
+            insert()
+            tapToolbarButton(app, "editor-delete")
+            XCTAssertTrue(labeled(app, question).waitForExistence(timeout: 5), "The trash doesn't say that it deletes the \(kind)")
+            snapshot(app, "126-\(kind)-question")
+            confirmDelete(app)
+            XCTAssertTrue(app.textViews["active-editor"].waitForNonExistence(timeout: 8), "Editing goes on after the \(kind) is deleted")
+
+            editor = edit(app, blockContaining: "Vor\(kind)\(stamp)")
+            insert()
+            switch kind {
+            case "toggle":
+                activeEditor(app).typeText("\n")
+                Thread.sleep(forTimeInterval: 1.2)
+                backspace()
+                XCTAssertFalse(app.buttons["editor-block-type"].exists, "Backspace in the toggle's empty content doesn't go to its title")
+            case "columns":
+                _ = appendParagraph(app)
+                XCTAssertFalse(button.exists, "The new line isn't below the columns")
+                // Another empty line may stand in between: the page ends with one.
+                for _ in 0..<2 where !button.exists { backspace() }
+                XCTAssertTrue(button.exists, "Backspace below the columns doesn't go into them")
+            default: break
+            }
+            backspace()
+            XCTAssertTrue(button.waitForNonExistence(timeout: 5), "Backspace leaves the empty \(kind)")
+            editor = activeEditor(app, "No editor where the \(kind) stood")
+            editor.typeText("Statt\(kind)\(stamp)\n")
+            Thread.sleep(forTimeInterval: 1.2)
+            editor = activeEditor(app, "No editor after Return")
+            snapshot(app, "126-\(kind)-gone")
+        }
+        finishEditing(app)
+        waitForSync(app)
+    }
+
     /// The question of the bar's trash shows at the bar each time editing starts. From the third time on it came up at the
     /// top of the screen. Changes nothing on the page.
     func test127_TheBarAsksWhereItIsEachTime() {

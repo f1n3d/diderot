@@ -2638,6 +2638,21 @@ struct DocumentModelTests {
         #expect(model.active?.ref == NodeRef(path: [0], id: "n"))
     }
 
+    /// The bar's trash goes by what the editor shows, before it is saved: an empty line that is all a column holds stands
+    /// for the columns, one with a letter for itself.
+    @Test func theTrashGoesByWhatWasTyped() throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "a"])
+        let columns = PMNode(type: "columns", content: [PMNode(type: "column", content: [line]), PMNode(type: "column", content: [PMNode(type: "paragraph")])])
+        let model = try Self.model(FakeDocumentEngine(document: PMNode(type: "doc", content: [columns])))
+        #expect(model.trashTarget == nil)
+        model.activate(NodeRef(path: [0, 0, 0], node: line), node: line)
+        #expect(model.trashTarget == NodeRef(path: [0], node: columns))
+        #expect(model.trashTarget?.type == "columns")
+        model.activeText.append(AttributedString("x"))
+        model.activeTextChanged()
+        #expect(model.trashTarget == NodeRef(path: [0, 0, 0], id: "a"))
+    }
+
     /// Backspace in an empty line after a divider marks the divider first, as the web selects it, and the line stays with
     /// the keyboard: nothing goes to the engine. The next Backspace names it, the engine removes it, and the line, moved up
     /// into its place, stays the block being edited (Engine/tools/keys-check.ts).
