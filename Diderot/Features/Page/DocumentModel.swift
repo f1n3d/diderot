@@ -885,7 +885,8 @@ final class DocumentModel {
         case .block(let template):
             await convertWhileTyping(active, to: template, mark: mark)
         case .divider:
-            performBlock(.block(.divider), placement: .replaceOrAfter(active.ref))
+            // Waited for, as what is typed next goes into the line below it.
+            await insertBlocks([PMNode(type: "horizontalRule")], placement: .replaceOrAfter(active.ref), focus: .after)
         }
     }
 
@@ -2599,6 +2600,8 @@ final class DocumentModel {
                            restoring rest: AttributedString, at cut: Int,
                            send: (_ line: PMNode, _ base: PMNode?) async -> KeyResult) async -> EngineCursor? {
         session.adopt(shown)
+        // Not typed: taken in as such (`takeInTypedText`), the report of it that follows counted as input.
+        typedText = String(activeText.characters)
         session.cancelCommit()
 
         let inlines = Self.inlines(from: text, base: activeFont)
@@ -3147,6 +3150,8 @@ extension DocumentModel: EngineConnectionOwner {
 
     func connectionWritesInput() async {
         await heldKeys.typed()
+        // The engine takes its time: what still waits is saved with the line, not lost.
+        typeHeldKeys()
         await flush()
     }
 

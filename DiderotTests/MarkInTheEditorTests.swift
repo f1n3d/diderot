@@ -68,6 +68,30 @@ import DocmostKit
         #expect(editor.lines == ["Eins\u{2028}Zwei"])
     }
 
+    /// Return at a line's start, a letter right after it: the line above, empty now, isn't saved on its own 400 ms later. By
+    /// then its id is that of the line with the text, as on the web, and the late save emptied it.
+    @Test(.timeLimit(.minutes(1)), arguments: [0, 8]) func returnAtALinesStartSavesNothingLate(pace: Int) async throws {
+        let editor = try await Editor(PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Hallo")]))
+        defer { editor.close() }
+        editor.view.selectedRange = NSRange(location: 0, length: 0)
+        try await Task.sleep(for: .milliseconds(100))
+        try await editor.type("\nx", pace: pace)
+        await until { editor.view.text == "xHallo" }
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(editor.view.text == "xHallo")
+        #expect(!editor.engine.saved.contains { $0.string("id") == "a" }, "the line above was saved again")
+    }
+
+    /// "---" makes a divider, and what is typed on goes into the line below it.
+    @Test(.timeLimit(.minutes(1)), arguments: [0, 8]) func lettersAfterADividersMarkGoBelowIt(pace: Int) async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        try await editor.type("---abc", pace: pace)
+        await until { editor.view.text == "abc" }
+        #expect(editor.view.text == "abc")
+        #expect(editor.model.active?.ref.id == "below")
+    }
+
     /// Return before a mention and a line break: the letter for the new line goes in as soon as the text view shows
     /// it, not only once the wait for it ends (a second, `goesToAnotherLine`).
     @Test(.timeLimit(.minutes(1))) func aLineWithAMentionKeepsNoLetterWaiting() async throws {
@@ -212,7 +236,7 @@ import DocmostKit
             model.document.children.enumerated().map { $0.offset == model.active?.ref.path.first ? String(model.activeText.characters) : $0.element.plainText }
         }
 
-        private var answered = (enters: 0, backspaces: 0)
+        private var answered = (enters: 0, backspaces: 0, replaced: 0)
         private func answer() {
             var blocks = engine.document?.children ?? []
             if engine.enters.count > answered.enters, let enter = engine.enters.last {
@@ -229,6 +253,11 @@ import DocmostKit
                 blocks[index - 1] = PMNode(type: before.type, attrs: before.attrs, content: content.isEmpty ? nil : content)
                 blocks.remove(at: index)
                 engine.backspaceResult = .done(.join([index - 1]), cursor: EngineCursor(path: [index - 1], offset: at))
+            }
+            if engine.replacedWith.count > answered.replaced, let nodes = engine.replacedWith.last {
+                // In the first line's place, a paragraph below it.
+                answered.replaced += 1
+                blocks.replaceSubrange(0...0, with: nodes.map { $0.type == "paragraph" ? PMNode(type: "paragraph", attrs: ["id": "below"]) : $0 })
             }
             engine.document = PMNode(type: "doc", content: blocks)
         }

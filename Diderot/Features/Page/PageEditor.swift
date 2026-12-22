@@ -107,7 +107,7 @@ struct ActiveTextEditor: View {
                         return model.backspaceAtStart()
                     }
                     TextInputHooks.holdsKey = { [weak model] view, key in
-                        guard let model, view === model.editorTextView, model.active != nil else { return false }
+                        guard let model, view === model.editorTextView, model.active != nil || model.isSwitchingByTyping else { return false }
                         // Not with a keyboard that composes letters: the first of them would go in on its own.
                         let language = view.textInputMode?.primaryLanguage ?? ""
                         return !["ja", "zh", "yue", "ko"].contains { language.hasPrefix($0) } && model.heldKeys.take(key)
