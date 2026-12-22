@@ -4,6 +4,7 @@
 #   - Diderot.xcodeproj is what xcodegen makes of project.yml (on a Mac only: Tools/check-app.sh)
 #   - sheets, full-screen covers and popovers open links as the page does (`linkSheet` and its siblings)
 #   - the UI tests wait with their own `appears(within:)` and `goes(within:)`
+#   - every UI test is in one area (Tools/uitest_areas.py)
 #   - the dev tools keep passwords and tokens off command lines (Tools/dev_api.py), and its tests pass
 #   - the shell scripts pass shellcheck
 # Needs xcodegen and shellcheck (Homebrew); CI pins the shellcheck version this was last run with.
@@ -33,6 +34,9 @@ if grep -rnE '\.waitFor(Non)?Existence\(' DiderotUITests; then
   echo "Wait with appears(within:) or goes(within:) (DiderotUITests/UITestSupport.swift)." >&2
   exit 1
 fi
+
+# A UI test in no area runs only with the whole suite.
+python3 Tools/uitest_areas.py --check
 
 # On a command line, ps shows a password or token to every user of the Mac: a token in a header, .env read by the
 # shell (which also expands $ in it), or the app's sign-in as devicectl's JSON. (The brackets keep this line out.)
