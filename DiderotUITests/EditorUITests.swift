@@ -2794,6 +2794,46 @@ import XCTest
         waitForSync(app)
     }
 
+    /// "/" in a table cell puts the blocks a cell holds into it, as on the web: a formula after the line with text, the
+    /// subpages in place of an empty line. A divider, which no cell holds, goes below the table. A block selected in the
+    /// table's first row has its menu above the table's edge, which cuts off its cells. The script checks the cells and
+    /// what follows the table ("Fixture: Zellenmenü", made anew each run by Tools/run-uitests.sh).
+    func test125_SlashInATableCell() throws {
+        let page = environment["DOCMOST_UITEST_CELL_PAGE"] ?? ""
+        try XCTSkipIf(page.isEmpty, "No page for the slash menu in a table cell (Tools/run-uitests.sh)")
+        let app = launchScriptPage(page)
+        edit(app, blockContaining: "Zelle\(stamp)").typeText(" ")
+        slash(app, "matheb", pick: "math-block")
+        let latex = element(app, "math-latex")
+        XCTAssertTrue(latex.waitForExistence(timeout: 5), "The formula's sheet doesn't open")
+        latex.typeText("x^2")
+        app.buttons["math-apply"].tap()
+        _ = editorAfterSheet(app, closing: latex)
+        let formula = app.descendants(matching: .any).matching(identifier: "math-block").firstMatch
+        XCTAssertTrue(formula.waitForExistence(timeout: 8), "The formula isn't on the page")
+
+        edit(app, blockContaining: "Liste\(stamp)").typeText("\n")
+        Thread.sleep(forTimeInterval: 1.2)
+        slash(app, "unterseit", pick: "subpages")
+        _ = activeEditor(app, "No line after the subpages in the cell")
+        Thread.sleep(forTimeInterval: 1.0)
+        snapshot(app, "125-cells")
+        slash(app, "trenn", pick: "block-divider")
+        let divider = app.descendants(matching: .any).matching(identifier: "divider").firstMatch
+        XCTAssertTrue(divider.waitForExistence(timeout: 8), "The divider isn't on the page")
+        if app.textViews["active-editor"].exists { finishEditing(app) }
+        let headings = app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Subpages", "Unterseiten"]))
+        XCTAssertTrue(scrollTo(headings.firstMatch, in: app), "The subpages in the cell are out of sight")
+        headings.firstMatch.tap()
+        let copy = app.buttons["subpages-duplicate"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 5), "A tap on the subpages in the cell shows no menu")
+        snapshot(app, "125-menu")
+        copy.tap()
+        let doubled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: headings)
+        XCTAssertEqual(XCTWaiter().wait(for: [doubled], timeout: 10), .completed, "The menu of the subpages in the first row can't be tapped")
+        waitForSync(app)
+    }
+
     /// A divider, a page break, page lists, link and integration cards, SharePoint blocks and an embedded database have
     /// the web's menus, as files and embeds (test120): a tap selects one (a page list by a tap beside its
     /// pages, a divider by one in the space above its line too) and ends editing, and the menu shows over it. The

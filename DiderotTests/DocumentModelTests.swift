@@ -1451,6 +1451,55 @@ struct DocumentModelTests {
         #expect((found == nil) == (model.errorMessage != nil))
     }
 
+    /// "/" in a table cell puts a block into the cell when a cell holds it, in an empty line's place or after a line with
+    /// text, and below the table when it doesn't (a divider), or when it is a table, which a callout in a cell would hold.
+    /// Every block but text went below the table.
+    @Test(.timeLimit(.minutes(1)), arguments: ["", "Text "]) func slashInACellPutsABlockThereWhereItFits(typed: String) async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "c"], content: typed.isEmpty ? [] : [PMNode(type: "text", text: typed)])
+        let table = PMNode(type: "table", content: [PMNode(type: "tableRow", content: [PMNode(type: "tableCell", content: [line])])])
+        func slash(_ command: InsertCommand) async throws -> FakeDocumentEngine {
+            let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [table]))
+            engine.fitting = { place, nodes in place.target != .id("c") || nodes.allSatisfy { ["paragraph", "subpages", "table"].contains($0.type) } }
+            let model = try Self.model(engine)
+            model.activate(NodeRef(path: [0, 0, 0, 0], node: line), node: line)
+            while model.answers == nil { try await Task.sleep(for: .milliseconds(10)) }
+            model.activeText.append(AttributedString("/"))
+            model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.endIndex)
+            model.activeTextChanged()
+            #expect(model.insertMatches.contains(command))
+            model.perform(command)
+            while engine.inserted.isEmpty && engine.replacedWith.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+            return engine
+        }
+        let fitting = try await slash(.subpages)
+        #expect((typed.isEmpty ? fitting.replacedWith.first : fitting.inserted.map(\.node))?.map(\.type) == ["subpages", "paragraph"])
+        #expect(typed.isEmpty || fitting.inserted.first?.target == .id("c"))
+        for (command, type) in [(InsertCommand.block(.divider), "horizontalRule"), (.block(.table), "table")] {
+            let below = try await slash(command)
+            #expect(below.inserted.first?.node.type == type && below.inserted.first?.target == .path([0], type: "table"))
+        }
+    }
+
+    /// An upload started with "/" whose line is gone when it finishes, such as the row of its cell, goes beside the block
+    /// that held the line; it went to the page's end. Where the footnotes are at that place now, it goes before them.
+    @Test(arguments: [false, true]) func uploadWhoseLineIsGoneStaysThere(footnotes: Bool) async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "c"]), end = PMNode(type: "paragraph", attrs: ["id": "e"], content: [PMNode(type: "text", text: "Ende")])
+        func table(_ cell: [PMNode]) -> PMNode { PMNode(type: "table", content: [PMNode(type: "tableRow", content: [PMNode(type: "tableCell", content: cell)])]) }
+        let notes = PMNode(type: "footnotes", content: [PMNode(type: "footnote", content: [PMNode(type: "paragraph")])])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: footnotes ? [end, line, notes] : [table([line]), end]))
+        let model = try Self.model(engine)
+        model.requestMedia(.images, placement: .replaceOrAfter(NodeRef(path: footnotes ? [1] : [0, 0, 0, 0], node: line)))
+        let target = model.takeMediaTarget()
+        let after = footnotes ? [end, notes] : [table([PMNode(type: "paragraph", attrs: ["id": "n"])]), end]
+        engine.sendDocument(PMNode(type: "doc", content: after))
+        await until { model.document.children == after }
+
+        await model.insertUploads([Attachment(id: "i", fileName: "i.png", mimeType: "image/png")], to: target)
+
+        #expect(engine.inserted.map(\.target) == [footnotes ? nil : .path([0], type: "table")])
+        #expect(engine.inserted.map(\.position) == [.after])
+    }
+
     /// "/Database" where a database doesn't fit creates no database page on the server (it did, before its block
     /// failed to go in) and says why.
     @Test(.timeLimit(.minutes(1))) func databaseIsCreatedOnlyWhereItFits() async throws {

@@ -617,6 +617,8 @@ struct TableNodeView: View {
     let model: DocumentModel
     let node: PMNode
     let ref: NodeRef
+    /// In a table around this one, which shows the menu then: it would cut it off here.
+    @Environment(\.isInTable) private var isNested
 
     var body: some View {
         let grid = TableGrid(table: node)
@@ -631,7 +633,32 @@ struct TableNodeView: View {
             }
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(.separator)))
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .environment(\.isInTable, true)
         }
+        .overlayPreferenceValue(SelectedInTable.self) { bounds in
+            if !isNested, let bounds, let path = model.markedBlockPath, let block = model.node(at: path) {
+                GeometryReader { proxy in
+                    MenuOverBlock(block: proxy[bounds]) {
+                        BlockMenu(model: model, entry: NodeEntry(ref: NodeRef(path: path, node: block), node: block))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Puts a selected block's menu over the block, as far above it as elsewhere on the page (`BlockSelectionModifier`), and
+/// within the width the table shows.
+private struct MenuOverBlock: Layout {
+    let block: CGRect
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { proposal.replacingUnspecifiedDimensions() }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let menu = subviews.first else { return }
+        let size = menu.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+        let x = max(min(block.midX - size.width / 2, bounds.width - size.width), 0)
+        menu.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + block.minY - 12), anchor: .bottomLeading, proposal: ProposedViewSize(size))
     }
 }
 

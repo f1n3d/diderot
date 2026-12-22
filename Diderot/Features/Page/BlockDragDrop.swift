@@ -22,6 +22,7 @@ struct BlockDragModifier: ViewModifier {
 struct BlockSelectionModifier: ViewModifier {
     let model: DocumentModel
     let entry: NodeEntry
+    @Environment(\.isInTable) private var isInTable
 
     /// Selected by a tap.
     private static let selectable: Set<String> = [
@@ -59,19 +60,36 @@ struct BlockSelectionModifier: ViewModifier {
                     }
                 }
                 // Above the block, 8 points above the frame, as the web's: it doesn't move below at the screen's top. The
-                // guide goes outside the `if`, where SwiftUI ignores it.
+                // guide goes outside the `if`, where SwiftUI ignores it. In a table, which cuts off what is above its first
+                // row, the table shows it over itself (`TableNodeView`).
                 .overlay(alignment: menuAlignment) {
                     Group {
-                        if selects, isMarked {
+                        if selects, isMarked, !isInTable {
                             BlockMenu(model: model, entry: entry)
                         }
                     }
                     .alignmentGuide(.top) { $0[.bottom] + 12 }
                 }
+                // Changed only where it is this block: a box around the selected one passes that one's on.
+                .transformAnchorPreference(key: SelectedInTable.self, value: .bounds) { value, bounds in
+                    if selects, isMarked, isInTable { value = bounds }
+                }
         } else {
             content
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Whether a block is in a table, which shows its menu when it is selected.
+    @Entry var isInTable = false
+}
+
+/// Where the selected block of a table is, for its menu.
+nonisolated struct SelectedInTable: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }
 
 /// Long-press and drag an element of the page to move it, unless a block is being edited: a top-level block, or an item
