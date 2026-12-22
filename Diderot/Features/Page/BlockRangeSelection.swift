@@ -8,7 +8,10 @@ import UIKit
 final class BlockRangeDrag: UIGestureRecognizer {
     private weak var model: DocumentModel?
     private weak var finger: UITouch?
+    private var beganAt = CGPoint.zero
     private var beganAtHandle = false
+    /// The finger went farther than the page's scrolling needs to begin.
+    private var wentFar = false
     private var beganWith = NSRange()
     /// Runs while blocks are being selected: at the screen's edge the page scrolls under a finger that stays.
     private var ticks: CADisplayLink?
@@ -36,6 +39,8 @@ final class BlockRangeDrag: UIGestureRecognizer {
               let editor = model.editorTextView, let range = editor.selectedTextRange
         else { return state = .failed }
         finger = touch
+        beganAt = touch.location(in: nil)
+        wentFar = false
         beganWith = editor.selectedRange
         let point = touch.location(in: editor)
         // A finger's width around a handle, which sticks out of its line.
@@ -47,6 +52,12 @@ final class BlockRangeDrag: UIGestureRecognizer {
               beganAtHandle || editor.selectedRange != beganWith, (view as? UIScrollView)?.isDragging == false,
               !(editor.bounds.minY...editor.bounds.maxY).contains(finger.location(in: editor).y)
         else { return }
+        // A swipe beside a handle scrolls the page: by the move after a long enough way the scroll view has begun, if it does.
+        guard wentFar else {
+            let point = finger.location(in: nil)
+            wentFar = hypot(point.x - beganAt.x, point.y - beganAt.y) > 20
+            return
+        }
         model.startBlockRange()
         ticks = CADisplayLink(target: self, selector: #selector(tick))
         ticks?.add(to: .main, forMode: .common)

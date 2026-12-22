@@ -506,7 +506,7 @@ final class DocumentModel {
     func activate(_ ref: NodeRef, node: PMNode, cursor: CursorRequest = .end, byKey: Bool = false) {
         // Only text and code: the editor's text would replace any other block (a list, quote or image) on the next key.
         guard isEditable, PMNode.editableTextTypes.contains(node.type) || node.type == "codeBlock" else { return }
-        if active?.ref == ref { return }
+        if active?.ref == ref || extendsBlockRangeByVoiceOver(to: ref.path) { return }
         if byKey { returnIsUnderway = false } else if !heldKeys.isTyping { typeHeldKeys() }
         if active != nil { session.commitPendingNow() }
         deselectBlock()
@@ -1133,7 +1133,7 @@ final class DocumentModel {
     /// shows the mark's frame and its menu (`BlockMenu`). The menu follows the block for VoiceOver, but in a table, which
     /// shows it over itself, the table.
     func selectBlock(_ path: [Int]) {
-        guard isEditable else { return }
+        guard isEditable, !extendsBlockRangeByVoiceOver(to: path) else { return }
         deactivate()
         endBlockRange()
         guard markedBlockPath != path else { return }
@@ -1170,7 +1170,7 @@ final class DocumentModel {
 
     /// Selects up to the block at `point`, the innermost there, or the nearest to it.
     func extendBlockRange(to point: CGPoint) {
-        guard let range = blockRange else { return }
+        guard blockRange != nil else { return }
         func distance(_ frame: CGRect) -> CGFloat {
             hypot(max(frame.minX - point.x, 0, point.x - frame.maxX), max(frame.minY - point.y, 0, point.y - frame.maxY))
         }
@@ -1179,10 +1179,21 @@ final class DocumentModel {
             let (first, second) = (distance(a.value), distance(b.value))
             return first == second ? a.key.count > b.key.count : first < second
         }
-        guard let path = nearest?.key, path != range.head.path, let node = node(at: path),
+        if let path = nearest?.key { extendBlockRange(toBlockAt: path) }
+    }
+
+    private func extendBlockRange(toBlockAt path: [Int]) {
+        guard let range = blockRange, path != range.head.path, let node = node(at: path),
               let extended = BlockRange(in: document, from: range.anchor, to: NodeRef(path: path, node: node))
         else { return }
         blockRange = extended
+    }
+
+    /// VoiceOver activates the block itself, not what lies over it (`BlockRangeTaps`).
+    private func extendsBlockRangeByVoiceOver(to path: [Int]) -> Bool {
+        guard UIAccessibility.isVoiceOverRunning, blockRange != nil, active == nil else { return false }
+        extendBlockRange(toBlockAt: path)
+        return true
     }
 
     func copyBlockRange() {

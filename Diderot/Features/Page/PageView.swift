@@ -461,7 +461,7 @@ struct PageView: View {
                     // Previews load as their blocks are built: a mention in a block not built yet (in a collapsed
                     // toggle, further down) is searched by its address's title until then (BACKLOG).
                     .onChange(of: session.linkPreviews?.titles) { _, _ in updateFind(restart: false) }
-            } else if let model {
+            } else if let model, !showsWebLayout {
                 BlockRangeBar(model: model)
             }
         }
