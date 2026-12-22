@@ -96,6 +96,7 @@ private extension UIResponder {
 ///   letter and no sentence-start suggestions at a block's start. Other text views of that class pass through (the
 ///   handler answers `false`). The Return key stays with the text view: hooking `insertText` too left the keyboard at a
 ///   sentence start while typing.
+/// - Keys that wait while editing goes to another line (`holdsKey`), asked in the text view's delegate.
 /// - Formats saving can't keep, refused (`refusedActions`), so the selection menu and the keyboard don't offer them.
 /// - "Comment" in the selection menu (`commentsOnSelection`, `commentOnSelection`).
 /// - The web editor's keys (`EditorKeyAction`) as key commands, ahead of the text view's own Tab and Return.
@@ -109,6 +110,8 @@ enum TextInputHooks {
     static var onKey: ((UITextView, EditorKeyAction) -> Void)?
     /// Undo (false) or redo (true) from the system, for the text view that takes the editor's keys (`takesKey`).
     static var onUndo: ((UITextView, Bool) -> Void)?
+    /// Whether the key waits (`HeldKeys`), so that the text view doesn't take it.
+    static var holdsKey: ((UITextView, HeldKeys.Key) -> Bool)?
     private static var undoManagerKey: UInt8 = 0
     /// What the key commands call, added to the text view's class: no responder in the chain would answer it.
     static let keySelector = NSSelectorFromString("docmostEditorKey:")
@@ -138,6 +141,7 @@ enum TextInputHooks {
     ]
 
     static func install(on view: UITextView) {
+        if let delegate = view.delegate { hookShouldChange(of: delegate, view: view) }
         // The class the view says it has: while it is observed, `object_getClass` gives KVO's subclass, which goes,
         // with the hook, once the observation ends.
         let cls: AnyClass = view.classForCoder
@@ -285,6 +289,30 @@ enum TextInputHooks {
         }
     }
 
+    /// Asks before typed text goes in (`holdsKey`), through the text view's delegate: `insertText` can't be hooked (see
+    /// above). SwiftUI's delegate doesn't answer `shouldChangeTextIn`; should it one day, its answer counts.
+    private static func hookShouldChange(of delegate: any UITextViewDelegate, view: UITextView) {
+        guard let cls = object_getClass(delegate), hooked.insert(ObjectIdentifier(cls)).inserted else { return }
+        let selector = #selector(UITextViewDelegate.textView(_:shouldChangeTextIn:replacementText:))
+        typealias Function = @convention(c) (AnyObject, Selector, UITextView, NSRange, NSString) -> Bool
+        var own: Function?
+        let block: @convention(block) (AnyObject, UITextView, NSRange, NSString) -> Bool = { object, view, range, text in
+            // Only typing: not what replaces text (a correction, a paste over a selection).
+            if range.length == 0, text.length > 0, MainActor.assumeIsolated({ holdsKey?(view, .text(text as String)) == true }) { return false }
+            return own?(object, selector, view, range, text) ?? true
+        }
+        let implementation = imp_implementationWithBlock(block)
+        if let method = class_getInstanceMethod(cls, selector) {
+            own = unsafeBitCast(method_getImplementation(method), to: Function.self)
+            class_replaceMethod(cls, selector, implementation, method_getTypeEncoding(method))
+        } else {
+            class_addMethod(cls, selector, implementation, "B@:@{_NSRange=QQ}@")
+            // A text view asks its delegate what it answers only when it gets it.
+            view.delegate = nil
+            view.delegate = delegate
+        }
+    }
+
     private static func hookDeleteBackward(of cls: AnyClass) {
         let selector = #selector(UITextView.deleteBackward)
         guard let method = class_getInstanceMethod(cls, selector) else {
@@ -296,7 +324,9 @@ enum TextInputHooks {
         var own: Function?
         let block: @convention(block) (AnyObject) -> Void = { object in
             let handled = MainActor.assumeIsolated {
-                guard let view = object as? UITextView, view.selectedRange == NSRange(location: 0, length: 0) else { return false }
+                guard let view = object as? UITextView else { return false }
+                if holdsKey?(view, .delete) == true { return true }
+                guard view.selectedRange == NSRange(location: 0, length: 0) else { return false }
                 return onBackspaceAtStart?(view) ?? false
             }
             guard !handled else { return }

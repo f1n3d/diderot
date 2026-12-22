@@ -3,10 +3,145 @@ import Testing
 import DocmostKit
 @testable import Diderot
 
-/// A Markdown mark typed in the editor itself (`ActiveTextEditor` in a window), with keys coming faster than SwiftUI's
-/// updates, as XCUITest's do in test94 (about 6 ms apart). One test at a time: each focuses its own editor, and the first
-/// responder is the app's.
+/// Return, Backspace and a Markdown mark typed in the editor itself (`ActiveTextEditor` in a window), with keys coming
+/// faster than SwiftUI's updates, as XCUITest's do in test94 (about 6 ms apart). One test at a time: each focuses its own
+/// editor, and the first responder is the app's.
 @MainActor @Suite(.serialized) struct MarkInTheEditorTests {
+    /// Letters typed right after Return go into the new line, whatever the pace: all keys before SwiftUI's next update, one
+    /// a frame, and in between. The text view still showed the line before, and its text came along into the new line
+    /// ("EinsZwei"), or letters were lost.
+    @Test(.timeLimit(.minutes(1)), arguments: [0, 4, 8, 16, 30])
+    func lettersTypedRightAfterReturnGoIntoTheNewLine(pace: Int) async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        try await editor.type("Eins\nZwei\nDrei", pace: pace)
+        await until(timeout: .seconds(10)) { editor.lines == ["Eins", "Zwei", "Drei"] }
+        // A moment more: SwiftUI's next update could still put the letters out of order.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(editor.lines == ["Eins", "Zwei", "Drei"])
+        #expect(editor.view.text == "Drei")
+        #expect(editor.view.selectedRange == NSRange(location: 4, length: 0), "the caret isn't after the letters")
+    }
+
+    /// The line is left while letters wait for its turn, by Done or a tap into another line: they are saved with it, and
+    /// don't go into the other one.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aLineLeftMeanwhileKeepsItsLetters(done: Bool) async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        let other = PMNode(type: "paragraph", attrs: ["id": "b"])
+        editor.engine.sendDocument(PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"]), other]))
+        editor.engine.convertResult = .moved(EngineCursor(path: [0], offset: 0))
+        try await editor.type("- Milch", pace: 0)
+        await until { !editor.engine.converted.isEmpty }
+        #expect(editor.view.text.isEmpty, "the letters didn't wait")
+        if done { editor.model.deactivate() } else { editor.model.activate(NodeRef(path: [1], node: other), node: other) }
+        await editor.turn()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(editor.engine.saved.last?.plainText == "Milch")
+        #expect(editor.engine.saved.last?.string("id") == "a")
+        #expect(String(editor.model.activeText.characters).isEmpty || done, "the letters went into the other line")
+    }
+
+    /// Left right after Return, before its line is there: what was typed for it stays behind a break in the line before. An
+    /// accent of its own joins its letter (the caret was counted past the end).
+    @Test(.timeLimit(.minutes(1))) func leftRightAfterReturnTheLettersStay() async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        try await editor.type("Eins\nZe\u{301}", pace: 0)
+        editor.model.deactivate()
+        await until { editor.engine.saved.last?.children.count == 3 }
+        #expect(editor.engine.saved.last?.children.map(\.type) == ["text", "hardBreak", "text"])
+        #expect(editor.engine.saved.last?.children.last?.text == "Ze\u{301}")
+    }
+
+    /// Shift-Return behind letters that wait comes after them, and the letters behind it after the break.
+    @Test(.timeLimit(.minutes(1))) func anEditorKeyComesAfterTheLettersBeforeIt() async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        editor.engine.convertResult = .moved(EngineCursor(path: [0], offset: 0))
+        try await editor.type("- Eins", pace: 0)
+        TextInputHooks.onKey?(editor.view, .lineBreak)
+        try await editor.type("Zwei", pace: 0)
+        await editor.turn()
+        await until { editor.view.text == "Eins\u{2028}Zwei" }
+        #expect(editor.view.text == "Eins\u{2028}Zwei")
+        #expect(editor.lines == ["Eins\u{2028}Zwei"])
+    }
+
+    /// Return at a line's start, a letter right after it: the line above, empty now, isn't saved on its own 400 ms later. By
+    /// then its id is that of the line with the text, as on the web, and the late save emptied it.
+    @Test(.timeLimit(.minutes(1)), arguments: [0, 8]) func returnAtALinesStartSavesNothingLate(pace: Int) async throws {
+        let editor = try await Editor(PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Hallo")]))
+        defer { editor.close() }
+        editor.view.selectedRange = NSRange(location: 0, length: 0)
+        try await Task.sleep(for: .milliseconds(100))
+        try await editor.type("\nx", pace: pace)
+        await until { editor.view.text == "xHallo" }
+        try await Task.sleep(for: .milliseconds(700))
+        #expect(editor.view.text == "xHallo")
+        #expect(!editor.engine.saved.contains { $0.string("id") == "a" }, "the line above was saved again")
+    }
+
+    /// "---" makes a divider, and what is typed on goes into the line below it.
+    @Test(.timeLimit(.minutes(1)), arguments: [0, 8]) func lettersAfterADividersMarkGoBelowIt(pace: Int) async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        try await editor.type("---abc", pace: pace)
+        await until { editor.view.text == "abc" }
+        #expect(editor.view.text == "abc")
+        #expect(editor.model.active?.ref.id == "below")
+    }
+
+    /// Return before a mention and a line break: the letter for the new line goes in as soon as the text view shows
+    /// it, not only once the wait for it ends (a second, `goesToAnotherLine`).
+    @Test(.timeLimit(.minutes(1))) func aLineWithAMentionKeepsNoLetterWaiting() async throws {
+        let rest = [
+            PMNode(type: "mention", attrs: ["id": "m", "label": "Test", "entityType": "user", "entityId": "u"]),
+            PMNode(type: "hardBreak"), PMNode(type: "text", text: "Ende"),
+        ]
+        let editor = try await Editor(PMNode(type: "paragraph", attrs: ["id": "a"], content: rest))
+        defer { editor.close() }
+        editor.view.selectedRange = NSRange(location: 0, length: 0)
+        try await Task.sleep(for: .milliseconds(100))
+        try await editor.type("\nx", pace: 0)
+        let typed = ContinuousClock.now
+        await until(timeout: .seconds(5)) { editor.view.text.hasPrefix("x") }
+        #expect(typed.duration(to: .now) < .milliseconds(700))
+        #expect(editor.view.text.hasPrefix("x") && editor.view.text.hasSuffix("Ende"))
+        #expect(editor.model.active?.ref.path == [1])
+    }
+
+    /// Backspaces typed on into the line before, as with the key held down: each takes what stands before the caret then.
+    @Test(.timeLimit(.minutes(1)), arguments: [0, 8, 30])
+    func backspacesGoOnInTheLineBefore(pace: Int) async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        try await editor.type("Eins\nZu", pace: 30)
+        await until(timeout: .seconds(10)) { editor.lines == ["Eins", "Zu"] }
+        try await editor.type("\u{8}\u{8}\u{8}\u{8}\u{8}m", pace: pace)
+        await until(timeout: .seconds(10)) { editor.lines == ["Eim"] }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(editor.lines == ["Eim"])
+        #expect(editor.view.text == "Eim")
+    }
+
+    /// Letters typed right after a mark wait until the engine has turned the line. Refused, the mark comes back before them.
+    @Test(.timeLimit(.minutes(1)), arguments: [0, 8, 16], [true, false])
+    func lettersTypedRightAfterAMarkWaitForTheTurn(pace: Int, turns: Bool) async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        if turns { editor.engine.convertResult = .moved(EngineCursor(path: [0], offset: 0)) }
+        try await editor.type("- Mdliste", pace: pace)
+        await until { !editor.engine.converted.isEmpty }
+        await editor.turn()
+        let expected = turns ? "Mdliste" : "- Mdliste"
+        await until(timeout: .seconds(10)) { editor.view.text == expected }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(editor.view.text == expected)
+        #expect(editor.lines == [expected])
+        #expect(editor.view.selectedRange == NSRange(location: expected.utf16.count, length: 0), "the caret isn't after the letters")
+    }
+
     /// Keys right after the mark, before SwiftUI's next update, also when the first of them came with the mark. The page
     /// used to take the mark away on its own text and set the caret to the line's start there, which reached the text
     /// view only with that update: a key before it brought the mark back ("- Mdliste…" in test94), or stood behind the
@@ -59,8 +194,7 @@ import DocmostKit
         private let window: UIWindow
         private var turns = false
 
-        init() async throws {
-            let line = PMNode(type: "paragraph", attrs: ["id": "a"])
+        init(_ line: PMNode = PMNode(type: "paragraph", attrs: ["id": "a"])) async throws {
             engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line]))
             let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
             model = DocumentModel(page: page, initialDocument: nil, engine: engine, readOnlyReason: nil)
@@ -68,7 +202,7 @@ import DocmostKit
             let ref = NodeRef(path: [0], node: line)
             model.activate(ref, node: line)
             window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
-            window.rootViewController = UIHostingController(rootView: ActiveTextEditor(model: model, ref: ref, font: .body))
+            window.rootViewController = UIHostingController(rootView: ActiveLine(model: model))
             window.makeKeyAndVisible()
             while model.editorTextView == nil { try await Task.sleep(for: .milliseconds(10)) }
             view = try #require(model.editorTextView)
@@ -76,6 +210,63 @@ import DocmostKit
             // Weak: a test that ends early leaves the engine waiting, which then ends with the editor.
             engine.convertWaits = { [weak self] in
                 while let self, !self.turns { try? await Task.sleep(for: .milliseconds(10)) }
+            }
+        }
+
+        /// Types the keys, a Backspace as U+0008, `pace` milliseconds apart; the engine splits and joins lines as it does.
+        func type(_ keys: String, pace: Int) async throws {
+            engine.whileInserting = { [weak self] in self?.answer() }
+            await until { self.model.cursorRequest == nil }
+            if !model.isSwitchingByTyping { try await Task.sleep(for: .milliseconds(50)) }
+            for key in keys {
+                press(key)
+                if pace > 0 { try await Task.sleep(for: .milliseconds(pace)) }
+            }
+        }
+
+        /// As the keyboard types a key: it asks the text view's delegate first, which `insertText` alone doesn't.
+        func press(_ key: Character) {
+            if key == "\u{8}" { return view.deleteBackward() }
+            guard view.delegate?.textView?(view, shouldChangeTextIn: view.selectedRange, replacementText: String(key)) ?? true else { return }
+            view.insertText(String(key))
+        }
+
+        /// The page's lines, the active one as the editor has it.
+        var lines: [String] {
+            model.document.children.enumerated().map { $0.offset == model.active?.ref.path.first ? String(model.activeText.characters) : $0.element.plainText }
+        }
+
+        private var answered = (enters: 0, backspaces: 0, replaced: 0)
+        private func answer() {
+            var blocks = engine.document?.children ?? []
+            if engine.enters.count > answered.enters, let enter = engine.enters.last {
+                answered.enters += 1
+                let index = blocks.firstIndex { $0.string("id") == enter.node.string("id") } ?? 0
+                blocks[index] = enter.node
+                blocks.insert(PMNode(type: "paragraph", attrs: ["id": .string("n\(answered.enters)")], content: enter.after.isEmpty ? nil : enter.after), at: index + 1)
+                engine.enterResult = .moved(EngineCursor(path: [index + 1], offset: 0))
+            } else if engine.backspaces.count > answered.backspaces, let line = engine.backspaces.last?.node {
+                answered.backspaces += 1
+                guard let index = blocks.firstIndex(where: { $0.string("id") == line.string("id") }), index > 0 else { return }
+                let before = blocks[index - 1], at = before.plainText.utf16.count
+                let content = before.children + line.children
+                blocks[index - 1] = PMNode(type: before.type, attrs: before.attrs, content: content.isEmpty ? nil : content)
+                blocks.remove(at: index)
+                engine.backspaceResult = .done(.join([index - 1]), cursor: EngineCursor(path: [index - 1], offset: at))
+            }
+            if engine.replacedWith.count > answered.replaced, let nodes = engine.replacedWith.last {
+                // In the first line's place, a paragraph below it.
+                answered.replaced += 1
+                blocks.replaceSubrange(0...0, with: nodes.map { $0.type == "paragraph" ? PMNode(type: "paragraph", attrs: ["id": "below"]) : $0 })
+            }
+            engine.document = PMNode(type: "doc", content: blocks)
+        }
+
+        /// The page's one editor, on the active line (`PageEditor`).
+        private struct ActiveLine: View {
+            let model: DocumentModel
+            var body: some View {
+                if let active = model.active { ActiveTextEditor(model: model, ref: active.ref, font: .body) }
             }
         }
 
