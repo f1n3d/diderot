@@ -178,6 +178,7 @@ struct CentersAboveKeyboard: ViewModifier {
 
     /// The keyboard moved; hiding it never scrolls.
     private func keyboardChanged(top: CGFloat?, duration: Double) {
+        model?.blockRangeDrag.keyboardTop = top
         centering.hideTask?.cancel()
         guard let top else {
             // When switching between two blocks iOS often reports "hidden" and immediately "shown" again, so while a

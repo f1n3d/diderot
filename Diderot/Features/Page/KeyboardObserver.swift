@@ -98,7 +98,7 @@ private extension UIResponder {
 ///   sentence start while typing.
 /// - Keys that wait while editing goes to another line (`holdsKey`), asked in the text view's delegate.
 /// - Formats saving can't keep, refused (`refusedActions`), so the selection menu and the keyboard don't offer them.
-/// - "Comment" in the selection menu (`commentsOnSelection`, `commentOnSelection`).
+/// - "Comment" in the selection menu (`commentsOnSelection`, `commentOnSelection`), and "Select Blocks" (`selectBlocks`).
 /// - The web editor's keys (`EditorKeyAction`) as key commands, ahead of the text view's own Tab and Return.
 /// - Undo and redo through the engine's history (`EditorUndoManager`, `onUndo`).
 @MainActor
@@ -128,6 +128,8 @@ enum TextInputHooks {
     static var commentsOnSelection: ((UITextView) -> Bool)?
     /// Opens the comment sheet for the text view's selected text.
     static var commentOnSelection: ((UITextView) -> Void)?
+    /// Selects the block being edited as the first of several, from the menu of a text view that takes the editor's keys.
+    static var selectBlocks: (() -> Void)?
     private static var hooked: Set<ObjectIdentifier> = []
 
     /// "Format › More…" opened the system's formatting panel, and ⌘+ and ⌘− step the font size: fonts, sizes, colors,
@@ -245,9 +247,12 @@ enum TextInputHooks {
                 unsafeBitCast(inherited, to: Function.self)(object, selector, builder)
             }
             MainActor.assumeIsolated {
-                guard builder.system == .context, builder.menu(for: .standardEdit) != nil, let view = object as? UITextView,
-                      commentsOnSelection?(view) == true
-                else { return }
+                guard builder.system == .context, builder.menu(for: .standardEdit) != nil, let view = object as? UITextView else { return }
+                if takesKey?(view, nil) == true {
+                    let item = UIAction(title: String(localized: "Select Blocks"), image: UIImage(systemName: "checklist")) { _ in selectBlocks?() }
+                    builder.insertSibling(UIMenu(options: .displayInline, children: [item]), afterMenu: .standardEdit)
+                }
+                guard commentsOnSelection?(view) == true else { return }
                 // Asked again at the tap: the selection or the right to comment may have gone since the menu was built.
                 let item = UIAction(title: String(localized: "Comment"), image: UIImage(systemName: "text.bubble")) { [weak view] _ in
                     guard let view, commentsOnSelection?(view) == true else { return }

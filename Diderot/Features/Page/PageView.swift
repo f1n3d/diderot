@@ -180,7 +180,7 @@ struct PageView: View {
             // Hidden, not removed, while editing: removing it while its menu still fades out makes SwiftUI rebuild the
             // view and re-parent the focused editor, which loses focus.
             if let model, model.isEditable, !showsWebLayout {
-                let hidden = model.active != nil || find.isShown
+                let hidden = model.active != nil || find.isShown || model.selectsBlocks
                 Menu {
                     AddBlockMenuContent(model: model)
                 } label: {
@@ -389,7 +389,7 @@ struct PageView: View {
             if enabled { Task { await loadWebHTML() } }
         }
         .onChange(of: titleFocused) { _, focused in
-            if !focused { commitTitle() }
+            if focused { model?.deselectBlock() } else { commitTitle() }
         }
         // Back online: a page opened offline (read-only) becomes editable by itself; before, it stayed read-only until
         // pulled down or opened again.
@@ -461,6 +461,8 @@ struct PageView: View {
                     // Previews load as their blocks are built: a mention in a block not built yet (in a collapsed
                     // toggle, further down) is searched by its address's title until then (BACKLOG).
                     .onChange(of: session.linkPreviews?.titles) { _, _ in updateFind(restart: false) }
+            } else if let model {
+                BlockRangeBar(model: model)
             }
         }
         // No tab bar on iPhone pages: more room, and its Search tab (for pages) isn't needed here.
@@ -620,6 +622,7 @@ struct PageView: View {
         guard !showsWebLayout, model != nil else { return }
         titleFocused = false
         model?.deactivate()
+        model?.deselectBlock()
         find.show()
     }
 

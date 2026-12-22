@@ -287,6 +287,46 @@
         }
       }
     },
+    "%lld blocks selected": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Block markiert"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Blöcke markiert"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld block selected"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld blocks selected"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld changes not saved, among them “%@”: %@": {
       "localizations": {
         "de": {
@@ -6032,6 +6072,16 @@
         }
       }
     },
+    "Select Blocks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blöcke markieren"
+          }
+        }
+      }
+    },
     "SharePoint": {
       "localizations": {
         "de": {
@@ -6952,6 +7002,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Foto aufnehmen"
+          }
+        }
+      }
+    },
+    "Tap a block to select up to there.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippen markiert bis dorthin."
           }
         }
       }

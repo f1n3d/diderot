@@ -32,7 +32,12 @@ final class DocumentModel {
     /// The page's engine from opening to closing: where it is, why the page is read-only, the unsent changes and uploads.
     let connection: EngineConnection
     var engine: (any DocumentEngine)? { connection.engine }
-    private(set) var document: PMNode
+    private(set) var document: PMNode {
+        didSet {
+            // Its blocks as they are now, or none where one of its ends went.
+            if let range = blockRange { blockRange = BlockRange(in: document, from: range.anchor, to: range.head) }
+        }
+    }
     var isLive: Bool { connection.isLive }
     var readOnlyReason: ReadOnlyReason? { connection.readOnlyReason }
     /// The page's one text editor and its input on the way to the engine: the block being edited, its text and
@@ -504,7 +509,7 @@ final class DocumentModel {
         if active?.ref == ref { return }
         if byKey { returnIsUnderway = false } else if !heldKeys.isTyping { typeHeldKeys() }
         if active != nil { session.commitPendingNow() }
-        unmark()
+        deselectBlock()
         // Another block before the command's had focus: it goes nowhere.
         if commandAfterFocus?.ref != ref { commandAfterFocus = nil }
         let itemPath = enclosingItemPath(ref.path)
@@ -606,6 +611,7 @@ final class DocumentModel {
 
     /// Tap below the last block: cursor to its end if it is text, else a new paragraph at the end.
     func activateTrailing() async {
+        guard blockRange == nil else { return deselectBlock() }
         guard isEditable else { return }
         if let last = contentBlocks.last, PMNode.editableTextTypes.contains(last.node.type) {
             if active?.ref == last.ref {
@@ -1129,6 +1135,7 @@ final class DocumentModel {
     func selectBlock(_ path: [Int]) {
         guard isEditable else { return }
         deactivate()
+        endBlockRange()
         guard markedBlockPath != path else { return }
         markedBlockPath = path
         markedBlock = node(at: path)
@@ -1140,7 +1147,83 @@ final class DocumentModel {
     /// A tap on the page's empty space takes the selection away, and its menu.
     func deselectBlock() {
         unmark()
+        endBlockRange()
     }
+
+    // MARK: - Several blocks
+
+    /// Several blocks selected at once, to copy them (`BlockRangeBar`).
+    private(set) var blockRange: BlockRange? {
+        didSet { if selectsBlocks != (blockRange != nil) { selectsBlocks = blockRange != nil } }
+    }
+    /// Several blocks are selected. Changes only when that starts or ends, so the page can watch it (not `blockRange`).
+    private(set) var selectsBlocks = false
+    /// Where the blocks lie on the page (`documentSpace`), by path: they say so only while `blockRange` is set.
+    @ObservationIgnored var blockFrames: [[Int]: CGRect] = [:]
+    @ObservationIgnored private(set) lazy var blockRangeDrag = BlockRangeDrag(model: self)
+
+    /// Selects the block being edited, as the first of several.
+    func startBlockRange() {
+        guard let ref = active?.ref else { return }
+        blockRange = BlockRange(in: document, from: ref, to: ref)
+    }
+
+    /// Selects up to the block at `point`, the innermost there, or the nearest to it.
+    func extendBlockRange(to point: CGPoint) {
+        guard let range = blockRange else { return }
+        func distance(_ frame: CGRect) -> CGFloat {
+            hypot(max(frame.minX - point.x, 0, point.x - frame.maxX), max(frame.minY - point.y, 0, point.y - frame.maxY))
+        }
+        // A block that is gone by now left its frame.
+        let nearest = blockFrames.filter { node(at: $0.key) != nil }.min { a, b in
+            let (first, second) = (distance(a.value), distance(b.value))
+            return first == second ? a.key.count > b.key.count : first < second
+        }
+        guard let path = nearest?.key, path != range.head.path, let node = node(at: path),
+              let extended = BlockRange(in: document, from: range.anchor, to: NodeRef(path: path, node: node))
+        else { return }
+        blockRange = extended
+    }
+
+    func copyBlockRange() {
+        guard let blockRange else { return }
+        BlockClipboard.copy(blockRange.nodes)
+        endBlockRange()
+        notice = String(localized: "Copied")
+    }
+
+    /// Every block watches the selection: set only when there is one.
+    private func endBlockRange() {
+        guard blockRange != nil else { return }
+        blockRange = nil
+        blockFrames = [:]
+    }
+
+    /// Blocks copied in the app and pasted into the line being edited: in its place if it is empty, else after it; items
+    /// into a list of their kind after the line's own. False in code, which takes their text.
+    func pasteBlocks(_ nodes: [PMNode]) -> Bool {
+        guard let active, active.type != "codeBlock", !nodes.isEmpty else { return false }
+        Task {
+            if nodes.count == 1, let path = enclosingItemPath(active.ref.path), let item = node(at: path),
+               nodes[0].type == node(at: path.dropLast())?.type {
+                await pasteItems(nodes[0].children, after: NodeRef(path: path, node: item))
+            } else {
+                let line = BlockPlacement.replaceOrAfter(active.ref)
+                await insertBlocks(nodes, placement: await fits(nodes, at: line) ? line : .afterTopLevel(active.ref), focus: .after)
+            }
+        }
+        return true
+    }
+
+    private func pasteItems(_ items: [PMNode], after item: NodeRef) async {
+        guard let engine, let (ref, source, latest) = await currentBlock(item) else { return }
+        // Pasted into a new, empty item: they take its place.
+        let isEmpty = latest.children.count == 1 && latest.children[0].children.isEmpty
+        if isEmpty { session.dropActive() }
+        let (result, placed) = await engine.placeBlocks(items, at: ref.target, position: isEmpty ? .replace : .after, expected: isEmpty ? source : nil)
+        if report(result), let placed { await focusAfterOperation(Self.sibling(of: placed, offset: items.count - 1) + [0], .end) }
+    }
+
     @ObservationIgnored private var answersTask: Task<Void, Never>?
 
     /// The block types the menus put on the page.
@@ -2027,7 +2110,9 @@ final class DocumentModel {
         // A text block inside the first new block is found by the engine, as it is afterwards (`placeBlocks`): a list
         // put next to one of its kind joins it, and its first line is no longer at the new block's path.
         var inside: [Int]?
-        let afterThem = { (first: [Int]) in Self.sibling(of: first, offset: nodes.count) }
+        // A list that joined the one before it is at an item's path there: counted from that list.
+        let depth = anchor?.path.count ?? 1
+        let afterThem = { (first: [Int]) in Self.sibling(of: Array(first.prefix(depth)), offset: nodes.count) }
         switch focus {
         case .inside(let relative):
             inside = relative
