@@ -270,21 +270,35 @@ extension AppSessionRaceTests {
             let (session, before) = try await licensed(["page:verification"], version: "0.97.0")
             defer { resetStub() }
             let page = try Self.page(canEdit: true)
-            func engine(by loader: PageLoader) -> (any DocumentEngine)? {
-                loader.model(for: page, unsent: nil, isOffline: false, verification: .open, notices: AppNotices(), changes: ContentChanges())?.engine
+            func model(by loader: PageLoader) -> DocumentModel? {
+                loader.model(for: page, unsent: nil, isOffline: false, verification: .open, notices: AppNotices(), changes: ContentChanges())
             }
-            let opened = try #require(engine(by: before))
-            #expect(PageLoader.keepsEditor(opened, for: page, verification: .open, on: before.owner))
+            let opened = try #require(model(by: before))
+            #expect(PageLoader.keepsEditor(of: opened, for: page, verification: .open, on: before.owner))
             session.licenseAndVersionInterval = .zero
             StubURLProtocol.body.withLock { $0 = Self.licensed098 }
             await session.refreshCurrentUser()
             let after = try #require(session.ready)
             try #require(PageLoader.checksVerification(on: after))
-            #expect(!PageLoader.keepsEditor(opened, for: page, verification: .open, on: after))
-            let rebuilt = try #require(engine(by: PageLoader(pageId: "p1", owner: after, session: session)))
-            #expect(rebuilt.holdsChanges)
-            #expect(PageLoader.keepsEditor(rebuilt, for: page, verification: .open, on: after))
-            #expect(PageLoader.keepsEditor(rebuilt, for: page, verification: .open, on: before.owner))
+            #expect(!PageLoader.keepsEditor(of: opened, for: page, verification: .open, on: after))
+            let rebuilt = try #require(model(by: PageLoader(pageId: "p1", owner: after, session: session)))
+            #expect(rebuilt.engine?.holdsChanges == true)
+            #expect(PageLoader.keepsEditor(of: rebuilt, for: page, verification: .open, on: after))
+            #expect(PageLoader.keepsEditor(of: rebuilt, for: page, verification: .open, on: before.owner))
+            await removeCaches()
+        }
+
+        /// An editor that lost the right to edit is read-only for good, so the page, loaded again with the right back, gets
+        /// a new one: it stayed read-only until it was closed and opened, also after pulling down.
+        @Test func editorThatLostTheRightToEditIsBuiltAgain() async throws {
+            let (session, loader) = try await licensed(["bases"])
+            defer { resetStub() }
+            let page = try Self.page(canEdit: true)
+            let model = try #require(loader.model(for: page, unsent: nil, isOffline: false, verification: .open, notices: AppNotices(), changes: ContentChanges()))
+            #expect(PageLoader.keepsEditor(of: model, for: page, verification: .open, on: loader.owner))
+            model.engine?.onFailure?(.readOnly)
+            #expect(!PageLoader.keepsEditor(of: model, for: page, verification: .open, on: loader.owner))
+            withExtendedLifetime(session) {}
             await removeCaches()
         }
 

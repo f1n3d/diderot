@@ -1023,10 +1023,10 @@ struct PageView: View {
             return
         }
         if let model, let engine = model.engine {
-            if let pageSession, PageLoader.keepsEditor(engine, for: page, verification: verificationGate, on: pageSession) { return }
+            if let pageSession, PageLoader.keepsEditor(of: model, for: page, verification: verificationGate, on: pageSession) { return }
             // Trashed, edit rights lost since the cached state, or verified meanwhile: the collab server drops every edit,
             // or an edit would take the verification back, so rebuild read-only. Built before the verification check
-            // turned on, the engine holds nothing: rebuilt, it holds.
+            // turned on, the engine holds nothing: rebuilt, it holds. Edit rights back: rebuilt, it edits.
             model.suspend()
         }
         // A database page gets none: no document and no engine; its content is rows, not text.

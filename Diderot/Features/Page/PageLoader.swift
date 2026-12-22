@@ -117,12 +117,14 @@ struct PageLoader {
         }
     }
 
-    /// Whether the page's open editor (`engine`) stays as `page` loads again in `owner`, `verification` known: the page
-    /// still takes edits, and the engine holds its changes where `owner` checks verification. An engine reads that only
+    /// Whether the page's open editor (`model`'s engine) stays as `page` loads again in `owner`, `verification` known: the
+    /// page still takes edits, and the engine holds its changes where `owner` checks verification. An engine reads that only
     /// when it opens: one opened before returning to the app found the check turned on (a Docmost upgrade, a license
-    /// change) would hold none, not on a reconnect after someone verified the page either.
-    static func keepsEditor(_ engine: any DocumentEngine, for page: Page, verification: Verification, on owner: ReadySession) -> Bool {
-        page.canEdit && !page.isInTrash && verification == .open && (engine.holdsChanges || !checksVerification(on: owner))
+    /// change) would hold none, not on a reconnect after someone verified the page either. One that lost the right to edit
+    /// stays read-only for good: the right back, the page gets a new one.
+    static func keepsEditor(of model: DocumentModel, for page: Page, verification: Verification, on owner: ReadySession) -> Bool {
+        page.canEdit && !page.isInTrash && verification == .open && model.readOnlyReason != .noPermission
+            && (model.engine?.holdsChanges == true || !checksVerification(on: owner))
     }
 
     /// The page's document model: editable with an engine, or read-only with the reason; nil for a database page, whose
