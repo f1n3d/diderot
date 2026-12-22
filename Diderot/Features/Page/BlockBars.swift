@@ -103,8 +103,9 @@ private struct ContainerButtons: View {
     }
 }
 
-/// The actions of the blocks around the one at `path` that have no line for the cursor, as sections of its menu or, for a
-/// formula, its editor, which closes with `then`. A selected block has them in its own menu (`BlockMenu`).
+/// The actions of the blocks around the one at `path` that have no line for the cursor, in its menu or, for a formula, in
+/// its editor, which closes with `then`. Each in a menu of its own, so that no single tap beside the block's own actions
+/// deletes more than the block. A selected block has them in its own menu (`BlockMenu`).
 struct ContainerActions: View {
     let model: DocumentModel
     let path: [Int]
@@ -112,7 +113,14 @@ struct ContainerActions: View {
 
     var body: some View {
         ForEach(model.containersWithoutCursor(around: path), id: \.path) { ref in
-            Section { ContainerButtons(model: model, ref: ref, then: then) }
+            let container = BlockContainer(ref.type)
+            Section {
+                Menu {
+                    ContainerButtons(model: model, ref: ref, then: then)
+                } label: {
+                    Label { Text(container.title) } icon: { Image(systemName: container.symbol) }
+                }
+            }
         }
     }
 }

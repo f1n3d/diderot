@@ -258,7 +258,9 @@ private struct MathSheet: View {
                     }
                     // Only while the formula is at its place: around another one there it would be another box.
                     if case .block(.edit(let ref, let was)) = kind, model.node(at: ref.path) == was {
-                        ContainerActions(model: model, path: ref.path) { dismiss() }.labelStyle(.titleOnly)
+                        ContainerActions(model: model, path: ref.path) { dismiss() }
+                            // The sheet closes, and with it goes what was typed here.
+                            .disabled(latex != initialLatex)
                     }
                 }
             }

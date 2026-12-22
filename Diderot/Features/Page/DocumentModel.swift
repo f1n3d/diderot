@@ -1988,23 +1988,28 @@ final class DocumentModel {
             guard let latex, !latex.isEmpty else { return }
             blockAfterSheet = (PMNode(type: "mathBlock", attrs: ["text": .string(latex)]), placement)
         case .edit(let ref, let was):
-            guard isStill(was, at: ref) else { return }
+            guard let ref = place(of: was, from: ref) else { return }
             Task { if let latex { await setAttributes(of: ref, ["text": .string(latex)]) } else { await delete(ref) } }
         }
     }
 
     /// The math block sheet's "Duplicate Equation".
     func duplicateMathBlock(_ ref: NodeRef, was: PMNode) {
-        guard isStill(was, at: ref) else { return }
+        guard let ref = place(of: was, from: ref) else { return }
         Task { await duplicate(ref) }
     }
 
-    /// Whether a sheet's block is still where the sheet found it; says so if not. Formulas and embeds have no id, the engine
-    /// finds them by path and type: a block a collaborator put above meanwhile moves another one there.
-    private func isStill(_ was: PMNode, at ref: NodeRef) -> Bool {
-        if node(at: ref.path) == was { return true }
-        report(.refused)
-        return false
+    /// Where a sheet's block is now: at its place while it is there unchanged, otherwise the one block like it, as an image
+    /// to replace is found (`replacedPath`); nil, which the page says, where there is none or several. Formulas and embeds
+    /// have no id, the engine finds them by path and type: a block a collaborator put above meanwhile moves another one there.
+    private func place(of was: PMNode, from ref: NodeRef) -> NodeRef? {
+        if node(at: ref.path) == was { return ref }
+        let alike = document.paths { $0 == was }
+        guard alike.count == 1 else {
+            report(.refused)
+            return nil
+        }
+        return NodeRef(path: alike[0], node: was)
     }
 
     /// Result of the embed sheet: a new embed as in the web client (`setEmbed`) or a changed link.
@@ -2016,7 +2021,7 @@ final class DocumentModel {
             ])
             blockAfterSheet = (node, placement)
         case .edit(let ref, let was):
-            guard isStill(was, at: ref) else { return }
+            guard let ref = place(of: was, from: ref) else { return }
             Task { await setAttributes(of: ref, ["src": .string(link)]) }
         }
     }
