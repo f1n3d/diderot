@@ -64,7 +64,26 @@ final class DocumentModel {
         get { session.code }
         set { session.code = newValue }
     }
-    var cursorRequest: CursorRequest?
+    /// Where the caret goes, until the editor has placed it there (`ActiveTextEditor`).
+    var cursorRequest: CursorRequest? {
+        didSet {
+            cursorRequests += 1
+            cursorReminder?.cancel()
+            guard cursorRequest != nil else { return }
+            cursorReminder = Task { [weak self] in
+                for _ in 0..<20 {
+                    do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                    self?.cursorRequests += 1
+                }
+            }
+        }
+    }
+    /// The editor hears of a request by this count. SwiftUI tells it of no second change in the same frame, nor of the
+    /// same place asked for again before its next update, as by two quick Returns: the caret stayed hidden, and the keys
+    /// waited for it for good (`HeldKeys`). So a request not carried out counts again, for a second at most: an editor
+    /// that comes later carries it out as it appears.
+    private(set) var cursorRequests = 0
+    @ObservationIgnored private var cursorReminder: Task<Void, Never>?
     /// Coordinate space of the scroll content; the active editor is measured in it.
     nonisolated static let documentSpace = "document"
     /// Active editor frame (incl. slash/mention menu) in the document space, to center it above the keyboard;
