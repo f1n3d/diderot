@@ -16,9 +16,9 @@ struct WebEditorViewTests {
     @Test(.timeLimit(.minutes(1))) func aFailedLoadSaysWhyAndTryAgainOpens() async throws {
         let server = EditorServer()
         server.isOffline.withLock { $0 = true }
-        let page = Self.editorPage(server)
+        let (page, home) = Self.editorPages(server)
         let error = await #expect(throws: (any Error).self) {
-            try await WebEditorView.open(Self.pageURL, home: Self.home, in: page)
+            try await WebEditorView.open(Self.pageURL, in: page, home: Self.home, in: home)
         }
         #expect((error as NSError?)?.domain == NSURLErrorDomain)
         #expect((error as NSError?)?.code == NSURLErrorNotConnectedToInternet)
@@ -26,16 +26,28 @@ struct WebEditorViewTests {
         #expect(server.urls.withLock { $0 } == [Self.home])
 
         server.isOffline.withLock { $0 = false }
-        try await WebEditorView.open(Self.pageURL, home: Self.home, in: page)
+        try await WebEditorView.open(Self.pageURL, in: page, home: Self.home, in: home)
         #expect(page.url == Self.pageURL)
         #expect(try await page.callJavaScript("return document.getElementById('docmost-ios-style') !== null") as? Bool == true)
     }
 
-    private static func editorPage(_ server: EditorServer) -> WebPage {
+    /// The web client reloads its home page when a request of it is stopped, as loading the page over it did: the editor
+    /// stayed on the server's home page.
+    @Test(.timeLimit(.minutes(1))) func theHomePageDoesntTakeThePagesPlace() async throws {
+        let server = EditorServer()
+        server.homeKeepsAsking.withLock { $0 = true }
+        let (page, home) = Self.editorPages(server)
+        try await WebEditorView.open(Self.pageURL, in: page, home: Self.home, in: home)
+        #expect(page.url == Self.pageURL)
+        #expect(try await page.callJavaScript("return document.getElementById('docmost-ios-style') !== null") as? Bool == true)
+    }
+
+    /// The editor's web page and the one for the server's home page, with one store as in the app.
+    private static func editorPages(_ server: EditorServer) -> (page: WebPage, home: WebPage) {
         var configuration = WebPage.Configuration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.urlSchemeHandlers[URLScheme("diderot-test")!] = server
-        return WebPage(configuration: configuration)
+        return (WebPage(configuration: configuration), WebPage(configuration: configuration))
     }
 
     /// A server that sends the editor elsewhere (a sign-in in front of it): the editor's limit stops that load, which
@@ -135,21 +147,25 @@ struct WebEditorViewTests {
     }
 }
 
-/// Stands in for a Docmost server: the home page caches the signed-in user and a page has the web client's shell, or
-/// every request fails as on a device that is offline. Remembers what was asked for.
+/// Stands in for a Docmost server: the home page caches the signed-in user and a page has the web client's shell once
+/// one is cached, or every request fails as on a device that is offline. Remembers what was asked for.
 private nonisolated final class EditorServer: URLSchemeHandler, Sendable {
     let isOffline = Mutex(false)
+    /// Whether the home page has a request running, which gets no answer, and reloads when that is stopped.
+    let homeKeepsAsking = Mutex(false)
     let urls = Mutex<[URL]>([])
 
     func reply(for request: URLRequest) -> AsyncThrowingStream<URLSchemeTaskResult, any Error> {
         let url = request.url ?? URL(string: "diderot-test://unknown/")!
         urls.withLock { $0.append(url) }
         let isOffline = isOffline.withLock { $0 }
+        let asks = homeKeepsAsking.withLock { $0 } ? "fetch('/api/slow').catch(() => location.reload());" : ""
         return AsyncThrowingStream { continuation in
             guard !isOffline else { return continuation.finish(throwing: URLError(.notConnectedToInternet)) }
+            if url.path == "/api/slow" { return }
             let html = url.path.hasPrefix("/p/")
-                ? "<div class='mantine-AppShell-main'></div>"
-                : "<script>localStorage.setItem('currentUser', '{}')</script>"
+                ? "<div id='root'></div><script>if (localStorage.getItem('currentUser')) { root.className = 'mantine-AppShell-main' }</script>"
+                : "<script>\(asks) localStorage.setItem('currentUser', '{}')</script>"
             let data = Data(html.utf8)
             continuation.yield(.response(URLResponse(url: url, mimeType: "text/html", expectedContentLength: data.count, textEncodingName: "utf-8")))
             continuation.yield(.data(data))

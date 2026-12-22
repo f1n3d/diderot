@@ -1454,19 +1454,25 @@ import XCTest
         // Its popover opens below it: lift it into the upper half, clear of WebKit's bar above the keyboard. The keyboard
         // folding in or out (`waitForKeyboard`) moves the page again, so until it stays there.
         let middle = app.windows.firstMatch.frame.midY
+        func scroll(by shift: CGFloat) {
+            let start = app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: shift)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
         for _ in 0..<4 {
             let frame = link.frame
             Thread.sleep(forTimeInterval: 0.3)
             if link.frame == frame, frame.midY <= middle { break }
             guard link.frame.midY > middle else { continue }
-            let start = app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            let shift = max(-300, middle * 0.6 - link.frame.midY)
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: shift)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            scroll(by: max(-300, middle * 0.6 - link.frame.midY))
         }
         link.tap()
         // The popover's link shows its address (twice in the tree: the link and its text).
         let open = app.webViews.links["https://example.com/diderot-uitest"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 5), "The link's popover doesn't open in the web editor")
+        // The keyboard the tap brought can move the popover behind the bar all the same: a tap there went to the bar's
+        // arrow, into the field before.
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists, open.frame.maxY > keyboard.frame.minY - 60 { scroll(by: -150) }
         snapshot(app, "67-web-editor-link")
         open.tap()
         let close = browserCloseButton(app)
