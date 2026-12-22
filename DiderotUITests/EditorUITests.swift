@@ -3190,6 +3190,39 @@ import XCTest
         }
     }
 
+    /// Text typed through Return in one go, at XCUITest's pace: each line keeps what was typed for it, in paragraphs, a list
+    /// a mark makes and a toggle, and so does the line Backspace goes on in. The new line began with the text of the one
+    /// before ("EinsZwei"), or lost its first letters. The script checks the lines.
+    func test129_TypingGoesOnThroughReturn() {
+        let app = launchPage()
+        func expect(_ text: String, _ message: String) {
+            Thread.sleep(forTimeInterval: 1.2)
+            XCTAssertEqual(activeEditor(app, "No editor in the last line").value as? String, text, message)
+        }
+        _ = appendParagraph(app)
+        activeEditor(app).typeText("Eins\(stamp)\nZwei\(stamp)\nDrei\(stamp)\nVie")
+        expect("Vie", "The last of four paragraphs isn't what was typed")
+        // The keyboard went on with the letters held for it: it isn't at a sentence's start any more.
+        XCTAssertTrue(app.keyboards.keys["e"].exists, "The keyboard still shows capital letters after a letter")
+        activeEditor(app).typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "x")
+        expect("Drei\(stamp.dropLast())x", "Backspaces don't go on in the line before")
+        finishEditing(app)
+
+        _ = appendParagraph(app)
+        activeEditor(app).typeText("- Punkt\(stamp)\nNoch\(stamp)")
+        expect("Noch\(stamp)", "The second item isn't what was typed")
+        finishEditing(app)
+
+        _ = appendParagraph(app)
+        slash(app, "toggle", pick: "block-toggle")
+        Thread.sleep(forTimeInterval: 1.2)
+        activeEditor(app).typeText("Kopf\(stamp)\nBauch\(stamp)")
+        expect("Bauch\(stamp)", "The toggle's content isn't what was typed")
+        snapshot(app, "129-typed")
+        finishEditing(app)
+        waitForSync(app)
+    }
+
     /// Markdown marks typed at a paragraph's start turn the line into its block, as the web's input rules do: "- ",
     /// "# ", "1. ", "[] ", "> ", "---" and "``` ". The first and the last are typed in one go with their text: the line
     /// stays the one being edited, so no letter is lost. The script checks each block.

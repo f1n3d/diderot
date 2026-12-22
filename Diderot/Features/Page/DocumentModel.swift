@@ -217,6 +217,12 @@ final class DocumentModel {
     /// blocks): its editor would vanish and the keyboard hide and show again. One that ends without placing it ends
     /// editing then, if the block is gone (`typingSwitchEnded`).
     @ObservationIgnored private var typingSwitches = 0
+    /// Since when the last of them is over: the text view may still show the line before (`showsTheLine`).
+    @ObservationIgnored private var switchedAt: ContinuousClock.Instant?
+    /// Keys typed meanwhile.
+    @ObservationIgnored private(set) lazy var heldKeys = HeldKeys { [weak self] in self?.goesToAnotherLine ?? false } view: { [weak self] in
+        self?.active == nil ? nil : self?.editorTextView
+    }
     /// The active text when it last changed: a Markdown mark turns its line only when typing completed it, not when
     /// deleting what follows leaves one behind (`applyTypedShortcut`).
     @ObservationIgnored private var typedText = ""
@@ -419,6 +425,7 @@ final class DocumentModel {
     private func typingSwitchEnded() {
         typingSwitches -= 1
         guard typingSwitches == 0 else { return }
+        switchedAt = .now
         followMovedBlocks()
         // A collaborator's change a document event brought meanwhile shows now: it waited for the key, and without another
         // event it stayed hidden. Backspace in a line the page had empty can join their words into the block before.
@@ -649,12 +656,32 @@ final class DocumentModel {
     /// paragraph (one with code keeps the key). False leaves the key to the text view.
     func backspaceAtStart() -> Bool {
         guard let active, active.type != "codeBlock" || activeCode.isEmpty else { return false }
+        typingSwitches += 1
         Task {
-            typingSwitches += 1
             defer { typingSwitchEnded() }
             await joinBackward(active)
         }
         return true
+    }
+
+    /// Editing is on its way to another line, or to this one as another block: a key typed now waits (`HeldKeys`).
+    private var goesToAnotherLine: Bool {
+        if typingSwitches > 0 { return true }
+        // Return or a mark in the text view, which the page hears of only with SwiftUI's next update (`activeTextChanged`).
+        if let active, active.type != "codeBlock", let text = editorTextView?.text, text != typedText,
+           text.contains(where: Self.isLineEnd) || typedShortcut(in: active, typedAfter: typedText) != nil { return true }
+        guard let since = switchedAt else { return false }
+        // Not for good, should the text view show the line otherwise than the page has it.
+        if !showsTheLine, since.duration(to: .now) < .seconds(1) { return true }
+        switchedAt = nil
+        return false
+    }
+
+    /// The text view shows the active text and its caret.
+    private var showsTheLine: Bool {
+        guard cursorRequest == nil, let view = editorTextView, view.isFirstResponder, view.text == String(activeText.characters) else { return false }
+        guard case .insertionPoint(let index) = activeSelection.indices(in: activeText) else { return true }
+        return view.selectedRange == NSRange(location: String(activeText[..<index].characters).utf16.count, length: 0)
     }
 
     /// Called after every `activeText` change: Return or typing.
@@ -742,21 +769,7 @@ final class DocumentModel {
     /// list (the web nests a list there). False when there is no mark, or nothing to turn into: the text stays as typed.
     /// `typedBefore` is the text before the change: the mark must be one its typing completed (`typedShortcut`).
     private func applyTypedShortcut(in active: Active, typedAfter typedBefore: String) -> Bool {
-        let typedFrom = zip(typedBefore, activeText.characters).prefix { $0 == $1 }.count
-        // Not while the keyboard composes text (Japanese input, dictation): the line would change under it.
-        guard active.type == "paragraph", active.itemPath == nil, editorTextView?.markedTextRange == nil,
-              case .insertionPoint(let cursor) = activeSelection.indices(in: activeText),
-              let found = TriggerParser.typedShortcut(in: activeText, typedFrom: typedFrom, cursor: cursor)
-        else { return false }
-        switch found.shortcut {
-        case .block(let template):
-            guard conversionTemplates.contains(template) else { return false }
-        case .divider:
-            // Where "/divider" takes an empty line's place: the mark is all the line holds.
-            guard activeText.characters.count == found.length, [.topLevel, .container].contains(insertLocation(of: active)),
-                  activeAnswers?.inPlaceOfBlock.contains("horizontalRule") ?? true
-            else { return false }
-        }
+        guard let found = typedShortcut(in: active, typedAfter: typedBefore) else { return false }
         let end = activeText.characters.index(activeText.startIndex, offsetBy: found.length)
         let mark = AttributedString(activeText[activeText.startIndex..<end])
         slashQuery = nil
@@ -764,8 +777,30 @@ final class DocumentModel {
         // Pending like typing until then: editing that moves on first saves the line as typed.
         session.scheduleCommit()
         // Once SwiftUI's update is done (`turnLine`).
-        Task { await turnLine(active, by: found.shortcut, mark: mark) }
+        typingSwitches += 1
+        Task {
+            defer { typingSwitchEnded() }
+            await turnLine(active, by: found.shortcut, mark: mark)
+        }
         return true
+    }
+
+    /// The mark that typing completed in the active line, if the line can turn into its block (`applyTypedShortcut`).
+    private func typedShortcut(in active: Active, typedAfter typedBefore: String) -> (shortcut: TriggerParser.Shortcut, length: Int)? {
+        let typedFrom = zip(typedBefore, activeText.characters).prefix { $0 == $1 }.count
+        // Not while the keyboard composes text (Japanese input, dictation): the line would change under it.
+        guard active.type == "paragraph", active.itemPath == nil, editorTextView?.markedTextRange == nil,
+              case .insertionPoint(let cursor) = activeSelection.indices(in: activeText),
+              let found = TriggerParser.typedShortcut(in: activeText, typedFrom: typedFrom, cursor: cursor)
+        else { return nil }
+        switch found.shortcut {
+        case .block(let template):
+            return conversionTemplates.contains(template) ? found : nil
+        case .divider:
+            // Where "/divider" takes an empty line's place: the mark is all the line holds.
+            return activeText.characters.count == found.length && [.topLevel, .container].contains(insertLocation(of: active))
+                && activeAnswers?.inPlaceOfBlock.contains("horizontalRule") ?? true ? found : nil
+        }
     }
 
     /// Takes the mark typed at the line's start away and turns the line (`applyTypedShortcut`), after SwiftUI's update
