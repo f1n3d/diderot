@@ -111,7 +111,7 @@ import XCTest
     /// fixed spot at the top.
     func assertPopover(_ app: XCUIApplication, at anchor: CGRect) {
         let popover = app.popovers.firstMatch
-        XCTAssertTrue(popover.waitForExistence(timeout: 5), "Confirmation doesn't show as a popover")
+        XCTAssertTrue(popover.appears(within: 5), "Confirmation doesn't show as a popover")
         let frame = popover.frame
         // Widest gap between the two frames; zero or less when they touch or overlap. Up to 24 points: on the iPhone
         // Duo's outer display the popover can sit beside the view, its arrow in between.
@@ -127,6 +127,24 @@ import XCTest
         let bottom = keyboard.exists ? min(keyboard.frame.minY, window.maxY) : window.maxY
         let y = frame.minY - window.minY > bottom - frame.maxY ? (window.minY + frame.minY) / 2 : (frame.maxY + bottom) / 2
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: window.midX, dy: y)).tap()
-        XCTAssertTrue(popover.waitForNonExistence(timeout: 5), "Confirmation doesn't close")
+        XCTAssertTrue(popover.goes(within: 5), "Confirmation doesn't close")
+    }
+}
+
+extension XCUIElement {
+    /// Whether the element is there, or comes within `timeout` seconds. XCTest's `waitForExistence` takes a second even for
+    /// an element that is there already: over a thousand such waits were a third of the suite's time (December 22, 2026).
+    @MainActor func appears(within timeout: TimeInterval) -> Bool { settles(to: true, within: timeout) }
+
+    /// Whether the element is gone, or goes within `timeout` seconds (for `waitForNonExistence`, as slow).
+    @MainActor func goes(within timeout: TimeInterval) -> Bool { settles(to: false, within: timeout) }
+
+    @MainActor private func settles(to there: Bool, within timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while exists != there {
+            guard Date() < deadline else { return false }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return true
     }
 }

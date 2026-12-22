@@ -3,6 +3,7 @@
 #   - every key in the String Catalog has German or is marked "Don't Translate"
 #   - Diderot.xcodeproj is what xcodegen makes of project.yml (on a Mac only: Tools/check-app.sh)
 #   - sheets, full-screen covers and popovers open links as the page does (`linkSheet` and its siblings)
+#   - the UI tests wait with their own `appears(within:)` and `goes(within:)`
 #   - the dev tools keep passwords and tokens off command lines (Tools/dev_api.py), and its tests pass
 #   - the shell scripts pass shellcheck
 # Needs xcodegen and shellcheck (Homebrew); CI pins the shellcheck version this was last run with.
@@ -24,6 +25,12 @@ fi
 if grep -rnE '\.(sheet|fullScreenCover|popover)\(' Diderot --include='*.swift' \
   | grep -v '^Diderot/Rendering/ExternalLinks\.swift:' | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'; then
   echo "Present these with linkSheet, linkFullScreenCover or linkPopover (Diderot/Rendering/ExternalLinks.swift)." >&2
+  exit 1
+fi
+
+# XCTest's own waits take a second even for an element that is there.
+if grep -rnE '\.waitFor(Non)?Existence\(' DiderotUITests; then
+  echo "Wait with appears(within:) or goes(within:) (DiderotUITests/UITestSupport.swift)." >&2
   exit 1
 fi
 

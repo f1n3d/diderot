@@ -27,7 +27,7 @@ import XCTest
     /// Waits until the page's engine has synced and its status says so.
     private func waitForSaved(_ app: XCUIApplication) {
         let pill = element(app, "page-status")
-        XCTAssertTrue(pill.waitForExistence(timeout: 40), "Page didn't load")
+        XCTAssertTrue(pill.appears(within: 40), "Page didn't load")
         wait(for: [expectation(for: NSPredicate(format: "label IN %@", ["Saved", "Gespeichert"]), evaluatedWith: pill)], timeout: 30)
     }
 
@@ -46,13 +46,13 @@ import XCTest
 
     func test1_Page() {
         let app = launch(page: "welcome")
-        XCTAssertTrue(text(app, "Try it", "Ausprobieren").waitForExistence(timeout: 30), "Welcome page missing")
+        XCTAssertTrue(text(app, "Try it", "Ausprobieren").appears(within: 30), "Welcome page missing")
         shoot("1-page", settle: 3)
     }
 
     func test2_TableAndDiagram() {
         let app = launch(page: "roadmap")
-        XCTAssertTrue(text(app, "Offline editing", "Offline bearbeiten").waitForExistence(timeout: 30), "Roadmap missing")
+        XCTAssertTrue(text(app, "Offline editing", "Offline bearbeiten").appears(within: 30), "Roadmap missing")
         shoot("2-roadmap", settle: 4)
     }
 
@@ -60,21 +60,21 @@ import XCTest
         let app = launch(page: "sync")
         // A line near the middle above the keyboard: a tap centers its line, and the title stays in view.
         let item = text(app, "Decisions", "Entscheidungen")
-        XCTAssertTrue(item.waitForExistence(timeout: 30), "Weekly Sync missing")
+        XCTAssertTrue(item.appears(within: 30), "Weekly Sync missing")
         // Editable once the engine has synced, as the editor tests wait for it.
         waitForSaved(app)
         // At the end of the line, as the editor tests tap.
         item.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.85)).withOffset(CGVector(dx: -2, dy: 0)).tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Editing doesn't start (on-screen keyboard off?)")
+        XCTAssertTrue(app.keyboards.firstMatch.appears(within: 10), "Editing doesn't start (on-screen keyboard off?)")
         // A fresh simulator's keyboard first explains swiping across the letters.
         let introduction = app.buttons.matching(NSPredicate(format: "label IN %@", ["Continue", "Fortfahren", "Weiter"])).firstMatch
-        if introduction.waitForExistence(timeout: 2) { introduction.tap() }
+        if introduction.appears(within: 2) { introduction.tap() }
         shoot("3-editing")
     }
 
     func test4_Comments() {
         let app = launch(page: "sync", ["DOCMOST_DEBUG_ROUTE": "comments"])
-        XCTAssertTrue(text(app, "Tuesday it is", "dann Dienstag").waitForExistence(timeout: 30), "Comments missing")
+        XCTAssertTrue(text(app, "Tuesday it is", "dann Dienstag").appears(within: 30), "Comments missing")
         // On the iPad the page shows behind the comments, its status too.
         waitForSaved(app)
         shoot("4-comments")
@@ -82,7 +82,7 @@ import XCTest
 
     func test5_Board() {
         let app = launch(page: "tasks", ["DOCMOST_DEBUG_BASE_VIEW": "Board"])
-        XCTAssertTrue(element(app, "base-kanban").waitForExistence(timeout: 30), "Board missing")
+        XCTAssertTrue(element(app, "base-kanban").appears(within: 30), "Board missing")
         shoot("5-board", settle: 3)
     }
 }

@@ -21,17 +21,17 @@ import XCTest
 
     private func waitForHome(_ app: XCUIApplication, _ message: String) {
         let slug = environment["DOCMOST_UITEST_SPACE_SLUG"] ?? "demo"
-        XCTAssertTrue(app.buttons["space-\(slug)"].waitForExistence(timeout: 30), message)
+        XCTAssertTrue(app.buttons["space-\(slug)"].appears(within: 30), message)
     }
 
     /// Opens the workspace menu, retrying: right after a server switch the first tap may do nothing.
     private func openMenu(_ app: XCUIApplication) {
         let menu = app.buttons["workspace-menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 10), "Workspace menu missing")
+        XCTAssertTrue(menu.appears(within: 10), "Workspace menu missing")
         let signOut = app.buttons["sign-out"]
         for _ in 0..<3 {
             menu.tap()
-            if signOut.waitForExistence(timeout: 3) { return }
+            if signOut.appears(within: 3) { return }
         }
         XCTFail("Workspace menu doesn't open")
     }
@@ -40,11 +40,11 @@ import XCTest
     private func assertSettingsShow(server: String, in app: XCUIApplication) {
         openMenu(app)
         let settings = button(app, labels: ["Settings", "Einstellungen"])
-        XCTAssertTrue(settings.waitForExistence(timeout: 5), "“Settings” missing from the menu")
+        XCTAssertTrue(settings.appears(within: 5), "“Settings” missing from the menu")
         settings.tap()
         // `LabeledContent` merges label and value into one element ("Server, http://…").
         let shown = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", server)).firstMatch
-        XCTAssertTrue(shown.waitForExistence(timeout: 10), "Settings don't show \(server)")
+        XCTAssertTrue(shown.appears(within: 10), "Settings don't show \(server)")
     }
 
     // MARK: - Test
@@ -58,20 +58,20 @@ import XCTest
         // Add a second server: server entry (with Cancel), sign-in, its home screen.
         openMenu(app)
         let add = button(app, labels: ["Add Server…", "Server hinzufügen…"])
-        XCTAssertTrue(add.waitForExistence(timeout: 5), "“Add Server” missing from the menu")
+        XCTAssertTrue(add.appears(within: 5), "“Add Server” missing from the menu")
         add.tap()
         let address = app.textFields["server-address"]
-        XCTAssertTrue(address.waitForExistence(timeout: 10), "Server entry doesn't appear")
+        XCTAssertTrue(address.appears(within: 10), "Server entry doesn't appear")
         XCTAssertTrue(app.buttons["server-cancel"].exists, "“Cancel” missing although a sign-in is saved")
         address.tap()
         address.typeText(alternate)
         app.buttons["server-continue"].tap()
         // The dev instance runs on plain HTTP: the app asks before the password travels unencrypted, and says so then.
         let anyway = button(app, labels: ["Connect Anyway", "Trotzdem verbinden"])
-        XCTAssertTrue(anyway.waitForExistence(timeout: 5), "No warning before connecting over HTTP")
+        XCTAssertTrue(anyway.appears(within: 5), "No warning before connecting over HTTP")
         anyway.tap()
         let email = app.textFields["login-email"]
-        XCTAssertTrue(email.waitForExistence(timeout: 20), "Login for the second server doesn't appear")
+        XCTAssertTrue(email.appears(within: 20), "Login for the second server doesn't appear")
         XCTAssertTrue(element(app, "login-unencrypted").exists, "The sign-in doesn't say the connection is unencrypted")
         email.tap()
         email.typeText(environment["DOCMOST_DEBUG_EMAIL"]!)
@@ -85,7 +85,7 @@ import XCTest
         // Back to the first server via the workspace menu.
         openMenu(app)
         let primaryEntry = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", host(of: primary))).firstMatch
-        XCTAssertTrue(primaryEntry.waitForExistence(timeout: 5), "First server missing from the menu")
+        XCTAssertTrue(primaryEntry.appears(within: 5), "First server missing from the menu")
         snapshot(app, "12-menu")
         primaryEntry.tap()
         waitForHome(app, "Home screen of the first server missing after the switch")
@@ -94,7 +94,7 @@ import XCTest
         // To the second server via the server list in settings.
         app.buttons["settings-servers"].tap()
         let alternateRow = serverRow(app, alternate)
-        XCTAssertTrue(alternateRow.waitForExistence(timeout: 5), "Second server missing from the list")
+        XCTAssertTrue(alternateRow.appears(within: 5), "Second server missing from the list")
         snapshot(app, "12-servers")
         alternateRow.tap()
         waitForHome(app, "Home screen of the second server missing after the switch")
@@ -108,7 +108,7 @@ import XCTest
         waitForHome(app, "Home screen of the first server missing after sign-out")
         assertSettingsShow(server: primary, in: app)
         app.buttons["settings-servers"].tap()
-        XCTAssertTrue(serverRow(app, primary).waitForExistence(timeout: 5), "First server missing from the list")
+        XCTAssertTrue(serverRow(app, primary).appears(within: 5), "First server missing from the list")
         XCTAssertFalse(serverRow(app, alternate).exists, "Second server still saved after sign-out")
         snapshot(app, "12-after")
     }
