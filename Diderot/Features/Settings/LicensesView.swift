@@ -38,7 +38,7 @@ struct LicensesView: View {
     }
 
     private func list(_ notices: Notices) -> some View {
-        List(notices.sections) { group in
+        ThemedList(notices.sections) { group in
             Section(LocalizedStringKey(group.title)) {
                 ForEach(group.entries) { entry in
                     NavigationLink {

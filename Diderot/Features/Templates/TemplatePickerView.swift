@@ -50,7 +50,7 @@ struct TemplatePickerView: View {
                         ContentUnavailableView.search(text: query)
                     }
                 } else {
-                    List(shown) { template in
+                    ThemedList(shown) { template in
                         HStack(spacing: 12) {
                             NavigationLink(value: template) {
                                 TemplateRow(template: template, place: place(of: template))
@@ -80,6 +80,7 @@ struct TemplatePickerView: View {
             }
             .searchable(text: $query, prompt: "Search templates")
             .navigationTitle("Use a Template")
+            .themedScreen()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // Not while a template is being used: the page would still be made, or filled, after the picker closed.
@@ -306,7 +307,7 @@ struct TemplateFieldsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 ForEach(fields.variables) { variable in
                     Section(variable.name) {
                         field(variable)

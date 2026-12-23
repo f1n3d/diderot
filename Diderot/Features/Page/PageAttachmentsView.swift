@@ -29,7 +29,7 @@ struct PageAttachmentsView: View {
                         ContentUnavailableView.search(text: query)
                     }
                 } else {
-                    List(attachments) { attachment in
+                    ThemedList(attachments) { attachment in
                         Button {
                             download = Task { await open(attachment) }
                         } label: {
@@ -52,6 +52,7 @@ struct PageAttachmentsView: View {
                 await load()
             }
             .navigationTitle("Attachments")
+            .themedScreen()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

@@ -143,7 +143,7 @@ struct ProfileView: View {
     var body: some View {
         if let ready = session.ready {
             let user = ready.currentUser.user
-            List {
+            ThemedList {
                 Section {
                     HStack(spacing: 16) {
                         AvatarView(name: user.displayName, avatarUrl: user.avatarUrl, baseURL: ready.server.url, size: 64)
@@ -190,7 +190,7 @@ struct WorkspaceMembersView: View {
     var body: some View {
         AsyncContentView(state: members.state, retry: load) { members in
             let shown = filtered(members)
-            List(shown) { member in
+            ThemedList(shown) { member in
                 if session.ready?.hasDocmost098Features == true {
                     NavigationLink(value: UserProfileRoute(userId: member.id, name: member.displayName)) {
                         row(member)
@@ -208,6 +208,7 @@ struct WorkspaceMembersView: View {
             .searchable(text: $query, prompt: "Search members")
         }
         .navigationTitle("Members")
+        .themedScreen()
         .toolbarTitleDisplayMode(.inline)
         .task { if members.value == nil { await load() } }
     }
@@ -255,7 +256,7 @@ struct RoleBadge: View {
             .font(.caption.weight(.medium))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(.quaternary, in: Capsule())
+            .background(.themeFill, in: Capsule())
     }
 }
 

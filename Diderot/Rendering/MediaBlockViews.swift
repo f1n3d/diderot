@@ -49,12 +49,13 @@ struct MathBlockView: View {
 
 struct MermaidView: View {
     let code: String
+    @Environment(\.appTheme) private var theme
     @Environment(\.selectBlock) private var selectBlock
     @State private var showsSource = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            WebIslandView(html: IslandHTML.mermaid(code), minHeight: 80)
+            WebIslandView(html: IslandHTML.mermaid(code, theme: theme), minHeight: 80)
                 .accessibilityLabel("Mermaid diagram")
                 .accessibilityActions {
                     if let selectBlock { Button("Edit") { selectBlock() } }
@@ -221,7 +222,7 @@ struct PDFBlockView: View {
                 let preview = PDFKitView(document: document, followsLinks: false)
                     .frame(height: 360)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(.separator)))
+                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.themeLine))
                 if let selectBlock {
                     preview.simultaneousGesture(TapGesture().onEnded { selectBlock() })
                 } else {
@@ -526,7 +527,7 @@ struct SubpagesBlockView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+        .background(.themeBlock, in: RoundedRectangle(cornerRadius: 10))
         .selectsBlockAround(selectBlock)
         .task(id: context.pageId) { await load() }
     }
@@ -543,7 +544,7 @@ struct SubpagesBlockView: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .background(Color(.tertiarySystemFill), in: Capsule())
+                    .background(.themeFill, in: Capsule())
             }
             Spacer(minLength: 0)
             if let sort, let count, count > 1 {

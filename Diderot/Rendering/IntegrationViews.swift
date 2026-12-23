@@ -191,7 +191,7 @@ struct IntegrationCardView: View {
             }
         }
         .padding(12)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(.themeBlock, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .task(id: link.url) { await previews?.load([link.url]) }
         .linkSheet(item: $connecting, onDismiss: {
             Task { await previews?.load([link.url], force: true) }

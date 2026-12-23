@@ -102,7 +102,7 @@ struct NodeView: View {
             TableNodeView(model: model, node: node, ref: ref)
         case "horizontalRule":
             LineNodeView(label: Text("Divider"), hint: Text("Shows the divider's actions"), id: "divider") {
-                Divider().padding(.vertical, 6)
+                Rectangle().fill(.themeLine).frame(height: 1.5).padding(.vertical, 6)
             }
         case "pageBreak":
             LineNodeView(label: Text("Page break"), hint: Text("Shows the page break's actions"), id: "page-break-line") {
@@ -231,7 +231,8 @@ struct TextNodeView: View {
                 if inlines.isEmpty {
                     Text(" ")
                 } else {
-                    Text(displayed(inlines))
+                    // Only a heading: any style set here would undo the grey of a done task.
+                    node.type == "heading" ? Text(displayed(inlines)).foregroundStyle(.themeInk) : Text(displayed(inlines))
                 }
             }
             .font(font)
@@ -395,7 +396,7 @@ struct TaskListNodeView: View {
                     } label: {
                         Image(systemName: checked ? "checkmark.square.fill" : "square")
                             .font(.title3)
-                            .foregroundStyle(checked ? Color.accentColor : Color.secondary)
+                            .foregroundStyle(checked ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.themeMark))
                     }
                     .buttonStyle(.plain)
                     .disabled(!model.isEditable)
@@ -644,7 +645,7 @@ struct CodeNodeView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(.themeBlock, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -669,7 +670,7 @@ struct TableNodeView: View {
                     }
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(.separator)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.themeLine))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .environment(\.isInTable, true)
         }
@@ -720,6 +721,6 @@ private struct TableCellNodeView: View {
         // Cells stretch to the column's widest and the row's tallest so borders line up with multi-line cells.
         .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity, alignment: .topLeading)
         .background(TableCellView.background(name: cell.node.string("backgroundColorName"), hex: cell.node.string("backgroundColor"), isHeader: isHeader))
-        .border(Color(.separator), width: 0.5)
+        .border(.themeLine, width: 0.5)
     }
 }

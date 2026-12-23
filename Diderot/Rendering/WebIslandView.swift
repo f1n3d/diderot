@@ -166,7 +166,9 @@ nonisolated enum IslandHTML {
         """
     }
 
-    static func mermaid(_ code: String) -> String {
+    /// In the theme's colors, except where the colors tell things apart (a pie's pieces, a mind map's branches): those keep
+    /// Mermaid's own, as on the web and as every diagram does in the classic theme. So does one that names a theme itself.
+    static func mermaid(_ code: String, theme: AppTheme = .classic) -> String {
         """
         <!doctype html><html><head>\(baseStyle)
         <script src="mermaid.min.js"></script>
@@ -175,15 +177,32 @@ nonisolated enum IslandHTML {
         <script>
           (async () => {
             const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-            mermaid.initialize({ startOnLoad: false, theme: dark ? "dark" : "default", securityLevel: "strict" });
+            const code = \(json(code));
+            const colors = dark ? \(diagramColors(theme, dark: true)) : \(diagramColors(theme, dark: false));
+            const look = { startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default" };
+            mermaid.initialize(look);
+            const kind = colors && !/\\btheme(Variables)?["']?\\s*:/.test(code) && (await mermaid.parse(code, { suppressErrors: true })).diagramType;
+            if (/^(flowchart|sequence|class|state|er$|gantt)/.test(kind)) {
+              mermaid.initialize({ ...look, theme: "base", themeVariables: colors });
+            }
             try {
-              const { svg } = await mermaid.render("diagram", \(json(code)));
+              const { svg } = await mermaid.render("diagram", code);
               document.getElementById("d").innerHTML = svg;
             } catch (e) {
               Object.assign(document.getElementById("d"), { className: "error", textContent: String(e) });
             }
           })();
         </script></body></html>
+        """
+    }
+
+    /// Mermaid's `themeVariables`, or `null` in the classic theme.
+    private static func diagramColors(_ theme: AppTheme, dark: Bool) -> String {
+        func css(_ role: ThemeStyle.Role) -> String? { theme.rgb(role, dark: dark).map { String(format: "\"#%06X\"", $0) } }
+        guard let box = css(.fill), let quiet = css(.block), let line = css(.mark), let ink = css(.ink) else { return "null" }
+        return """
+        { darkMode: \(dark), background: "\(dark ? "#000000" : "#FFFFFF")", primaryColor: \(box), primaryBorderColor: \(line), primaryTextColor: \(ink),
+          secondaryColor: \(quiet), tertiaryColor: \(quiet), lineColor: \(line), textColor: \(ink), noteBkgColor: \(quiet), noteBorderColor: \(line), noteTextColor: \(ink) }
         """
     }
 

@@ -80,7 +80,7 @@ struct InlineTextBuilder {
         case .mathInline:
             var run = AttributedString(text(of: inline))
             run.font = monospacedFont
-            run.backgroundColor = Color(.tertiarySystemFill)
+            run.backgroundColor = AppTheme.codeBackground
             return run
         case .status(_, let color):
             var run = AttributedString(text(of: inline))
@@ -141,7 +141,7 @@ struct InlineTextBuilder {
             run.baselineOffset = style.superscript ? 6 : -3
         }
         if style.code {
-            run.backgroundColor = Color(.secondarySystemFill)
+            run.backgroundColor = AppTheme.codeBackground
         }
         apply(style, to: &run)
         return run

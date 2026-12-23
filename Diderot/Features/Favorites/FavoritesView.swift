@@ -15,7 +15,7 @@ struct FavoritesView: View {
             if pages.isEmpty && spaces.isEmpty {
                 ContentUnavailableView("No favorites yet", systemImage: "star", description: Text("Use the star in a page's menu to add it here."))
             } else {
-                List {
+                ThemedList {
                     if !pages.isEmpty {
                         Section("Pages") {
                             ForEach(pages) { page in
@@ -59,6 +59,7 @@ struct FavoritesView: View {
             }
         }
         .navigationTitle("Favorites")
+        .themedScreen()
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { WorkspaceMenu() }
         }

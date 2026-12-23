@@ -67,7 +67,7 @@ struct SpaceView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color(.systemGroupedBackground))
+        .background(.themeGround)
         .navigationTitle(space.name)
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
@@ -190,11 +190,11 @@ struct SpaceView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(.themeGround, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(.themeCard, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
     /// The page the web opens the space on (Docmost 0.98). The app shows it first instead, where the tree stays a tap
@@ -218,7 +218,7 @@ struct SpaceView: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background(.themeCard, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -249,7 +249,7 @@ struct SpaceView: View {
                     }
                 }
                 .padding(.vertical, 6)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .background(.themeCard, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             }
         }
     }
@@ -289,7 +289,7 @@ struct SpaceView: View {
                     }
                 }
                 .padding(.vertical, 6)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .background(.themeCard, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             }
         }
     }

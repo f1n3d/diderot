@@ -67,7 +67,7 @@ struct LinkCardView: View {
             }
         }
         .padding(12)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(.themeBlock, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
     }
 }
@@ -157,7 +157,7 @@ private struct PageListFrame<Item: Sendable, Rows: View>: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+        .background(.themeBlock, in: RoundedRectangle(cornerRadius: 10))
         .selectsBlockAround(selectBlock)
     }
 }

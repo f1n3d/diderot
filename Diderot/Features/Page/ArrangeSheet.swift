@@ -8,7 +8,7 @@ struct ArrangeSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 ForEach(model.elements) { entry in
                     HStack(spacing: 10) {
                         Image(systemName: symbol(for: kind(of: entry)))

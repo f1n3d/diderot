@@ -30,7 +30,7 @@ struct AppendNoteSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 // Above the note, where the keyboard leaves it in sight.
                 FormErrorSection(message: hasFootnotes ? Self.footnotesNotice : nil)
                 Section {

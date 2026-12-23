@@ -360,7 +360,7 @@ struct EditorToolbar: View, ToolbarButtons {
         .accessibilityIdentifier("callout-icon")
         // The web's types. "Default", which it doesn't offer, has the symbol of "Info"; such a callout shows none as chosen.
         ForEach(CalloutKind.allCases.filter { $0 != .default }, id: \.self) { kind in
-            toolbarChoice(active: kind == callout?.calloutKind) {
+            toolbarChoice(active: kind == callout?.calloutKind, isColored: true) {
                 Task { await model.setAttributes(of: ref, ["type": .string(kind.rawValue)]) }
             } label: {
                 EditorIcon(kind.icon).foregroundStyle(kind.tint)
@@ -429,7 +429,7 @@ struct EditorToolbar: View, ToolbarButtons {
             } else {
                 Circle()
                     .fill(HighlightPalette.color(name: color.name, hex: color.hex))
-                    .overlay(Circle().strokeBorder(Color(.separator)))
+                    .overlay(Circle().strokeBorder(.themeLine))
                     .frame(width: 20, height: 20)
             }
         }
@@ -512,6 +512,24 @@ struct EditorToolbar: View, ToolbarButtons {
     private func toggleHighlight() { model.toggleHighlight() }
 }
 
+/// The keyboard's bar in the theme's color, instead of the plain glass iOS gives a keyboard's toolbar.
+struct KeyboardBar: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 6)
+            .frame(height: 48)
+            .background(.themeBar, in: .capsule)
+            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+    }
+}
+
+/// iOS greys a disabled button's label only where the label has no style of its own.
+private struct DimsWhenDisabled: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View { content.opacity(isEnabled ? 1 : 0.35) }
+}
+
 /// What the keyboard's bars are made of: the one for the block being edited and the one for several (`SelectionToolbar`).
 private protocol ToolbarButtons: View {}
 
@@ -528,13 +546,15 @@ private extension ToolbarButtons {
 
     /// The toolbar's button, square unless `width` is nil (as wide as its label), tinted while what it stands for applies
     /// (a format, a color, a scope). One place, so that every button shows it, and tells VoiceOver it's selected, the same
-    /// way.
-    func toolbarChoice<Label: View>(active: Bool, width: CGFloat? = 30, action: @escaping () -> Void,
+    /// way. A label with a color of its own (`isColored`) gets the pale tint, on which that color shows.
+    func toolbarChoice<Label: View>(active: Bool, width: CGFloat? = 30, isColored: Bool = false, action: @escaping () -> Void,
                                             @ViewBuilder label: () -> Label) -> some View {
         Button(action: action) {
             label()
                 .frame(width: width, height: 30)
-                .background(active ? Color.accentColor.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .foregroundStyle(active && !isColored ? AnyShapeStyle(Color.onAccent) : AnyShapeStyle(.themeInk))
+                .background(active ? Color.accentColor.opacity(isColored ? 0.18 : 1) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .modifier(DimsWhenDisabled())
                 .contentShape(Rectangle())
         }
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -549,6 +569,7 @@ private extension ToolbarButtons {
             }
             .padding(.horizontal, 8)
             .frame(height: 30)
+            .foregroundStyle(.themeInk)
             .contentShape(Rectangle())
         }
         .accessibilityLabel(Text(title))
@@ -559,7 +580,7 @@ private extension ToolbarButtons {
 
     /// "A" in the color (`name`/`hex` of `TextColors`), as the web's swatches; none for "Default".
     func textColorButton(_ color: (key: String, value: String)?, active: Bool, action: @escaping () -> Void) -> some View {
-        toolbarChoice(active: active, action: action) {
+        toolbarChoice(active: active, isColored: true, action: action) {
             Text(verbatim: "A")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(color.flatMap { Color(hex: $0.value) } ?? Color.primary)
@@ -575,7 +596,7 @@ private extension ToolbarButtons {
             if let name {
                 Circle()
                     .fill(EditorText.highlightColor(name))
-                    .overlay(Circle().strokeBorder(Color(.separator)))
+                    .overlay(Circle().strokeBorder(.themeLine))
                     .frame(width: 20, height: 20)
             } else {
                 EditorIcon(.Tabler.ban)
@@ -620,9 +641,7 @@ struct SelectionToolbar: View, ToolbarButtons {
         }
         // As iOS shows `EditorToolbar`: the bar stays where it was as the selection leaves the block being edited.
         .tint(.primary)
-        .padding(.horizontal, 12)
-        .frame(height: 48)
-        .glassEffect(.regular, in: .capsule)
+        .modifier(KeyboardBar())
         .padding(.horizontal, 16)
         // Hosted by UIKit, it doesn't get it from the root view.
         .themeAccent()
@@ -826,7 +845,7 @@ struct LinkSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("https://…", text: $address)
                         .keyboardType(.URL)
@@ -915,7 +934,7 @@ struct LinkSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .partSheet()
     }
 
     /// With the link as it is when tapped: the button holds the range of the body that drew it.

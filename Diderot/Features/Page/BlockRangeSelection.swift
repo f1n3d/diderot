@@ -167,7 +167,7 @@ struct BlockRangeBar: View {
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
-            .background(.bar)
+            .background(.themeBar)
             .overlay(alignment: .top) { Divider() }
         }
     }

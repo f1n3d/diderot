@@ -29,7 +29,7 @@ struct UserProfileView: View {
             } else {
                 AsyncContentView(state: model?.profile ?? .idle, retry: { await model?.load() }) { profile in
                     if let model {
-                        List {
+                        ThemedList {
                             Section { ProfileHeader(profile: profile) }
                             ProfileActivitySections(model: model)
                         }
@@ -39,6 +39,7 @@ struct UserProfileView: View {
             }
         }
         .navigationTitle(model?.profile.value?.displayName ?? route.name ?? "")
+        .themedScreen()
         .toolbarTitleDisplayMode(.inline)
         .toast(Binding { model?.toast } set: { model?.toast = $0 })
         // Again on each return: a load that leaving the screen cancelled (a page opened from here) starts over.
