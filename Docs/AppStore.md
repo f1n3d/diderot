@@ -62,23 +62,35 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notes,knowledge base,documentation,self-hosted,editor,team,pages,markdown
 
-**What's New in This Version** (4000 at most; version 1.3.0, with 1.2.12's, 1.2.11's and 1.2.9's below it for those who skip them; older lists are left out for the limit)
+**What's New in This Version** (4000 at most; version 2.0, with 1.3.0's below it for those who skip it; older lists are left out)
 
+> Diderot 2.0 brings writing on iPhone and iPad much closer to Docmost on the web.
+>
+> SELECT ACROSS SEVERAL BLOCKS
+> • Double-tap a word and drag a handle across paragraphs, lists, headings and tables, from the middle of one line to the middle of another
+> • Copy, cut, type over, comment on, format or turn everything selected into a list in one go
+> • On pages you can only read, press and hold text to select and copy it
+>
+> BLOCKS WORK AS ON THE WEB
+> • Tap an image, a video, a file or a card, and its menu appears right at the block
+> • Lists, callouts, columns, code and tables have their actions in the bar above the keyboard
+> • The trash and Backspace delete every kind of block, empty ones too
+>
+> SIX APP ICONS
+> • Pick an icon in Settings, and the app's color follows, in light and dark mode. The icon so far is still there, as "Classic"
+>
+> MORE RELIABLE
+> • Text typed quickly across several lines goes where it belongs
+> • "Edit in Web Editor" opens the page right away
+> • Databases keep what others tick at the same time, and text you typed stays when the list reloads
+> • Notifications load older entries at the end of the list
+>
 > New in 1.3.0: a tidier bar at the bottom.
 > • Spaces, Search and Favorites share the middle of the tab bar; the magnifier no longer stands alone at the right
 > • Search has its field at the top, and the keyboard comes up as soon as you open it
 > • On iPhone, Search leaves the bar while a space is open, as the space has a search field of its own at the top
 > • The "+" for a new page sits beside "Hierarchy | Recent" instead of floating at the bottom right: a tap makes a page, holding it offers a template
 > • ⌘N makes a new page in a space, also while search results show
->
-> New in 1.2.12: support for Docmost 0.98.2. Pages on servers with 0.98.2 open for editing instead of read-only.
->
-> New in 1.2.11: bug fixes and improvements to speed and reliability.
->
-> New in 1.2.9: tables and footnotes that Docmost reordered can be edited.
-> • On Docmost 0.98.1, tables whose columns were reordered through Docmost's API, and footnotes in an order of their own, now open for editing instead of read-only: they show in the same order and with the same numbers as on the web, and cells, rows, columns and footnotes can be edited, added, moved and deleted
-> • When such a reordering arrives while the page is open, the page follows it and stays open for editing
-
 
 ## Deutsch
 
@@ -124,30 +136,42 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notizen,wissensdatenbank,dokumentation,selbst gehostet,editor,team,seiten,markdown
 
-**Neu in dieser Version** (höchstens 4000; Version 1.3.0, darunter die von 1.2.12, 1.2.11 und 1.2.9 für alle, die sie überspringen; ältere sind wegen der Grenze weggelassen)
+**Neu in dieser Version** (höchstens 4000; Version 2.0, darunter die von 1.3.0 für alle, die sie überspringen; ältere sind weggelassen)
 
+> Mit Diderot 2.0 schreibst du auf iPhone und iPad fast so wie in Docmost im Web.
+>
+> MARKIEREN ÜBER MEHRERE BLÖCKE
+> • Tippe ein Wort doppelt an und zieh einen Griff über Absätze, Listen, Überschriften und Tabellen hinweg, von mitten im Satz bis mitten im Satz
+> • Kopiere, überschreibe, kommentiere oder formatiere alles Markierte auf einmal, schneide es aus oder mach eine Liste daraus
+> • Auf Seiten, die du nur lesen darfst, hältst du den Text gedrückt, um ihn zu markieren und zu kopieren
+>
+> BLÖCKE WIE IM WEB
+> • Tippe ein Bild, ein Video, eine Datei oder eine Karte an, und das Menü erscheint direkt am Block
+> • Listen, Hinweise, Spalten, Code und Tabellen haben ihre Aktionen in der Leiste über der Tastatur
+> • Papierkorb und Rücktaste löschen jede Art von Block, auch leere
+>
+> SECHS APP-SYMBOLE
+> • Wähle in den Einstellungen ein Symbol, und die Farbe der App folgt ihm, hell wie dunkel. Das bisherige gibt es weiter, als „Klassisch“
+>
+> ZUVERLÄSSIGER
+> • Schnell getippter Text über mehrere Zeilen landet da, wo er hingehört
+> • „Im Web-Editor bearbeiten“ öffnet gleich die richtige Seite
+> • Datenbanken behalten, was andere zur gleichen Zeit anhaken, und dein getippter Text bleibt stehen, wenn die Liste neu lädt
+> • Mitteilungen laden am Ende der Liste ältere nach
+>
 > Neu in 1.3.0: Die Leiste unten ist aufgeräumt.
 > • Spaces, Suche und Favoriten stehen gemeinsam in der Mitte der Leiste; die Lupe steht nicht mehr allein rechts
 > • Die Suche hat ihr Suchfeld oben, und beim Öffnen ist die Tastatur gleich da
 > • Auf dem iPhone verschwindet die Suche unten, solange ein Bereich offen ist: Er hat oben ein eigenes Suchfeld
 > • Das „+“ für eine neue Seite steht neben „Hierarchie | Zuletzt“ statt schwebend unten rechts: Tippen legt eine Seite an, Halten bietet eine Vorlage
 > • ⌘N legt in einem Bereich eine neue Seite an, auch während Suchergebnisse zu sehen sind
->
-> Neu in 1.2.12: Unterstützung für Docmost 0.98.2. Seiten auf Servern mit 0.98.2 öffnen zum Bearbeiten statt nur zum Lesen.
->
-> Neu in 1.2.11: Fehlerbehebungen und Optimierungen für Tempo und Zuverlässigkeit.
->
-> Neu in 1.2.9: Von Docmost umsortierte Tabellen und Fußnoten lassen sich bearbeiten.
-> • Auf Docmost 0.98.1 öffnen Tabellen, deren Spalten über Docmosts API umsortiert wurden, und Fußnoten in eigener Reihenfolge jetzt zum Bearbeiten statt nur zum Lesen: Sie zeigen dieselbe Reihenfolge und dieselben Nummern wie im Web, und Zellen, Zeilen, Spalten und Fußnoten lassen sich bearbeiten, hinzufügen, verschieben und löschen
-> • Kommt so eine Umsortierung, während die Seite offen ist, folgt die Seite ihr und bleibt zum Bearbeiten offen
-
 
 ## App Review
 
 Notes for Apple's reviewers (English, 4000 characters at most). They answer the six points App Review asks new developer accounts (Guideline 2.1, Information Needed, October 2026), and the same text goes into the reply in App Store Connect. The demo account's email and password go into the "Sign-in required" fields, never into this file. App Store Connect takes one attachment here: `Diderot-AppReview.mp4`, the screen recording of the release build on an iPhone (launch to sign-out), then the databases on a licensed server.
 
 > 1. Screen recording
-> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 1.3.0 works the same in these steps. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The few seconds in which the password manager fills in the sign-in are cut out, as it shows private entries. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
+> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.0 works the same in these steps, with a new app icon and calmer colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The seconds in which the password manager fills in the sign-in are cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
 > • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members. The app only signs in to existing accounts, so it has no registration or deletion flow.
 > • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. There is no public content and no way to reach people outside the workspace. The workspace's administrators decide who is a member and can deactivate or remove members; space administrators can delete any page or comment.
 > • Paid content: none. The app is free, with no in-app purchases, subscriptions, ads or links to buy anything.

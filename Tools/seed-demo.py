@@ -53,7 +53,7 @@ def settings(env_file):
             "colleague": (env["DEMO_COLLEAGUE_EMAIL"], env["DEMO_COLLEAGUE_PASSWORD"]),
         }
     return {
-        "url": "http://localhost:3000",
+        "url": "http://localhost:3004",
         "admin": dev_api.admin(),
         "member": ("alex@docmost.local", dev_api.dev_password("alex@docmost.local")),
         "colleague": ("sam@docmost.local", dev_api.dev_password("sam@docmost.local")),
@@ -293,6 +293,9 @@ def main():
     managers = [sessions["colleague"], admin]
     space = next((s for s in (refusable(lambda: m.call("spaces/info", {"spaceId": slug})) for m in managers) if s), None)
     if space and args.reset:
+        # A deleted space keeps its slug in the trash (Docmost 0.98): it makes room first.
+        old = f"{slug}{uuid.uuid4().hex[:8]}"
+        any(refusable(lambda: m.call("spaces/update", {"spaceId": space["id"], "slug": old})) is not None for m in managers)
         if not any(refusable(lambda: m.call("spaces/delete", {"spaceId": space["id"]})) is not None for m in managers):
             sys.exit(f"Neither Sam nor the admin may delete the space “{space['name']}”")
         print(f"Space “{space['name']}” deleted.")

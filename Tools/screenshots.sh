@@ -14,14 +14,17 @@ mkdir -p Tools/.cache && chmod 700 Tools/.cache
 
 # The demo member on the dev instance, as Tools/seed-demo.py creates it, with the password derived for it.
 EMAIL="alex@docmost.local"
-PASSWORD=$(DOCMOST_SEED_URL="http://localhost:3000" Tools/dev_api.py dev-password "$EMAIL")
+PASSWORD=$(DOCMOST_SEED_URL="http://localhost:3004" Tools/dev_api.py dev-password "$EMAIL")
 DERIVED="Tools/.cache/DerivedData"
+XCODEBUILD=(xcodebuild -project Diderot.xcodeproj -scheme DiderotUI -configuration Debug -derivedDataPath "$DERIVED")
+"${XCODEBUILD[@]}" -destination "generic/platform=iOS Simulator" build-for-testing > Tools/.cache/screenshots-build.log 2>&1 ||
+  { grep "error:" Tools/.cache/screenshots-build.log; exit 1; }
 IFS=',' read -ra DEVICE_LIST <<< "${DEVICES:-iPhone 18 Pro Max,iPad Pro 13-inch (M5)}"
 IFS=',' read -ra LANGUAGE_LIST <<< "${LANGUAGES:-en,de}"
 
 for language in "${LANGUAGE_LIST[@]}"; do
   # The demo pages' slug IDs, looked up as Alex (Tools/dev_api.py).
-  pages=$(DOCMOST_SEED_URL="http://localhost:3000" DOCMOST_API_EMAIL="$EMAIL" DOCMOST_API_PASSWORD="$PASSWORD" \
+  pages=$(DOCMOST_SEED_URL="http://localhost:3004" DOCMOST_API_EMAIL="$EMAIL" DOCMOST_API_PASSWORD="$PASSWORD" \
     PYTHONPATH="$PWD/Tools" python3 - "$language" <<'PY'
 import json, sys
 from dev_api import session
@@ -36,24 +39,30 @@ print(json.dumps(pages))
 PY
 )
   for device in "${DEVICE_LIST[@]}"; do
+    (
     udid=$(Tools/simulator-udid.py "$device")
     out="Tools/screenshots/${device// /_}/$language"
     rm -rf "$out"
     mkdir -p "$out"
     xcrun simctl boot "$udid" 2>/dev/null || true
     xcrun simctl bootstatus "$udid" -b >/dev/null
+    # Alex signs in on a simulator without a saved session, and leaves none to the UI tests.
+    xcrun simctl terminate "$udid" io.github.f1n3d.diderot 2>/dev/null || true
+    xcrun simctl keychain "$udid" reset
     xcrun simctl ui "$udid" appearance light
     xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
       --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
-    TEST_RUNNER_DOCMOST_DEBUG_SERVER="http://localhost:3000" \
+    TEST_RUNNER_DOCMOST_DEBUG_SERVER="http://localhost:3004" \
     TEST_RUNNER_DOCMOST_DEBUG_EMAIL="$EMAIL" \
     TEST_RUNNER_DOCMOST_DEBUG_PASSWORD="$PASSWORD" \
     TEST_RUNNER_DOCMOST_UITEST_SCREENSHOTS="$language" \
     TEST_RUNNER_DOCMOST_UITEST_SCREENSHOT_PAGES="$pages" \
     TEST_RUNNER_DOCMOST_SHOTS_DIR="$(pwd)/$out" \
-    xcodebuild -project Diderot.xcodeproj -scheme DiderotUI -configuration Debug -destination "id=$udid" \
-      -derivedDataPath "$DERIVED" -only-testing:DiderotUITests/ScreenshotUITests test 2>&1 \
+    "${XCODEBUILD[@]}" -destination "id=$udid" -only-testing:DiderotUITests/ScreenshotUITests test-without-building 2>&1 \
       | grep --line-buffered -E "Test Case .* (passed|failed)|error:|\*\* TEST" || true
+    xcrun simctl keychain "$udid" reset
     echo "$out: $(find "$out" -name '*.png' | wc -l | tr -d ' ') screenshots"
+    ) &
   done
+  wait
 done
