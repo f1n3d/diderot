@@ -3655,7 +3655,12 @@ final class FakeDocumentEngine: DocumentEngine {
     private func reportUnsentChanges() {
         if unconfirmedChanges > 0 { onUnsentChangesKept?(unsentChangesError) }
     }
-    func currentDocument() async -> PMNode? { document }
+    /// Called as the page reads the document: what arrives just then.
+    var whileReading: (() -> Void)?
+    func currentDocument() async -> PMNode? {
+        whileReading?()
+        return document
+    }
     func replaceBlock(_ target: BlockTarget, withNodes nodes: [PMNode], expected: PMNode?) async -> EngineResult {
         replaced.append(target)
         replacedWith.append(nodes)

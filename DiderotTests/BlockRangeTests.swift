@@ -232,6 +232,58 @@ import DocmostKit
         #expect(!model.selectionHas("italic"))
     }
 
+    /// A collaborator types before the selection while its edit is on its way: the edit, refused here, goes to the text
+    /// selected, which stays selected.
+    @Test(.timeLimit(.minutes(1))) func anEditFollowsTheTextItWasMadeOn() async throws {
+        let engine = FakeDocumentEngine(document: Self.page)
+        let model = try Self.model(engine)
+        model.selectBlocks(from: try Self.end("Davor", 2), to: try Self.end("B", 1))
+        let longer = PMNode(type: "paragraph", attrs: ["id": "Davor"], content: [PMNode(type: "text", text: "Kurz Davor")])
+        engine.whileReading = {
+            engine.whileReading = nil
+            engine.sendDocument(PMNode(type: "doc", content: [longer] + Self.page.children.dropFirst()))
+        }
+        model.replaceSelection(typing: .delete)
+        #expect(await until { !model.replacesSelection })
+        #expect(engine.rangeEdits.first?.start.offset == 7 && model.blockRange?.start.offset == 7)
+    }
+
+    /// Left while a format is on its way, the selection doesn't come back with it.
+    @Test(.timeLimit(.minutes(1))) func aSelectionLeftStaysAway() async throws {
+        let engine = FakeDocumentEngine(document: Self.page)
+        let model = try Self.model(engine)
+        model.selectBlocks(from: try Self.end("Davor", 2), to: try Self.end("B", 1))
+        var isDone = false
+        engine.editsRange = { _ in
+            model.deselectBlock()
+            isDone = true
+            return .done(from: EngineCursor(path: [0], offset: 2), to: EngineCursor(path: [1, 1, 0], offset: 1))
+        }
+        model.formatSelection(.toggleMark("bold"))
+        #expect(await until { isDone })
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!model.selectsBlocks)
+    }
+
+    /// A comment quotes the selection without the blocks that have no text, and a line break alone leaves the clipboard.
+    @Test func whatHasNoTextIsNeitherQuotedNorCopied() throws {
+        let document = PMNode(type: "doc", content: [Self.line("Eins"), PMNode(type: "horizontalRule"), Self.line("Zwei")])
+        let model = try Self.model(FakeDocumentEngine(document: document)), view = PageSelectionView(model: model)
+        model.selectionView = view
+        func end(_ index: Int, _ offset: Int?) -> BlockRange.End { .init(ref: NodeRef(path: [index], node: document.children[index]), offset: offset) }
+        model.selectBlocks(from: end(0, 1), to: end(2, 2))
+        #expect(view.selectedText == "ins\n\u{FFFC}\nZw" && model.selectedBlocksText == "ins\nZw")
+        model.selectBlocks(from: end(1, nil), to: end(1, nil))
+        #expect(model.selectedBlocksText == "")
+
+        let lines = PMNode(type: "doc", content: [Self.line("Eins"), Self.line("Zwei")])
+        let other = try Self.model(FakeDocumentEngine(document: lines))
+        other.selectBlocks(from: .init(ref: NodeRef(path: [0], node: lines.children[0]), offset: 4), to: .init(ref: NodeRef(path: [1], node: lines.children[1]), offset: 0))
+        let copies = UIPasteboard.general.changeCount
+        other.copyBlockRange()
+        #expect(other.selectsBlocks && UIPasteboard.general.changeCount == copies)
+    }
+
     /// Items pasted into a list of their kind become items of it: after the line's, or in place of an empty one. Into
     /// another line they go as a list, and code takes their text.
     @Test(.timeLimit(.minutes(1))) func pastedItemsJoinTheList() async throws {

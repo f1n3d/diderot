@@ -130,6 +130,7 @@ final class PageSelectionView: UIView, UITextInput, UIEditMenuInteractionDelegat
     private var isSelecting = false
     /// iOS sets the selection itself: telling it so again would end its drag.
     private var isSetting = false
+    private var redrawsSoon = false
     /// A word to select once its block says where it lies (`selectWord`).
     private var wordAt: CGPoint?
     private lazy var toolbar: UIHostingController<SelectionToolbar>? = model.map { model in
@@ -168,9 +169,15 @@ final class PageSelectionView: UIView, UITextInput, UIEditMenuInteractionDelegat
     }
 
     func shows(_ shown: [ShownLine], at path: [Int]) {
-        lines[path] = text.lines.first { $0.ref.path == path }.map { ShownLine.counted(shown, in: $0.text) } ?? shown
+        lines[path] = text.line(of: path).map { ShownLine.counted(shown, in: $0.text) } ?? shown
         if let point = wordAt, let model, model.blockRange?.anchor.ref.path == path { select(wordAt: point) }
-        redraw()
+        // Once for all the blocks that say so now.
+        guard !redrawsSoon else { return }
+        redrawsSoon = true
+        DispatchQueue.main.async { [weak self] in
+            self?.redrawsSoon = false
+            self?.redraw()
+        }
     }
 
     /// The model's selection began or ended.
@@ -255,6 +262,8 @@ final class PageSelectionView: UIView, UITextInput, UIEditMenuInteractionDelegat
         guard let model, let anchor = model.blockRange?.anchor, let position = closestPosition(to: point) as? Position else { return }
         let text = text
         guard let fixed = text.position(of: anchor, after: false) else { return }
+        // At the other end nothing would be selected: the last selection stays, as with iOS's own handles.
+        guard position.offset != fixed else { return }
         let goesBack = position.offset < fixed
         guard let head = text.end(at: position.offset, after: !goesBack) else { return }
         model.selectBlocks(from: anchor, to: head)
@@ -545,7 +554,7 @@ final class PageSelectionView: UIView, UITextInput, UIEditMenuInteractionDelegat
         var frames: [CGRect] = []
         if isWhole {
             for path in selected.paths.sorted(by: { $0.precedes($1) }) {
-                if let line = text.lines.first(where: { $0.ref.path == path }), line.children != nil {
+                if let line = text.line(of: path), line.children != nil {
                     let from = path == selected.start.ref.path ? selected.start.offset.map(line.shown) : nil
                     let to = path == selected.end.ref.path ? selected.end.offset.map(line.shown) : nil
                     frames += rects(in: line, from: from ?? 0, to: to ?? line.length)
@@ -598,7 +607,7 @@ final class PageSelectionView: UIView, UITextInput, UIEditMenuInteractionDelegat
                 // line break the end is a place of its own.
                 let next = index + 1 < shown.count ? shown[index + 1].start : line.length + 1
                 var places = row.stops.map { (offset: $0.offset, x: $0.x) }
-                if next > line.length || text.string.character(at: line.start + next - 1) == 10 { places.append((next - 1, row.x(at: .max))) }
+                if next > line.length || next > 0 && text.string.character(at: line.start + next - 1) == 10 { places.append((next - 1, row.x(at: .max))) }
                 let nearest = places.min { abs($0.x - point.x) < abs($1.x - point.x) }
                 best = (distance(to: across), line.start + min(nearest?.offset ?? 0, line.length))
             }

@@ -208,6 +208,7 @@ struct SelectionText {
 
     let lines: [Line]
     let string: NSString
+    private let indices: [[Int]: Int]
 
     /// `previewTitle`: as the page's text blocks show an integration's mention (`InlineTextBuilder`). In a footnote (at
     /// `scope`) its lines alone, elsewhere all but the footnotes, which lie at the page's end and never go with its text.
@@ -240,10 +241,14 @@ struct SelectionText {
         }
         if let scope, let node = document.node(at: scope) { add(node, at: scope) } else { add(document, at: []) }
         self.lines = lines
+        indices = Dictionary(uniqueKeysWithValues: lines.indices.map { (lines[$0].ref.path, $0) })
         string = text as NSString
     }
 
     private static let containers = PMNode.inPlaceContainers.union(["transclusionSource", "columns", "column", "tabs", "tab", "tabPanel", "footnote"])
+
+    /// The line of the block at `path`.
+    func line(of path: [Int]) -> Line? { indices[path].map { lines[$0] } }
 
     /// The line a place is in: at a line break the one before it.
     func line(at position: Int) -> Line? {
@@ -257,7 +262,7 @@ struct SelectionText {
 
     /// The place of an end of the selection: of a block as a whole, its first or its last (`after`).
     func position(of end: BlockRange.End, after: Bool) -> Int? {
-        if let line = lines.first(where: { $0.ref.path == end.ref.path }) {
+        if let line = line(of: end.ref.path) {
             return line.start + (end.offset.map(line.shown) ?? (after ? line.length : 0))
         }
         let inside = lines.filter { $0.ref.path.starts(with: end.ref.path) }

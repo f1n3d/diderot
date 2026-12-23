@@ -1233,7 +1233,8 @@ final class DocumentModel {
 
     /// As text selected in a block, the selection stays; VoiceOver's, which has a bar of its own, ends.
     func copyBlockRange() {
-        guard let blockRange else { return }
+        // From a line's end to the next one's start there is nothing to copy: what was copied before stays.
+        guard let blockRange, !blockRange.nodes.isEmpty else { return }
         BlockClipboard.copy(blockRange.nodes, asText: blockRange.isTextOfOneBlock)
         guard selectsWholeBlocks else { return }
         endBlockRange()
@@ -1302,10 +1303,11 @@ final class DocumentModel {
     func formatSelection(_ edit: RangeEdit) {
         guard isEditable, !replacesSelection else { return }
         editBlockRange(edit) { [self] result in
-            guard case .done(let from, let to) = result else { return }
+            // Left meanwhile, by a tap into the text, the selection doesn't come back.
+            guard blockRange != nil, case .done(let from, let to) = result else { return }
             // A new toggle: its empty title takes the cursor.
             if from == to { return await focusAfterOperation(from) }
-            guard let latest = await engine?.currentDocument() else { return }
+            guard let latest = await engine?.currentDocument(), blockRange != nil else { return }
             adopt(latest)
             guard let first = node(at: from.path), let last = node(at: to.path) else { return endBlockRange() }
             blockRange = BlockRange(in: document, from: .init(ref: NodeRef(path: from.path, node: first), offset: from.offset),
@@ -1320,16 +1322,23 @@ final class DocumentModel {
         let previous = blockRangeEdit
         blockRangeEdit = Task {
             await previous?.value
-            editsBlockRange = true
             var result = RangeResult.refused
             await flush()
+            var before = document
             if let engine, let current = await engine.currentDocument(), let ends = ends(in: current) {
+                // Only now: until here the selection moves with a collaborator's changes.
+                editsBlockRange = true
+                before = document
                 result = await engine.editRange(from: ends.start, to: ends.end, edit)
             }
             report(result == .refused ? .refused : result == .unavailable ? .unavailable : .applied)
+            // Unchanged by the edit, but maybe by a document event meanwhile.
+            if result == .refused || result == .unavailable {
+                if editsBlockRange, let range = blockRange { blockRange = range.moved(to: document, from: before) }
+                editsBlockRange = false
+            }
             await finish(result)
             editsBlockRange = false
-            // Unchanged by the edit, but maybe by a document event meanwhile.
             if let range = blockRange { blockRange = BlockRange(in: document, from: range.anchor, to: range.head) }
         }
     }
@@ -1357,8 +1366,11 @@ final class DocumentModel {
     /// Offers "Comment" on the selection.
     var canCommentOnBlocks: Bool { canComment && isEditable && !editsInSheet && blockRange != nil && !selectsWholeBlocks }
 
-    /// The selected text, which the comment sheet quotes.
-    var selectedBlocksText: String? { blockRange == nil || selectsWholeBlocks ? nil : selectionView?.selectedText }
+    /// The selected text, which the comment sheet quotes: without the blocks that have none (`SelectionText`).
+    var selectedBlocksText: String? {
+        guard blockRange != nil, !selectsWholeBlocks else { return nil }
+        return selectionView?.selectedText.split(separator: "\n").filter { $0 != "\u{FFFC}" }.joined(separator: "\n")
+    }
 
     func stepHistoryInSelection(redo: Bool) {
         guard isEditable else { return }

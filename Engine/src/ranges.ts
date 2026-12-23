@@ -160,7 +160,7 @@ export function rangeState(editor: Editor, start: RangeEnd, end: RangeEnd): Rang
     kinds: kinds.filter((kind) => {
       const tr = editor.state.tr;
       try {
-        return convert(editor, tr, range, kind) && shape(tr.doc) !== shape(doc);
+        return convert(editor, tr, range, kind) && shape(tr.doc, doc) !== shape(doc, tr.doc);
       } catch {
         return false;
       }
@@ -168,8 +168,13 @@ export function rangeState(editor: Editor, start: RangeEnd, end: RangeEnd): Rang
   };
 }
 
-/** The document without its blocks' ids and alignment, which `setNode` gives anew. */
-const shape = (doc: PMNode) => JSON.stringify(doc.toJSON(), (key, value) => (key === "id" || key === "textAlign" || key === "indent" ? undefined : value));
+/** The document's blocks that `other` doesn't have, an edit of it or what it was before: the rest are the same objects.
+ * Without their ids and alignment, which `setNode` gives anew. */
+function shape(doc: PMNode, other: PMNode): string {
+  const same = new Set(other.children);
+  return JSON.stringify(doc.children.filter((block) => !same.has(block)),
+    (key, value) => (key === "id" || key === "textAlign" || key === "indent" ? undefined : value));
+}
 
 /** Where `tr`'s selection lies in the document now, `after` mapping its positions there; null outside any text. */
 export function selectionEnds(doc: PMNode, selection: Selection, after: (pos: number) => number): { from: Cursor; to: Cursor } | null {
