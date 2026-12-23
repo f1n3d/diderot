@@ -43,7 +43,7 @@ struct MentionMenuView: View {
                 }
             }
         }
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(.themeBlock, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 
@@ -81,7 +81,7 @@ struct InsertMenuView: View {
                 .id(model.slashQuery ?? "+")
             }
         }
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(.themeBlock, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 

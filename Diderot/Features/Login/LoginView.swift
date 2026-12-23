@@ -37,7 +37,7 @@ struct LoginView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     WorkspaceHeader(server: server)
                 } footer: {
@@ -222,7 +222,7 @@ struct MFACodeView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("Code", text: $code)
                         .keyboardType(.numberPad)
@@ -285,7 +285,7 @@ struct LDAPLoginView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section(provider.name) {
                     TextField("Username", text: $username)
                         .textContentType(.username)

@@ -51,7 +51,7 @@ private struct StatusSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     Text(trimmed.isEmpty ? String(localized: "Status") : trimmed)
                         .font(.subheadline.weight(.semibold))
@@ -148,7 +148,7 @@ private struct DateSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 DatePicker("Date", selection: $selection, displayedComponents: .date)
                     .datePickerStyle(.graphical)
                     .accessibilityIdentifier("date-picker")
@@ -223,7 +223,7 @@ private struct MathSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("LaTeX, e.g. E = mc^2", text: $latex, axis: .vertical)
                         .font(.system(.body, design: .monospaced))
@@ -323,7 +323,7 @@ private struct EmbedSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField(String(localized: "Enter \(provider.name) link to embed"), text: $link)
                         .keyboardType(.URL)

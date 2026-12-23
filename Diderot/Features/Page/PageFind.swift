@@ -372,7 +372,7 @@ struct PageFindBar: View {
         .font(.body)
         .padding(.horizontal)
         .padding(.vertical, 8)
-        .background(.bar)
+        .background(.themeBar)
         .overlay(alignment: .top) { Divider() }
         .onAppear { focused = true }
     }

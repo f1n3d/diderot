@@ -53,7 +53,7 @@ struct CoverPickerSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .partSheet()
         .photosPicker(isPresented: $showsPhotoPicker, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in
             guard let item else { return }

@@ -162,8 +162,10 @@ struct PageView: View {
                         // the row it had shown, and after the second time its questions came up at the top of the screen. Not
                         // each time it shows: after a callout's emoji keyboard it goes on with the callout's row.
                         .id(model.editingStarts)
+                        .modifier(KeyboardBar())
                 }
             }
+            .sharedBackgroundVisibility(.hidden)
         }
         .overlay {
             if let model, model.uploads > 0 {
@@ -668,6 +670,7 @@ struct PageView: View {
                 if canEditMeta(page) {
                     TextField("Untitled", text: $titleEdit.text, axis: .vertical)
                         .font(.largeTitle.bold())
+                        .foregroundStyle(.themeInk)
                         .focused($titleFocused)
                         .submitLabel(.done)
                         .accessibilityIdentifier("page-title")
@@ -681,6 +684,7 @@ struct PageView: View {
                 } else {
                     Text(titleEdit.unsent ?? page.displayTitle)
                         .font(.largeTitle.bold())
+                        .foregroundStyle(.themeInk)
                         .textSelection(.enabled)
                         .accessibilityAddTraits(.isHeader)
                 }

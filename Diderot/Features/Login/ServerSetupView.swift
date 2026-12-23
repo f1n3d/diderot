@@ -12,7 +12,7 @@ struct ServerSetupView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("wiki.example.com", text: $address)
                         .keyboardType(.URL)

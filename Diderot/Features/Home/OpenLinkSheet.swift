@@ -10,7 +10,7 @@ struct OpenLinkSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("https://wiki.example.com/s/…/p/…", text: $text)
                         .keyboardType(.URL)

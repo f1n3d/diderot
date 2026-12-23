@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 import WebKit
 @testable import Diderot
 
@@ -94,6 +95,22 @@ struct IslandHTMLTests {
                 return !state.isEmpty
             }
             #expect(state == "drawn", "\(code)")
+        }
+
+        // In the theme's colors, but for a pie, whose pieces' colors tell them apart, and a diagram with a theme of its own.
+        for (code, box, color) in [
+            ("flowchart TD\n  A --> B", ".node rect", "rgb(207, 233, 216)"),
+            ("pie\n  \"A\": 1\n  \"B\": 2", ".pieCircle", "rgb(236, 236, 255)"),
+            ("%%{init: {'theme': 'forest'}}%%\nflowchart TD\n  A --> B", ".node rect", "rgb(205, 228, 152)"),
+        ] {
+            try await load(IslandHTML.mermaid(code, theme: .sage))
+            var fill: String?
+            await until(every: .milliseconds(100)) {
+                fill = try? await page.callJavaScript("const box = document.querySelector('\(box)'); return box && getComputedStyle(box).fill;") as? String
+                return fill != nil
+            }
+            // Dark where the simulator is.
+            if UITraitCollection.current.userInterfaceStyle != .dark { #expect(fill == color, "\(code)") }
         }
     }
 }

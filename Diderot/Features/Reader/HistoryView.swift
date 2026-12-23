@@ -18,7 +18,7 @@ struct HistoryView: View {
                 if entries.isEmpty {
                     ContentUnavailableView("No versions yet", systemImage: "clock.arrow.circlepath", description: Text("Versions are captured a few minutes after a page was edited."))
                 } else {
-                    List(entries) { entry in
+                    ThemedList(entries) { entry in
                         NavigationLink(value: entry) {
                             VStack(alignment: .leading, spacing: 2) {
                                 if let createdAt = entry.createdAt {
@@ -40,6 +40,7 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("Page History")
+            .themedScreen()
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: PageHistoryEntry.self) { entry in
                 HistoryDetailView(entry: entry)

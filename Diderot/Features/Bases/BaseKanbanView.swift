@@ -395,7 +395,7 @@ private struct KanbanColumnView: View {
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(.themeBlock, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView(axis: .horizontal)).minX } action: { minX = $0 }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .onDrop(

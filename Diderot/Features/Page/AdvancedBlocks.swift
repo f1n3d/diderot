@@ -65,7 +65,7 @@ struct ColumnsNodeView: View {
             .overlay {
                 if isActive {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Color(.separator), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                        .strokeBorder(.themeLine, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                         .padding(-6)
                         .allowsHitTesting(false)
                 }
@@ -249,7 +249,7 @@ struct SyncedBlockUsageSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 switch references.state {
                 case .idle, .loading:
                     ProgressView().frame(maxWidth: .infinity)
@@ -274,7 +274,7 @@ struct SyncedBlockUsageSheet: View {
             }
             .task { await load() }
         }
-        .presentationDetents([.medium, .large])
+        .partSheet()
     }
 
     private func row(_ page: PageRef) -> some View {

@@ -10,7 +10,7 @@ struct SessionsView: View {
 
     var body: some View {
         AsyncContentView(state: sessions.state, retry: load) { sessions in
-            List {
+            ThemedList {
                 Section {
                     ForEach(sessions) { item in
                         HStack(spacing: 12) {
@@ -59,6 +59,7 @@ struct SessionsView: View {
             .refreshable { await load() }
         }
         .navigationTitle("Devices")
+        .themedScreen()
         .alert("Sign Out Failed", isPresented: Binding(get: { revokeError != nil }, set: { if !$0 { revokeError = nil } })) {
         } message: {
             Text(revokeError ?? "")

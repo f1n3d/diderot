@@ -27,7 +27,7 @@ struct SpaceLogoView: View {
 
     private var initial: some View {
         RoundedRectangle(cornerRadius: size * 0.25)
-            .fill(Color.accentColor.opacity(0.18))
+            .fill(.themeTile)
             .frame(width: size, height: size)
             .overlay {
                 Text(String(name.prefix(1)).uppercased())

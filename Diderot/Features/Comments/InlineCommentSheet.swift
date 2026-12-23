@@ -19,7 +19,7 @@ struct InlineCommentSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     Text(quote)
                         .foregroundStyle(.secondary)
@@ -70,7 +70,7 @@ struct InlineCommentSheet: View {
                 focused = true
             }
         }
-        .presentationDetents([.medium, .large])
+        .partSheet()
         // Typed input closes only with Cancel, and never while sending.
         .interactiveDismissDisabled(isSending || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }

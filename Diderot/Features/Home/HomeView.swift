@@ -38,7 +38,7 @@ struct HomeView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color(.systemGroupedBackground))
+        .background(.themeGround)
         .navigationTitle("Home")
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
@@ -107,7 +107,7 @@ struct HomeView: View {
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(.quaternary, in: Capsule())
+                        .background(.themeFill, in: Capsule())
                 }
                 Spacer()
                 Picker("Layout", selection: $showsGrid) {
@@ -210,7 +210,7 @@ private struct SpaceCard: View {
             .accessibilityLabel("More")
         }
         .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(.themeCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
         .contextMenu { SpaceActions(space: space, toast: $toast) }
     }
@@ -237,7 +237,7 @@ private struct SpaceGridCard: View {
         }
         .frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
         .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(.themeCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }
 
@@ -249,7 +249,7 @@ struct ArchivedBadge: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(.quaternary, in: Capsule())
+            .background(.themeFill, in: Capsule())
             .fixedSize()
     }
 }
@@ -286,7 +286,7 @@ private struct RecentlyOpenedSection: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .background(.themeCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             } else {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 12) {
@@ -315,7 +315,7 @@ private struct RecentCard: View {
             HStack(alignment: .top) {
                 PageIconView(icon: item.icon, size: 26, isBase: item.isBase == true)
                     .padding(6)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(.themeTile, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 Spacer()
                 if let space = item.spaceName {
                     Text(space)
@@ -323,7 +323,7 @@ private struct RecentCard: View {
                         .lineLimit(1)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(.quaternary, in: Capsule())
+                        .background(.themeFill, in: Capsule())
                 }
             }
             Text(item.displayTitle)
@@ -337,6 +337,6 @@ private struct RecentCard: View {
         }
         .padding(14)
         .frame(width: 200, height: 150, alignment: .topLeading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(.themeCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }

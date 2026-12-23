@@ -28,13 +28,13 @@ struct TabsFrame<Strip: View, Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             strip
-            Divider()
+            Rectangle().fill(.themeLine).frame(height: 1)
             content
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color(.separator)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.themeLine))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Tabs"))
     }

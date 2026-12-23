@@ -12,7 +12,8 @@ struct FloatingBlockBar<Content: View>: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, verticalPadding)
         }
-        .background(.regularMaterial, in: Capsule())
+        .background(.themeBar, in: Capsule())
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
     }
 }
 
@@ -398,8 +399,8 @@ struct BlockMenu: View {
     private func symbol(_ icon: ImageResource, selected: Bool) -> some View {
         EditorIcon(icon, size: 18)
             .frame(width: 30, height: 30)
-            .background(selected ? Color.accentColor.opacity(0.18) : Color.clear, in: Circle())
-            .foregroundStyle(selected ? Color.accentColor : Color.primary)
+            .background(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.clear), in: Circle())
+            .foregroundStyle(selected ? AnyShapeStyle(Color.onAccent) : AnyShapeStyle(.themeInk))
             .contentShape(Circle())
     }
 

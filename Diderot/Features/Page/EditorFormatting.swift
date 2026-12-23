@@ -7,7 +7,7 @@ import DocmostKit
 nonisolated enum EditorText {
     /// As in the reader (`InlineTextBuilder.monospacedFont`): a larger one made inline code jump on activation.
     static let codeFont = Font.system(.callout, design: .monospaced)
-    static let codeBackground = Color(.secondarySystemFill)
+    static let codeBackground = AppTheme.codeBackground
 
     static func highlightColor(_ value: String) -> Color {
         value.hasPrefix("#") ? HighlightPalette.color(name: nil, hex: value) : HighlightPalette.color(name: value, hex: nil)

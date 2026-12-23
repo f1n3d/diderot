@@ -32,7 +32,7 @@ struct BaseChoicePicker: View {
         let shown = query.isEmpty ? all : all.filter { $0.name.localizedCaseInsensitiveContains(query) }
         let canAdd = property.kind != .status && !query.isEmpty
             && !all.contains { $0.name.compare(query, options: [.caseInsensitive]) == .orderedSame }
-        return List {
+        return ThemedList {
             if canAdd {
                 Section {
                     Button {
@@ -160,7 +160,7 @@ struct BasePersonPicker: View {
         if let property = model.base?.property(id: propertyId), let row = model.row(id: rowId) {
             let multiple = BaseValue.allowsMultiplePeople(property)
             let selectedIds = BaseValue.personIds(row.cells[propertyId])
-            List {
+            ThemedList {
                 if !selectedIds.isEmpty {
                     Section("Selected") {
                         ForEach(selectedIds, id: \.self) { id in
@@ -256,7 +256,7 @@ struct BasePagePicker: View {
     var body: some View {
         if let property = model.base?.property(id: propertyId), let row = model.row(id: rowId) {
             let selectedId = row.cells[propertyId]?.stringValue
-            List {
+            ThemedList {
                 if let selectedId {
                     Section {
                         let page = model.pages[selectedId]

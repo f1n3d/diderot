@@ -149,7 +149,7 @@ struct BaseScreen<Header: View>: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .foregroundStyle(selected ? Color.accentColor : .primary)
-                            .background(selected ? Color.accentColor.opacity(0.14) : Color(.secondarySystemBackground), in: Capsule())
+                            .background(selected ? .themeTile : .themeBlock, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -252,7 +252,7 @@ struct BaseEmbedCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(.themeBlock, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
     }
 

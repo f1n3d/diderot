@@ -78,6 +78,7 @@ struct ActiveTextEditor: View {
     var body: some View {
         TextEditor(text: text, selection: selection)
             .font(font)
+            .foregroundStyle(model.active?.type == "heading" ? AnyShapeStyle(.themeInk) : AnyShapeStyle(Color.primary))
             .autocorrectionDisabled(isCode)
             .textInputAutocapitalization(isCode ? .never : .sentences)
             // No caret until `applyCursor` places it: focus comes first, and the caret would show at the end and jump. And no

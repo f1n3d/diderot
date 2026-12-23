@@ -12,7 +12,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             if let ready = session.ready {
-                List {
+                ThemedList {
                     Section("Account") {
                         LabeledContent("Name", value: ready.currentUser.user.displayName)
                         LabeledContent("Email", value: ready.currentUser.user.email)

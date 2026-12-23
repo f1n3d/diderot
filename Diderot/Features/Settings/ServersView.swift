@@ -9,7 +9,7 @@ struct ServersView: View {
     @State private var removing: StoredSession?
 
     var body: some View {
-        List {
+        ThemedList {
             Section {
                 ForEach(session.accounts) { account in
                     let isCurrent = session.isCurrent(account)

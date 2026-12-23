@@ -216,7 +216,7 @@ struct ExportOptionsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     Picker("Format", selection: $format) {
                         Text("Markdown").tag(Endpoints.Pages.ExportFormat.markdown)
@@ -275,7 +275,7 @@ struct SpacePickerSheet: View {
         NavigationStack {
             AsyncContentView(state: spaces.state, retry: spaces.load) { spaces in
                 let candidates = Self.candidates(in: spaces, excluding: excludedSpaceId)
-                List(candidates) { space in
+                ThemedList(candidates) { space in
                     Button {
                         onPick(space)
                         dismiss()
@@ -294,6 +294,7 @@ struct SpacePickerSheet: View {
                 }
             }
             .navigationTitle(title)
+            .themedScreen()
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

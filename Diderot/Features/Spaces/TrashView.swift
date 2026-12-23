@@ -20,7 +20,7 @@ struct TrashView: View {
             if pages.isEmpty {
                 ContentUnavailableView("The trash is empty", systemImage: "trash", description: Text("Pages you move to the trash show up here."))
             } else {
-                List(pages) { page in
+                ThemedList(pages) { page in
                     HStack(spacing: 10) {
                         PageIconView(icon: page.icon, size: 22, isBase: page.isBase == true)
                         VStack(alignment: .leading, spacing: 2) {
@@ -73,6 +73,7 @@ struct TrashView: View {
             }
         }
         .navigationTitle("Trash")
+        .themedScreen()
         .toolbarTitleDisplayMode(.inline)
         .toast($toast)
         .task { if pages.value == nil { await load() } }

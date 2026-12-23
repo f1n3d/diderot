@@ -145,9 +145,9 @@ struct Chip: View {
             Text(text).lineLimit(1)
         }
         .font(.caption.weight(.medium))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.themeInk)
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
-        .background(.quaternary, in: Capsule())
+        .background(.themeFill, in: Capsule())
     }
 }

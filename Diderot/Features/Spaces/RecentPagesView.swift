@@ -13,7 +13,7 @@ struct RecentPagesView: View {
             if pages.isEmpty {
                 ContentUnavailableView("Nothing here yet", systemImage: "clock", description: Text("Pages you and your team edit will show up here."))
             } else {
-                List {
+                ThemedList {
                     ForEach(pages) { page in
                         NavigationLink(value: PageSelection(page: page)) {
                             HStack(spacing: 10) {
@@ -41,6 +41,7 @@ struct RecentPagesView: View {
             }
         }
         .navigationTitle("Recently Updated")
+        .themedScreen()
         .toolbarTitleDisplayMode(.inline)
         // On every appearance, as on the web: a page renamed or trashed after opening it here would stay stale. And
         // after the app's own changes, as the space view does: the rename's save may finish after that load.

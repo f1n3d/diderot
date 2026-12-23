@@ -36,7 +36,7 @@ struct MicrosoftItemsView: View {
             }
         }
         .padding(12)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(.themeBlock, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .selectsBlockAround(selectBlock)
         .accessibilityIdentifier(isFolder ? "microsoft-folder" : "microsoft-files")
     }

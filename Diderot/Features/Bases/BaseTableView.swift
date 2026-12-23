@@ -74,7 +74,7 @@ struct BaseTableView<Top: View>: View {
                     .lineLimit(1)
                     .padding(.horizontal, 10)
                     .frame(width: BaseLayout.width(of: property, in: view), height: 36, alignment: .leading)
-                    .background(Color(.secondarySystemBackground))
+                    .background(.themeBlock)
                     .overlay(alignment: .trailing) { gridLine(vertical: true) }
             }
         }

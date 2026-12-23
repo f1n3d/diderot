@@ -160,6 +160,7 @@ struct HeadingView: View {
             .attributedString(for: text.inlines))
             .loadsLinkPreviews(for: text.inlines)
             .font(font)
+            .foregroundStyle(.themeInk)
             .multilineTextAlignment(text.align.textAlignment)
             .frame(maxWidth: .infinity, alignment: text.align.frameAlignment)
             .padding(.top, level <= 2 ? 8 : 0)
@@ -209,8 +210,8 @@ struct BlockquoteView<Content: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             RoundedRectangle(cornerRadius: 2)
-                .fill(Color.accentColor.opacity(0.6))
-                .frame(width: 3)
+                .fill(Color.accentColor)
+                .frame(width: 4)
             content
         }
         .padding(.vertical, 2)
@@ -304,8 +305,8 @@ struct ListMarker: View {
             Text(widest).hidden()
             Text(text)
         }
-        .font(.body)
-        .foregroundStyle(.secondary)
+        .font(.body.weight(.semibold))
+        .foregroundStyle(.themeMark)
         .frame(minWidth: 22, alignment: .trailing)
         .accessibilityHidden(true)
     }
@@ -320,7 +321,7 @@ struct TaskListView: View {
             ForEach(items) { item in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: item.checked ? "checkmark.square.fill" : "square")
-                        .foregroundStyle(item.checked ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(item.checked ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.themeMark))
                         .frame(minWidth: 22)
                         .accessibilityLabel(item.checked ? "Completed" : "Not completed")
                     BlockStack(blocks: item.blocks, spacing: 6)
@@ -349,7 +350,7 @@ struct CodeBlockView: View {
         // Only a wider one scrolls: a swipe over a narrow one turns the presentation's slide.
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+        .background(.themeBlock, in: RoundedRectangle(cornerRadius: 8))
         .overlay(alignment: .topTrailing) {
             if let language, language != "mermaid" {
                 Text(language)
@@ -571,7 +572,7 @@ struct PlaceholderCard<Accessory: View>: View {
             accessory
         }
         .padding(12)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+        .background(.themeBlock, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -610,7 +611,7 @@ struct TableView: View {
                     }
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(.separator)))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.themeLine))
             .clipShape(RoundedRectangle(cornerRadius: 8))
         }
         // Only a wider one scrolls: a swipe over a narrow one turns the presentation's slide.
@@ -631,7 +632,7 @@ struct TableCellView: View {
         // Each cell matches its column's widest and its row's tallest, so borders line up.
         .frame(maxWidth: .infinity, minHeight: 36, maxHeight: .infinity, alignment: .topLeading)
         .background(Self.background(name: cell.backgroundColorName, hex: cell.backgroundColor, isHeader: cell.isHeader))
-        .border(Color(.separator), width: 0.5)
+        .border(.themeLine, width: 0.5)
     }
 
     private var width: CGFloat? {
@@ -640,14 +641,14 @@ struct TableCellView: View {
     }
 
     /// Also the editor's (`TableCellNodeView`).
-    static func background(name: String?, hex: String?, isHeader: Bool) -> Color {
+    static func background(name: String?, hex: String?, isHeader: Bool) -> AnyShapeStyle {
         if let name {
-            return HighlightPalette.color(name: name, hex: hex)
+            return AnyShapeStyle(HighlightPalette.color(name: name, hex: hex))
         }
         if let hex, let color = Color(hex: hex) {
-            return color.opacity(0.4)
+            return AnyShapeStyle(color.opacity(0.4))
         }
-        return isHeader ? Color(.secondarySystemBackground) : .clear
+        return isHeader ? AnyShapeStyle(.themeBlock) : AnyShapeStyle(.clear)
     }
 }
 

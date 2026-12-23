@@ -47,6 +47,7 @@ struct CommentsView: View {
                 composer
             }
             .navigationTitle("Comments")
+            .themedScreen()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -72,7 +73,7 @@ struct CommentsView: View {
         let resolved = comments.threads.filter(\.isResolved)
         let shown = tab == .open ? open : resolved
         ScrollViewReader { proxy in
-            List {
+            ThemedList {
                 Section {
                     Picker("Comments", selection: $tab) {
                         Text("Open \(open.count)").tag(Tab.open)
@@ -101,7 +102,7 @@ struct CommentsView: View {
                         }
                     }
                     .id(thread.id)
-                    .listRowBackground(highlighted == thread.id ? Color.accentColor.opacity(0.14) : nil)
+                    .modifier(ThemedRow(isHighlighted: highlighted == thread.id))
                 }
             }
             .listStyle(.insetGrouped)
@@ -256,7 +257,7 @@ struct CommentsView: View {
                 }
             }
             .padding(12)
-            .background(.regularMaterial)
+            .background(.themeBar)
         }
     }
 

@@ -64,7 +64,7 @@ struct BaseRowDetailSheet: View {
         .onDisappear { if model.openRowId == rowId { model.openRowId = nil } }
         // Outside the navigation: a picker opened over the fields doesn't stop a file's download.
         .keepsDownloads()
-        .presentationDetents([.medium, .large])
+        .partSheet()
         .presentationDragIndicator(.visible)
         .toast(Binding { model.toast } set: { model.toast = $0 })
         .accessibilityIdentifier("base-row-detail")
@@ -81,7 +81,7 @@ struct BaseRowDetailSheet: View {
     private func content(base: Base, row: BaseRow) -> some View {
         let editable = model.canEdit
         return ScrollViewReader { proxy in
-            List {
+            ThemedList {
                 Section {
                     BaseTitleField(model: model, base: base, row: row, editable: editable, autoFocus: $pendingTitleFocus)
                         .listRowBackground(Color.clear)
@@ -101,7 +101,7 @@ struct BaseRowDetailSheet: View {
                             navigation.open(PageSelection(pageId: page.id, title: page.title))
                         }
                         .id(property.id)
-                        .listRowBackground(highlighted == property.id ? Color.accentColor.opacity(0.14) : nil)
+                        .modifier(ThemedRow(isHighlighted: highlighted == property.id))
                     }
                 }
             }
