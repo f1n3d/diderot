@@ -76,8 +76,9 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > • Lists, callouts, columns, code and tables have their actions in the bar above the keyboard
 > • The trash and Backspace delete every kind of block, empty ones too
 >
-> SIX APP ICONS
-> • Pick an icon in Settings, and the app's color follows, in light and dark mode. The icon so far is still there, as "Classic"
+> SIX ICONS, SIX LOOKS
+> • Pick an icon in Settings, and the whole app takes its colors: backgrounds, headings, blocks and the editor, in light and dark mode
+> • The look so far is still there, as "Classic"
 >
 > MORE RELIABLE
 > • Text typed quickly across several lines goes where it belongs
@@ -150,8 +151,9 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > • Listen, Hinweise, Spalten, Code und Tabellen haben ihre Aktionen in der Leiste über der Tastatur
 > • Papierkorb und Rücktaste löschen jede Art von Block, auch leere
 >
-> SECHS APP-SYMBOLE
-> • Wähle in den Einstellungen ein Symbol, und die Farbe der App folgt ihm, hell wie dunkel. Das bisherige gibt es weiter, als „Klassisch“
+> SECHS SYMBOLE, SECHS FARBWELTEN
+> • Wähle in den Einstellungen ein Symbol, und die ganze App nimmt seine Farben an: Hintergründe, Überschriften, Blöcke und der Editor, hell wie dunkel
+> • Das bisherige Aussehen gibt es weiter, als „Klassisch“
 >
 > ZUVERLÄSSIGER
 > • Schnell getippter Text über mehrere Zeilen landet da, wo er hingehört
@@ -171,7 +173,7 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 Notes for Apple's reviewers (English, 4000 characters at most). They answer the six points App Review asks new developer accounts (Guideline 2.1, Information Needed, October 2026), and the same text goes into the reply in App Store Connect. The demo account's email and password go into the "Sign-in required" fields, never into this file. App Store Connect takes one attachment here: `Diderot-AppReview.mp4`, the screen recording of the release build on an iPhone (launch to sign-out), then the databases on a licensed server.
 
 > 1. Screen recording
-> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.0 works the same in these steps, with a new app icon and calmer colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The seconds in which the password manager fills in the sign-in are cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
+> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.0 works the same in these steps, with a new app icon and new colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The seconds in which the password manager fills in the sign-in are cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
 > • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members. The app only signs in to existing accounts, so it has no registration or deletion flow.
 > • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. There is no public content and no way to reach people outside the workspace. The workspace's administrators decide who is a member and can deactivate or remove members; space administrators can delete any page or comment.
 > • Paid content: none. The app is free, with no in-app purchases, subscriptions, ads or links to buy anything.

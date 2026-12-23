@@ -36,8 +36,8 @@ PICTURES = {
         "en": ("Your team’s tasks\non one board", "Boards, tables and calendars from Docmost databases. Needs a Docmost license with databases."),
         "de": ("Die Aufgaben im Team\nauf einem Board", "Boards, Tabellen und Kalender aus Docmost-Datenbanken. Braucht eine Docmost-Lizenz mit Datenbanken.")}),
     "6-icons": (("#3A7D58", "#1F5C3D", "#123A26"), "#F4F2EE", "#CFE9D8", {
-        "en": ("Six icons,\nsix colors", "Pick an app icon in Settings, and the app’s color follows."),
-        "de": ("Sechs Symbole,\nsechs Farben", "Wähle in den Einstellungen ein App-Symbol, und die Farbe der App folgt ihm.")}),
+        "en": ("Six icons,\nsix colors", "Pick an app icon in Settings, and the whole app takes its colors."),
+        "de": ("Sechs Symbole,\nsechs Farben", "Wähle in den Einstellungen ein App-Symbol, und die ganze App nimmt seine Farben an.")}),
 }
 
 # Width and height of the picture, side margin, top margin, headline, line below it, frame, corner of the screen.

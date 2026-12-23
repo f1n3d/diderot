@@ -95,24 +95,10 @@ import XCTest
         shoot("5-board", settle: 3)
     }
 
+    /// Under the row of icons (`Tools/store-pictures.py`).
     func test6_Icons() {
-        let app = launch(theme: "classic")
-        let menu = app.buttons["workspace-menu"]
-        XCTAssertTrue(menu.appears(within: 30), "Workspace menu missing")
-        let settings = button(app, labels: ["Settings", "Einstellungen"])
-        for _ in 0..<3 where !settings.exists {
-            menu.tap()
-            _ = settings.appears(within: 3)
-        }
-        settings.tap()
-        let header = text(app, "App Icon", "App-Symbol")
-        for _ in 0..<4 where !header.appears(within: 2) {
-            let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-            middle.press(forDuration: 0.1, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -200)))
-        }
-        XCTAssertTrue(header.exists, "No icons in the settings")
-        // The section to the top: above it are the server's address and the account.
-        header.press(forDuration: 0.1, thenDragTo: app.navigationBars.firstMatch)
-        shoot("6-icons")
+        let app = launch(page: "brand", theme: "classic")
+        waitForSaved(app)
+        shoot("6-icons", settle: 3)
     }
 }
