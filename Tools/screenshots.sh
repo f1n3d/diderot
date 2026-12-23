@@ -19,12 +19,18 @@ DERIVED="Tools/.cache/DerivedData"
 XCODEBUILD=(xcodebuild -project Diderot.xcodeproj -scheme DiderotUI -configuration Debug -derivedDataPath "$DERIVED")
 "${XCODEBUILD[@]}" -destination "generic/platform=iOS Simulator" build-for-testing > Tools/.cache/screenshots-build.log 2>&1 ||
   { grep "error:" Tools/.cache/screenshots-build.log; exit 1; }
+# The workspace's name shows in the demo space: not the dev instance's own in the App Store. It comes back at the end.
+export DOCMOST_SEED_URL="http://localhost:3004"
+WORKSPACE=$(Tools/dev_api.py call workspace/info --field name)
+trap 'Tools/dev_api.py call workspace/update "name=$WORKSPACE" > /dev/null' EXIT
+Tools/dev_api.py call workspace/update "name=Team Wiki" > /dev/null
+
 IFS=',' read -ra DEVICE_LIST <<< "${DEVICES:-iPhone 18 Pro Max,iPad Pro 13-inch (M5)}"
 IFS=',' read -ra LANGUAGE_LIST <<< "${LANGUAGES:-en,de}"
 
 for language in "${LANGUAGE_LIST[@]}"; do
   # The demo pages' slug IDs, looked up as Alex (Tools/dev_api.py).
-  pages=$(DOCMOST_SEED_URL="http://localhost:3004" DOCMOST_API_EMAIL="$EMAIL" DOCMOST_API_PASSWORD="$PASSWORD" \
+  pages=$(DOCMOST_API_EMAIL="$EMAIL" DOCMOST_API_PASSWORD="$PASSWORD" \
     PYTHONPATH="$PWD/Tools" python3 - "$language" <<'PY'
 import json, sys
 from dev_api import session

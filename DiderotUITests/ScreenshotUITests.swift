@@ -95,10 +95,10 @@ import XCTest
         shoot("5-board", settle: 3)
     }
 
-    /// Under the row of icons (`Tools/store-pictures.py`).
+    /// Under the row of icons (`Tools/store-pictures.py`): the demo space, where the theme's colors show most.
     func test6_Icons() {
-        let app = launch(page: "brand", theme: "classic")
-        waitForSaved(app)
+        let app = launch(theme: "sage", ["DOCMOST_DEBUG_SPACE": language == "de" ? "produkt" : "product"])
+        XCTAssertTrue(text(app, "Product Roadmap", "Produkt-Roadmap").appears(within: 30), "Demo space missing")
         shoot("6-icons", settle: 3)
     }
 }
