@@ -44,6 +44,7 @@ pages.update({"tasks": p["slugId"] for p in items["items"] if p["title"] in ("Ta
 print(json.dumps(pages))
 PY
 )
+  runs=()
   for device in "${DEVICE_LIST[@]}"; do
     (
     udid=$(Tools/simulator-udid.py "$device")
@@ -69,6 +70,8 @@ PY
     xcrun simctl keychain "$udid" reset
     echo "$out: $(find "$out" -name '*.png' | wc -l | tr -d ' ') screenshots"
     ) &
+    runs+=($!)
   done
-  wait
+  # Each by itself: a bare `wait` hides a device that failed.
+  for run in "${runs[@]}"; do wait "$run"; done
 done
