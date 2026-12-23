@@ -96,12 +96,20 @@ struct ActiveTextEditor: View {
                     model.pasteSyncedReferenceIntoActive(reference)
                 } onLink: { link in
                     model.pasteLink(link)
+                } onBlocks: { blocks in
+                    model.pasteBlocks(blocks)
                 }
                 // Said where it isn't so: the page then keeps the text view it had, or none (see `removeMark`'s notice).
                 if !(FirstResponder.current is UITextView) { AppLog.ui.notice("Editor: no text view is first responder as the focus comes") }
                 if let view = FirstResponder.current as? UITextView {
                     model.editorTextView = view
                     TextInputHooks.install(on: view)
+                    // In its block (VoiceOver) the editor may lie in a table's own scroll view, not the page's.
+                    if !PageEditor.editsInBlock(voiceOver: UIAccessibility.isVoiceOverRunning) { model.blockRangeDrag.attach(to: view) }
+                    TextInputHooks.selectBlocks = { [weak model] in
+                        model?.startBlockRange()
+                        model?.deactivate()
+                    }
                     TextInputHooks.onBackspaceAtStart = { [weak model] view in
                         guard let model, view === model.editorTextView else { return false }
                         return model.backspaceAtStart()

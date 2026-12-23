@@ -21,6 +21,7 @@ struct DocumentBody: View {
                 }
             }
         }
+        .overlay { BlockRangeTaps(model: model) }
         .mediaViewer { ContentParser.parse(model.document) }
         .blockPresentations()
         .keepsDownloads()
@@ -62,6 +63,14 @@ struct NodeView: View {
     let ref: NodeRef
 
     var body: some View {
+        if PMNode.listTypes.contains(node.type) {
+            block
+        } else {
+            block.modifier(BlockRangeMark(model: model, path: ref.path))
+        }
+    }
+
+    @ViewBuilder private var block: some View {
         switch node.type {
         // As in the reader: each level is a view in a view.
         case _ where ref.path.count > ContentParser.maxDepth:

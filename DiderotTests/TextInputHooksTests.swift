@@ -159,6 +159,21 @@ struct TextInputHooksTests {
         #expect(view.ownMenuCalls == 4)
     }
 
+    /// "Select Blocks" goes into the selection menu of the text view that takes the editor's keys, after Cut, Copy and
+    /// Paste, also with nothing to comment on; other text views don't have it.
+    @Test func selectBlocksGoesIntoTheEditorsMenu() {
+        let editor = Self.view(OwnMenuTextView.self, cursorAt: 0), other = Self.view(OwnMenuTextView.self, cursorAt: 0)
+        TextInputHooks.install(on: editor)
+        TextInputHooks.takesKey = { view, _ in view === editor }
+        defer { TextInputHooks.takesKey = nil }
+        let menu = MenuBuilderStub(system: .context, menus: [.standardEdit])
+        editor.buildMenu(with: menu)
+        #expect(menu.insertedAfterStandardEdit.flatMap(\.children).map(\.title) == [String(localized: "Select Blocks")])
+        let others = MenuBuilderStub(system: .context, menus: [.standardEdit])
+        other.buildMenu(with: others)
+        #expect(others.insertedAfterStandardEdit.isEmpty)
+    }
+
     /// The editor's key commands come with the text view's own; only a text view that takes them performs them, others
     /// keep Tab and Return as they are.
     @Test func keyCommandsGoToTheEditorOnly() {
@@ -240,12 +255,13 @@ private class OwnMenuTextView: UITextView {
     }
 }
 
-/// A menu being built: which menus it has, and what goes before Cut, Copy and Paste.
+/// A menu being built: which menus it has, and what goes before and after Cut, Copy and Paste.
 @MainActor
 private final class MenuBuilderStub: NSObject, UIMenuBuilder {
     let system: UIMenuSystem
     private let menus: Set<UIMenu.Identifier>
     private(set) var insertedBeforeStandardEdit: [UIMenu] = []
+    private(set) var insertedAfterStandardEdit: [UIMenu] = []
 
     init(system: UIMenuSystem, menus: Set<UIMenu.Identifier>) {
         self.system = system
@@ -255,6 +271,9 @@ private final class MenuBuilderStub: NSObject, UIMenuBuilder {
     func menu(for identifier: UIMenu.Identifier) -> UIMenu? { menus.contains(identifier) ? UIMenu(identifier: identifier, children: []) : nil }
     func insertSibling(_ siblingMenu: UIMenu, beforeMenu siblingIdentifier: UIMenu.Identifier) {
         if siblingIdentifier == .standardEdit { insertedBeforeStandardEdit.append(siblingMenu) }
+    }
+    func insertSibling(_ siblingMenu: UIMenu, afterMenu siblingIdentifier: UIMenu.Identifier) {
+        if siblingIdentifier == .standardEdit { insertedAfterStandardEdit.append(siblingMenu) }
     }
 
     // The rest of the protocol, unused by the hook.
@@ -267,7 +286,6 @@ private final class MenuBuilderStub: NSObject, UIMenuBuilder {
     func __replaceCommand(forAction replacedAction: Selector, propertyList replacedPropertyList: Any?, with replacementElements: [UIMenuElement]) {}
     func insertElements(_ insertedElements: [UIMenuElement], beforeMenu siblingIdentifier: UIMenu.Identifier) {}
     func insertElements(_ insertedElements: [UIMenuElement], afterMenu siblingIdentifier: UIMenu.Identifier) {}
-    func insertSibling(_ siblingMenu: UIMenu, afterMenu siblingIdentifier: UIMenu.Identifier) {}
     func insertChild(_ childMenu: UIMenu, atStartOfMenu parentIdentifier: UIMenu.Identifier) {}
     func insertElements(_ insertedElements: [UIMenuElement], beforeAction siblingIdentifier: UIAction.Identifier) {}
     func insertElements(_ insertedElements: [UIMenuElement], afterAction siblingIdentifier: UIAction.Identifier) {}

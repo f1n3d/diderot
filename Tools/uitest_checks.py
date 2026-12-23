@@ -166,6 +166,8 @@ def typed_text(run):
          [[c.get("type") for c in i.get("content", [])] + [text(c) for c in i.get("content", [])] for i in bullet_items if ("EbeneB" + stamp) in text(i)]
          == [["paragraph", "bulletList", "EbeneB" + stamp, "EbeneC" + stamp + "!"]]
          and any(text(i) == "EbeneA" + stamp for i in bullet_items)),
+        ("FormatUITests/test130_SelectAndCopySeveralItems", "Several items: Kopie1" + stamp + " to Kopie3" + stamp + " copied and pasted as items, each three times",
+         [text(i) for i in bullet_items if text(i) in ["Kopie%d%s" % (n, stamp) for n in (1, 2, 3)]] == ["Kopie%d%s" % (n, stamp) for n in (1, 2, 3)] * 3),
         ("TypingUITests/test93_BackspaceLeavesQuoteCalloutAndToggle", "Backspace: Gehoben" + stamp + "! left its quote, and the callout below it is gone",
          top_index("paragraph", "Gehoben" + stamp + "!") >= 0 and not any(b.get("type") == "blockquote" and ("Gehoben" + stamp) in text(b) for b in blocks)
          and block_at(top_index("paragraph", "Gehoben" + stamp + "!") + 1).get("type") != "callout"),

@@ -252,6 +252,60 @@ import XCTest
         finishEditing(app)
     }
 
+    /// A selection's handle dragged out of its list item selects whole items, up to the one under the finger, and a tap
+    /// then up to another one. "Copy" takes them: pasted into an empty item they take its place, and in an empty paragraph
+    /// they are a list again (the script checks that each is there three times).
+    func test130_SelectAndCopySeveralItems() {
+        let app = launchPage()
+        appendParagraph(app).typeText("- Kopie1\(stamp)\nKopie2\(stamp)\nKopie3\(stamp)")
+        let editor = activeEditor(app)
+        XCTAssertTrue(waitForText(editor, contains: "Kopie3\(stamp)"), "The list's third item isn't being edited")
+        waitForKeyboard(app)
+        waitUntilStill(editor)
+        let start = editor.coordinate(withNormalizedOffset: .zero)
+        // "Copy" is on the menu's second page where the screen is narrow, and code blocks have a button of that name.
+        let menu = labeled(app, ["Cut", "Ausschneiden"])
+        start.withOffset(CGVector(dx: 14, dy: 12)).doubleTap()
+        XCTAssertTrue(menu.appears(within: 5), "No selection menu after a double tap on a word")
+        // A swipe that begins right below the word's end, a finger's width from its handle, scrolls the page.
+        start.withOffset(CGVector(dx: 110, dy: 55)).press(forDuration: 0, thenDragTo: start.withOffset(CGVector(dx: 110, dy: -55)), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertFalse(app.staticTexts["block-range-count"].appears(within: 1), "A swipe beside a handle selects blocks")
+        waitUntilStill(activeEditor(app))
+        if !menu.appears(within: 2) { start.withOffset(CGVector(dx: 14, dy: 12)).doubleTap() }
+        XCTAssertTrue(menu.appears(within: 5), "No selection menu after the swipe")
+        // The handle at the word's start, whose place is known: right above the first line, in the text view's insets.
+        let first = app.staticTexts.matching(NSPredicate(format: "label == %@", "Kopie1\(stamp)")).firstMatch
+        start.withOffset(CGVector(dx: 5, dy: 2)).press(forDuration: 0.1, thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)),
+                                                       withVelocity: .slow, thenHoldForDuration: 0.3)
+        let count = app.staticTexts["block-range-count"]
+        XCTAssertTrue(count.appears(within: 5), "Dragging the handle to another item doesn't select blocks")
+        XCTAssertTrue(waitForLabel(count, matching: "3 .*"), "Not the three items: \(count.label)")
+        XCTAssertFalse(app.textViews["active-editor"].exists, "The item is still being edited")
+        snapshot(app, "130-selected")
+        app.staticTexts.matching(NSPredicate(format: "label == %@", "Kopie2\(stamp)")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(waitForLabel(count, matching: "2 .*"), "A tap on the second item doesn't select up to it: \(count.label)")
+        first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(waitForLabel(count, matching: "3 .*"), "A tap on the first item doesn't select up to it: \(count.label)")
+        app.buttons["block-range-copy"].tap()
+        XCTAssertTrue(count.goes(within: 5), "The selection stays after copying")
+
+        let copies = app.staticTexts.matching(NSPredicate(format: "label == %@", "Kopie2\(stamp)"))
+        func waitForCopies(_ number: Int, _ message: String) {
+            let deadline = Date().addingTimeInterval(10)
+            while copies.count < number, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
+            XCTAssertEqual(copies.count, number, message)
+        }
+        edit(app, blockContaining: "Kopie3\(stamp)").typeText("\n")
+        XCTAssertTrue(waitForText(activeEditor(app), contains: "Kopie", expected: false), "Return makes no new item")
+        paste(into: activeEditor(app), in: app)
+        waitForCopies(2, "The copied items aren't pasted into the empty item")
+        finishEditing(app)
+        paste(into: appendParagraph(app), in: app)
+        waitForCopies(3, "The copied items aren't pasted into the empty paragraph")
+        snapshot(app, "130-pasted")
+        finishEditing(app)
+    }
+
     /// The toolbar aligns and indents a paragraph as the web's alignment menu and Tab do: the script checks that
     /// "Zentriert<stamp>" is centered and indented two steps.
     func test97_AlignAndIndentParagraph() {
