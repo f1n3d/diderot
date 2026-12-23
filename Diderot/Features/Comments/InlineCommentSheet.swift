@@ -9,6 +9,8 @@ struct InlineCommentSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// Where the selection starts, in characters: sending marks the quote's occurrence closest to it.
     @State private var offset: Int?
+    /// The selection runs over several blocks and stays meanwhile: sending marks it.
+    @State private var marksSelection = false
     @State private var quote = ""
     @State private var draft = ""
     @State private var isSending = false
@@ -51,12 +53,15 @@ struct InlineCommentSheet: View {
                     Button(action: send) {
                         if isSending { ProgressView() } else { Text("Send") }
                     }
-                    .disabled(isSending || offset == nil || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(isSending || quote.isEmpty || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("inline-comment-send")
                 }
             }
             .onAppear {
-                if case .ranges(let ranges) = model.activeSelection.indices(in: model.activeText),
+                if let text = model.selectedBlocksText {
+                    marksSelection = true
+                    quote = text
+                } else if case .ranges(let ranges) = model.activeSelection.indices(in: model.activeText),
                    let first = ranges.ranges.first, let last = ranges.ranges.last, first.lowerBound < last.upperBound
                 {
                     offset = model.activeText.characters.distance(from: model.activeText.startIndex, to: first.lowerBound)
@@ -72,7 +77,7 @@ struct InlineCommentSheet: View {
 
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isSending, let offset else { return }
+        guard !text.isEmpty, !isSending, !quote.isEmpty else { return }
         isSending = true
         errorMessage = nil
         Task {
@@ -80,7 +85,9 @@ struct InlineCommentSheet: View {
             do {
                 // The server truncates the selection to 250 characters.
                 let comment = try await comments.createInline(text: text, selection: String(quote.prefix(250)))
-                if let range = Self.passage(quote, near: offset, in: model.activeText) {
+                if marksSelection {
+                    model.formatSelection(.set(.comment(id: comment.id, resolved: false)))
+                } else if let offset, let range = Self.passage(quote, near: offset, in: model.activeText) {
                     model.activeText.transform(updating: &model.activeSelection) { text in
                         text[range].docmost.comment = comment.id
                         text[range].docmost.commentResolved = nil

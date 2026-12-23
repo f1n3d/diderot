@@ -3772,6 +3772,16 @@ final class FakeDocumentEngine: DocumentEngine {
         await convertWaits?()
         return convertResult
     }
+    /// Edits of several blocks, with the ends they were made on, and what the engine makes of each; it refuses without.
+    private(set) var rangeEdits: [(start: RangeEnd, end: RangeEnd, edit: RangeEdit)] = []
+    var editsRange: ((RangeEdit) -> RangeResult)?
+    func editRange(from start: RangeEnd, to end: RangeEnd, _ edit: RangeEdit) async -> RangeResult {
+        rangeEdits.append((start, end, edit))
+        whileInserting?()
+        return editsRange?(edit) ?? .refused
+    }
+    var selectionState: RangeState?
+    func rangeState(from start: RangeEnd, to end: RangeEnd) async -> RangeState? { selectionState }
     /// Awaited before `convert` answers, like a slow engine roundtrip.
     var convertWaits: (() async -> Void)?
     /// What a line can turn into, as the engine would say; nothing said by default.

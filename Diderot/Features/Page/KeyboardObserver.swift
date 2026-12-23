@@ -188,7 +188,9 @@ enum TextInputHooks {
     /// asked from.
     static func editorUndoManager(of view: UITextView) -> EditorUndoManager {
         if let manager = objc_getAssociatedObject(view, &undoManagerKey) as? EditorUndoManager { return manager }
-        let manager = EditorUndoManager(view: view) { view, redo in onUndo?(view, redo) }
+        let manager = EditorUndoManager { [weak view] redo in
+            if let view { onUndo?(view, redo) }
+        }
         objc_setAssociatedObject(view, &undoManagerKey, manager, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         return manager
     }
@@ -356,12 +358,10 @@ enum TextInputHooks {
 /// text view's typing builds no second history. Undo is always offered: the engine says when there is nothing to undo.
 @MainActor
 final class EditorUndoManager: UndoManager {
-    /// Weak: the text view keeps its manager.
-    private weak var view: UITextView?
-    private let step: (UITextView, Bool) -> Void
+    private let step: (Bool) -> Void
 
-    init(view: UITextView, step: @escaping (UITextView, Bool) -> Void) {
-        self.view = view
+    /// `step`: undoes (false) or redoes (true).
+    init(step: @escaping (Bool) -> Void) {
         self.step = step
         super.init()
         super.disableUndoRegistration()
@@ -377,11 +377,6 @@ final class EditorUndoManager: UndoManager {
     override func disableUndoRegistration() {}
     override func enableUndoRegistration() {}
 
-    override func undo() {
-        if let view { step(view, false) }
-    }
-
-    override func redo() {
-        if let view { step(view, true) }
-    }
+    override func undo() { step(false) }
+    override func redo() { step(true) }
 }

@@ -26,12 +26,13 @@ import DocmostKit
         ]),
     ])
 
+    private static func end(_ id: String, _ offset: Int? = nil) throws -> BlockRange.End {
+        let path = try #require(page.path { $0.string("id") == id })
+        return .init(ref: NodeRef(path: path, node: try #require(page.node(at: path))), offset: offset)
+    }
+
     private static func range(_ start: String, _ end: String) throws -> BlockRange? {
-        func ref(_ id: String) throws -> NodeRef {
-            let path = try #require(page.path { $0.string("id") == id })
-            return NodeRef(path: path, node: try #require(page.node(at: path)))
-        }
-        return BlockRange(in: page, from: try ref(start), to: try ref(end))
+        BlockRange(in: page, from: try Self.end(start), to: try Self.end(end))
     }
 
     /// The items between two of a list, from either end, and nothing of the list besides.
@@ -54,11 +55,31 @@ import DocmostKit
         #expect(try Self.range("a1", "a2")?.nodes == [Self.list(Self.item(Self.line("a1")), Self.item(Self.line("a2")))])
     }
 
-    /// Between two blocks of a callout those; a selection that leaves it, or a table's cell, takes it whole. The page's
-    /// footnotes never go with it, and two of them hold nothing in common that could.
+    /// The first and the last line go with their selected text alone, from either end; without any they aren't in it.
+    @Test func linesAtTheEndsGoWithTheirSelectedText() throws {
+        for range in [BlockRange(in: Self.page, from: try Self.end("Davor", 2), to: try Self.end("A", 1)),
+                      BlockRange(in: Self.page, from: try Self.end("A", 1), to: try Self.end("Davor", 2))] {
+            #expect(range?.nodes == [Self.cut("Davor", "vor"), Self.list(Self.item(Self.line("A")))])
+            #expect(range?.isTextOfOneBlock == false)
+        }
+        // Up to the start of the next line: the line break alone, whose line shows selected.
+        let toNext = try #require(BlockRange(in: Self.page, from: try Self.end("Davor", 5), to: try Self.end("A", 0)))
+        #expect(toNext.nodes.isEmpty && toNext.paths == [[0], [1, 0, 0]])
+        let inOne = try #require(BlockRange(in: Self.page, from: try Self.end("Davor", 1), to: try Self.end("Davor", 3)))
+        #expect(inOne.nodes == [Self.cut("Davor", "av")] && inOne.isTextOfOneBlock)
+    }
+
+    private static func cut(_ id: String, _ text: String) -> PMNode {
+        PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: text)])
+    }
+
+    /// Between two blocks of a callout those; a selection that leaves it takes the part it runs over, one that leaves a
+    /// table's cell the whole table. The page's footnotes never go with it, and two of them hold nothing in common that
+    /// could.
     @Test func otherBlocksGoWholeOnceTheSelectionLeavesThem() throws {
         #expect(try Self.range("x", "y")?.paths == [[2, 0], [2, 1]])
-        #expect(try Self.range("C", "x")?.paths == [[1, 2, 0], [2]])
+        #expect(try Self.range("C", "x")?.paths == [[1, 2, 0], [2, 0]])
+        #expect(try Self.range("C", "x")?.nodes.last == PMNode(type: "callout", content: [Self.line("x")]))
         #expect(try Self.range("Zelle 1", "Zelle 1")?.paths == [[3, 0, 0, 0]])
         #expect(try Self.range("Zelle 1", "Zelle 2")?.paths == [[3]])
         #expect(try Self.range("Zelle 1", "Note 1")?.paths == [[3]])
@@ -102,31 +123,59 @@ import DocmostKit
         model.activate(NodeRef(path: path, node: node), node: node)
     }
 
-    /// The selection reaches the block at the point, the innermost of several around it, or else the nearest; it follows
-    /// a collaborator's change and ends with its blocks, or as another block is edited.
-    @Test func theSelectionReachesTheBlockAtThePoint() throws {
+    /// The page is one text to iOS: a line for each block with text, one character for another block and for a line break.
+    /// An integration's mention shows several characters where the engine counts one, and a place in it is one of its ends.
+    /// SwiftUI counts a line's characters from the last line break on, and an empty line has none.
+    @Test func linesAreCountedInTheWholeText() {
+        func line(_ offsets: ClosedRange<Int>?) -> ShownLine {
+            let stops = offsets.map { $0.map { ShownLine.Stop(offset: $0, x: CGFloat($0)) } } ?? []
+            return ShownLine(frame: .zero, start: stops.first?.offset ?? 0, stops: stops, isRightToLeft: false)
+        }
+        // "ab", an empty line, "c", then "def ghi" on two lines.
+        let lines = ShownLine.counted([line(0...1), line(nil), line(0...0), line(0...3), line(4...6)], in: "ab\n\nc\ndef ghi")
+        #expect(lines.map(\.start) == [0, 3, 4, 6, 10])
+        #expect(lines.last?.stops.map(\.offset) == [10, 11, 12])
+        #expect(ShownLine.counted([line(nil), line(0...1)], in: "\nab").map(\.start) == [0, 1])
+        #expect(ShownLine.counted([line(0...2), line(3...5)], in: "abcdef").map(\.start) == [0, 3])
+    }
+
+    @Test func iOSCountsThePageAsOneText() throws {
+        let mention = PMNode(type: "mention", attrs: ["id": "m", "label": "Ada", "entityType": "user"])
+        let document = PMNode(type: "doc", content: [
+            PMNode(type: "paragraph", attrs: ["id": "p"], content: [PMNode(type: "text", text: "Hi "), mention, PMNode(type: "text", text: "!")]),
+            PMNode(type: "horizontalRule"), Self.line("Ende"),
+            PMNode(type: "footnotes", content: [PMNode(type: "footnote", content: [Self.line("Note")])]),
+        ])
+        let text = SelectionText(document) { _ in nil }
+        #expect(text.string == "Hi @Ada!\n\u{FFFC}\nEnde")
+        #expect(text.end(at: 5, after: false)?.offset == 3)
+        #expect(text.end(at: 5, after: true)?.offset == 4)
+        #expect(text.end(at: 8, after: true)?.offset == 5)
+        let last = try #require(text.end(at: 13, after: true))
+        #expect(last.ref.path == [2] && last.offset == 2)
+        #expect(text.position(of: last, after: true) == 13)
+        // Right before the divider the selection ends with the line above it, right after it, it begins with the next.
+        let above = text.end(at: 9, after: true), below = text.end(at: 10, after: false)
+        #expect(above?.ref.path == [0] && above?.offset == 5)
+        #expect(below?.ref.path == [2] && below?.offset == 0)
+        #expect(SelectionText(document, scope: [3, 0]) { _ in nil }.string == "Note")
+    }
+
+    /// The selection follows a collaborator's change, also in its own line, and ends with its blocks, or as another block
+    /// is edited.
+    @Test func theSelectionStaysOnItsText() throws {
         let engine = FakeDocumentEngine(document: Self.page)
         let model = try Self.model(engine)
         try Self.edit([1, 1, 0], in: model)
         model.startBlockRange()
         #expect(model.blockRange?.paths == [[1, 1, 0]])
-        model.blockFrames = [
-            [1, 1, 0]: CGRect(x: 20, y: 100, width: 300, height: 20), [1, 2, 0]: CGRect(x: 20, y: 130, width: 300, height: 20),
-            [2]: CGRect(x: 0, y: 160, width: 320, height: 80), [2, 1]: CGRect(x: 40, y: 200, width: 260, height: 20),
-            [9]: CGRect(x: 0, y: 240, width: 320, height: 20),
-        ]
-        // On the item's bullet, left of its text.
-        model.extendBlockRange(to: CGPoint(x: 5, y: 140))
-        #expect(model.blockRange?.paths == [[1, 1, 0], [1, 2, 0]])
-        model.extendBlockRange(to: CGPoint(x: 100, y: 210))
-        #expect(model.blockRange?.head.path == [2, 1])
-        // Below the last block; the frame there is a block's that is gone.
-        model.extendBlockRange(to: CGPoint(x: 100, y: 500))
-        #expect(model.blockRange?.paths == [[1, 1, 0], [1, 2, 0], [2]])
+        model.selectBlocks(from: try Self.end("Davor", 2), to: try Self.end("C", 1))
+        #expect(model.blockRange?.paths == [[0], [1, 0, 0], [1, 0, 1, 0, 0], [1, 0, 1, 1, 0], [1, 1, 0], [1, 2, 0]])
 
-        model.extendBlockRange(to: CGPoint(x: 100, y: 140))
-        engine.sendDocument(PMNode(type: "doc", content: [Self.line("Neu")] + Self.page.children))
-        #expect(model.blockRange?.paths == [[2, 1, 0], [2, 2, 0]])
+        let longer = PMNode(type: "paragraph", attrs: ["id": "Davor"], content: [PMNode(type: "text", text: "Kurz Davor")])
+        engine.sendDocument(PMNode(type: "doc", content: [Self.line("Neu"), longer] + Self.page.children.dropFirst()))
+        #expect(model.blockRange?.start.ref.path == [1] && model.blockRange?.start.offset == 7)
+        #expect(model.blockRange?.end.ref.path == [2, 2, 0] && model.blockRange?.end.offset == 1)
         engine.sendDocument(PMNode(type: "doc", content: [Self.line("Neu")]))
         #expect(model.blockRange == nil && !model.selectsBlocks)
 
@@ -136,6 +185,51 @@ import DocmostKit
         #expect(model.selectsBlocks)
         try Self.edit([0], in: model)
         #expect(!model.selectsBlocks)
+    }
+
+    /// Backspace deletes the selected text in the engine and edits the line it leaves; keys typed meanwhile wait for its
+    /// editor. Refused, the selection stays.
+    @Test(.timeLimit(.minutes(1))) func typingTakesTheSelectionsPlace() async throws {
+        let engine = FakeDocumentEngine(document: Self.page)
+        let model = try Self.model(engine)
+        let ends = (try Self.end("Davor", 2), try Self.end("B", 1))
+        model.selectBlocks(from: ends.1, to: ends.0)
+        model.replaceSelection(typing: .delete)
+        #expect(model.replacesSelection)
+        #expect(await until { !model.replacesSelection })
+        #expect(engine.rangeEdits.map(\.edit) == [.delete])
+        #expect(engine.rangeEdits.first?.start.target == .id("Davor", path: [0]) && engine.rangeEdits.first?.start.offset == 2)
+        #expect(engine.rangeEdits.first?.end.target == .id("B", path: [1, 1, 0]) && engine.rangeEdits.first?.end.offset == 1)
+        #expect(model.selectsBlocks && model.active == nil)
+
+        engine.editsRange = { _ in
+            engine.document = PMNode(type: "doc", content: [Self.cut("Davor", "Da"), Self.line("Danach")])
+            return .done(from: EngineCursor(path: [0], offset: 2), to: EngineCursor(path: [0], offset: 2))
+        }
+        model.replaceSelection(typing: .text("x"))
+        model.replaceSelection(typing: .text("y"))
+        #expect(await until { !model.replacesSelection })
+        #expect(engine.rangeEdits.count == 2)
+        #expect(!model.selectsBlocks && model.active?.ref.path == [0])
+    }
+
+    /// A format goes to the engine with the selection as it is, which stays on the text afterwards, where it then is.
+    @Test(.timeLimit(.minutes(1))) func formatsKeepTheSelection() async throws {
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [Self.line("Eins"), Self.line("Zwei")]))
+        let model = try Self.model(engine)
+        func ref(_ index: Int) -> NodeRef { NodeRef(path: [index], node: model.document.children[index]) }
+        model.selectBlocks(from: .init(ref: ref(0), offset: 1), to: .init(ref: ref(1), offset: 3))
+        engine.selectionState = RangeState(marks: [PMMark(type: "bold")], align: nil, kinds: ["bulletList"])
+        engine.editsRange = { _ in
+            engine.document = PMNode(type: "doc", content: [Self.list(Self.item(Self.line("Eins")), Self.item(Self.line("Zwei")))])
+            return .done(from: EngineCursor(path: [0, 0, 0], offset: 1), to: EngineCursor(path: [0, 1, 0], offset: 3))
+        }
+        model.formatSelection(.convert("bulletList"))
+        #expect(await until { model.blockRange?.paths == [[0, 0, 0], [0, 1, 0]] })
+        #expect(engine.rangeEdits.map(\.edit) == [.convert("bulletList")])
+        #expect(model.blockRange?.start.offset == 1 && model.blockRange?.end.offset == 3)
+        #expect(await until { model.selectionHas("bold") })
+        #expect(!model.selectionHas("italic"))
     }
 
     /// Items pasted into a list of their kind become items of it: after the line's, or in place of an empty one. Into

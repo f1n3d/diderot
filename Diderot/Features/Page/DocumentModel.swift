@@ -35,7 +35,7 @@ final class DocumentModel {
     private(set) var document: PMNode {
         didSet {
             // Its blocks as they are now, or none where one of its ends went.
-            if let range = blockRange { blockRange = BlockRange(in: document, from: range.anchor, to: range.head) }
+            if let range = blockRange, !editsBlockRange { blockRange = range.moved(to: document, from: oldValue) }
         }
     }
     var isLive: Bool { connection.isLive }
@@ -1152,53 +1152,90 @@ final class DocumentModel {
 
     // MARK: - Several blocks
 
-    /// Several blocks selected at once, to copy them (`BlockRangeBar`).
+    /// A selection over several blocks (`PageSelectionView`); with VoiceOver one of whole blocks (`BlockRangeBar`).
     private(set) var blockRange: BlockRange? {
-        didSet { if selectsBlocks != (blockRange != nil) { selectsBlocks = blockRange != nil } }
+        didSet {
+            if selectsBlocks != (blockRange != nil) {
+                selectsBlocks = blockRange != nil
+                selectionView?.selectionBeganOrEnded()
+            }
+            if blockRange != oldValue {
+                selectionView?.redraw()
+                readSelectionState()
+            }
+        }
     }
-    /// Several blocks are selected. Changes only when that starts or ends, so the page can watch it (not `blockRange`).
+    /// There is one. Changes only when it starts or ends, so the page can watch it (not `blockRange`).
     private(set) var selectsBlocks = false
+    /// VoiceOver reads the page block by block and selects so: the view with the handles would lie over them.
+    var selectsWholeBlocks: Bool { PageEditor.editsInBlock(voiceOver: UIAccessibility.isVoiceOverRunning) }
+    @ObservationIgnored weak var selectionView: PageSelectionView?
     /// Where the blocks lie on the page (`documentSpace`), by path: they say so only while `blockRange` is set.
     @ObservationIgnored var blockFrames: [[Int]: CGRect] = [:]
     @ObservationIgnored private(set) lazy var blockRangeDrag = BlockRangeDrag(model: self)
+    /// An edit of the selection is under way, which says itself what is selected then: a document event meanwhile doesn't
+    /// move the selection.
+    @ObservationIgnored private var editsBlockRange = false
+    @ObservationIgnored private var blockRangeEdit: Task<Void, Never>?
+    /// What is typed takes the selection's place: the keyboard goes on to the block it is then in.
+    @ObservationIgnored private(set) var replacesSelection = false
+    /// What the selection's toolbar shows (`SelectionToolbar`).
+    private(set) var selectionState: RangeState?
+    @ObservationIgnored private var selectionStateTask: Task<Void, Never>?
 
-    /// Selects the block being edited, as the first of several.
-    func startBlockRange() {
-        guard let ref = active?.ref else { return }
-        blockRange = BlockRange(in: document, from: ref, to: ref)
+    /// Selects from one place in the text being edited to another, in its text view's count, on into other blocks; the
+    /// whole block without them.
+    func startBlockRange(from anchor: Int? = nil, to head: Int? = nil) {
+        guard let active else { return }
+        session.commitPendingNow()
+        let whole = selectsWholeBlocks
+        blockRange = BlockRange(in: document, from: .init(ref: active.ref, offset: whole ? nil : contentOffset(at: anchor ?? 0)),
+                                to: .init(ref: active.ref, offset: whole ? nil : contentOffset(at: head ?? .max)))
     }
 
-    /// Selects up to the block at `point`, the innermost there, or the nearest to it.
-    func extendBlockRange(to point: CGPoint) {
-        guard blockRange != nil else { return }
-        func distance(_ frame: CGRect) -> CGFloat {
-            hypot(max(frame.minX - point.x, 0, point.x - frame.maxX), max(frame.minY - point.y, 0, point.y - frame.maxY))
-        }
-        // A block that is gone by now left its frame.
-        let nearest = blockFrames.filter { node(at: $0.key) != nil }.min { a, b in
-            let (first, second) = (distance(a.value), distance(b.value))
-            return first == second ? a.key.count > b.key.count : first < second
-        }
-        if let path = nearest?.key { extendBlockRange(toBlockAt: path) }
+    /// The finger that selected on from the block being edited is up: from now on the page has the selection, its handles
+    /// and the keyboard, and the block's editor goes.
+    func selectionTakesOver() {
+        selectionView?.takeFocus()
+        deactivate()
+        selectionView?.showMenu()
     }
 
-    private func extendBlockRange(toBlockAt path: [Int]) {
-        guard let range = blockRange, path != range.head.path, let node = node(at: path),
-              let extended = BlockRange(in: document, from: range.anchor, to: NodeRef(path: path, node: node))
-        else { return }
-        blockRange = extended
+    /// The engine's offset (`EngineCursor`) for a place in the active block's text view; `editorOffset` is the way back.
+    private func contentOffset(at location: Int) -> Int {
+        let text = active?.type == "codeBlock" ? AttributedString(activeCode) : activeText
+        let string = String(text.characters)
+        let count = string.distance(from: string.startIndex, to: String.Index(utf16Offset: min(location, string.utf16.count), in: string))
+        let before = AttributedString(text[..<text.characters.index(text.startIndex, offsetBy: count)])
+        if active?.type == "codeBlock" { return String(before.characters).utf16.count }
+        return PMNode(type: "paragraph", content: Self.inlines(from: before, base: activeFont)).contentUnits.count
     }
 
-    /// VoiceOver activates the block itself, not what lies over it (`BlockRangeTaps`).
+    func selectBlocks(from anchor: BlockRange.End, to head: BlockRange.End) {
+        guard let range = BlockRange(in: document, from: anchor, to: head) else { return }
+        blockRange = range
+    }
+
+    /// A long press on the text of a page that isn't edited selects the word there.
+    func selectWord(in ref: NodeRef, at point: CGPoint) {
+        guard blockRange == nil, let node = node(at: ref.path) else { return }
+        blockRange = BlockRange(in: document, from: .init(ref: ref, offset: 0), to: .init(ref: ref, offset: node.contentUnits.count))
+        selectionView?.takeFocus()
+        selectionView?.select(wordAt: point)
+    }
+
+    /// VoiceOver activates a block while others are selected: the selection reaches up to it.
     private func extendsBlockRangeByVoiceOver(to path: [Int]) -> Bool {
-        guard UIAccessibility.isVoiceOverRunning, blockRange != nil, active == nil else { return false }
-        extendBlockRange(toBlockAt: path)
+        guard selectsWholeBlocks, let blockRange, active == nil else { return false }
+        if let node = node(at: path) { selectBlocks(from: blockRange.anchor, to: .init(ref: NodeRef(path: path, node: node), offset: nil)) }
         return true
     }
 
+    /// As text selected in a block, the selection stays; VoiceOver's, which has a bar of its own, ends.
     func copyBlockRange() {
         guard let blockRange else { return }
-        BlockClipboard.copy(blockRange.nodes)
+        BlockClipboard.copy(blockRange.nodes, asText: blockRange.isTextOfOneBlock)
+        guard selectsWholeBlocks else { return }
         endBlockRange()
         notice = String(localized: "Copied")
     }
@@ -1209,6 +1246,140 @@ final class DocumentModel {
         blockRange = nil
         blockFrames = [:]
     }
+
+    /// A tap into the page while blocks are selected: the cursor goes there, and to a block without text none.
+    func leaveSelection(to end: BlockRange.End) {
+        guard blockRange != nil else { return }
+        endBlockRange()
+        if let node = node(at: end.ref.path), let offset = end.offset {
+            activate(end.ref, node: node, cursor: .offset(Self.editorOffset(in: node, at: offset)))
+        }
+    }
+
+    /// Deletes the selection, as Backspace does, and puts `key` where it was, as the web does with what is typed or pasted.
+    /// Keys typed until the editor is there wait (`HeldKeys`).
+    func replaceSelection(typing key: HeldKeys.Key) {
+        guard isEditable else { return }
+        // The text is deleted and its line being edited, but the keyboard still on its way there from the selection.
+        guard blockRange != nil || replacesSelection else {
+            guard active != nil, !heldKeys.take(key) else { return }
+            switch key {
+            case .text(let text): editorTextView?.insertText(text)
+            case .delete: editorTextView?.deleteBackward()
+            case .action(let action): action()
+            }
+            return
+        }
+        let isFirst = !replacesSelection
+        if isFirst {
+            replacesSelection = true
+            typingSwitches += 1
+        }
+        switch key {
+        case .delete where isFirst: break
+        // More than a letter at once (dictated, a word the keyboard offers), which isn't held as a key.
+        case .text(let text) where text.count > 1: _ = heldKeys.take(.action { [weak self] in self?.editorTextView?.insertText(text) })
+        default: _ = heldKeys.take(key)
+        }
+        guard isFirst else { return }
+        editBlockRange(.delete) { [self] result in
+            switch result {
+            case .done(let cursor, _):
+                await focusAfterOperation(cursor)
+                // The block is gone again, or holds no text.
+                if active == nil { endBlockRange() }
+            case .doneWithoutText: endBlockRange()
+            case .refused, .unavailable: break
+            }
+            // No line to type in.
+            if active == nil { _ = heldKeys.takeAll() }
+            replacesSelection = false
+            typingSwitchEnded()
+        }
+    }
+
+    /// Changes the selected text's format or its blocks' kind; the selection stays on the text.
+    func formatSelection(_ edit: RangeEdit) {
+        guard isEditable, !replacesSelection else { return }
+        editBlockRange(edit) { [self] result in
+            guard case .done(let from, let to) = result else { return }
+            // A new toggle: its empty title takes the cursor.
+            if from == to { return await focusAfterOperation(from) }
+            guard let latest = await engine?.currentDocument() else { return }
+            adopt(latest)
+            guard let first = node(at: from.path), let last = node(at: to.path) else { return endBlockRange() }
+            blockRange = BlockRange(in: document, from: .init(ref: NodeRef(path: from.path, node: first), offset: from.offset),
+                                    to: .init(ref: NodeRef(path: to.path, node: last), offset: to.offset))
+            readSelectionState()
+        }
+    }
+
+    /// Makes the edit on what is selected in the engine's document as it is then, after the one under way, and hands
+    /// `finish` what it came to.
+    private func editBlockRange(_ edit: RangeEdit, finish: @escaping (RangeResult) async -> Void) {
+        let previous = blockRangeEdit
+        blockRangeEdit = Task {
+            await previous?.value
+            editsBlockRange = true
+            var result = RangeResult.refused
+            await flush()
+            if let engine, let current = await engine.currentDocument(), let ends = ends(in: current) {
+                result = await engine.editRange(from: ends.start, to: ends.end, edit)
+            }
+            report(result == .refused ? .refused : result == .unavailable ? .unavailable : .applied)
+            await finish(result)
+            editsBlockRange = false
+            // Unchanged by the edit, but maybe by a document event meanwhile.
+            if let range = blockRange { blockRange = BlockRange(in: document, from: range.anchor, to: range.head) }
+        }
+    }
+
+    /// The selection's ends for the engine, in `current`, its document.
+    private func ends(in current: PMNode) -> (start: RangeEnd, end: RangeEnd)? {
+        guard let range = blockRange?.moved(to: current, from: document), let first = current.node(at: range.start.ref.path),
+              let last = current.node(at: range.end.ref.path) else { return nil }
+        return (RangeEnd(target: range.start.ref.target, offset: range.start.offset, block: first),
+                RangeEnd(target: range.end.ref.target, offset: range.end.offset, block: last))
+    }
+
+    /// Once the finger rests: a handle on its way changes the selection many times a second.
+    private func readSelectionState() {
+        selectionStateTask?.cancel()
+        guard blockRange != nil, isEditable, !selectsWholeBlocks else { return selectionState = nil }
+        selectionStateTask = Task {
+            try? await dependencies.clock.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let engine, let current = await engine.currentDocument(), let ends = ends(in: current) else { return }
+            let state = await engine.rangeState(from: ends.start, to: ends.end)
+            if !Task.isCancelled { selectionState = state }
+        }
+    }
+
+    /// Offers "Comment" on the selection.
+    var canCommentOnBlocks: Bool { canComment && isEditable && !editsInSheet && blockRange != nil && !selectsWholeBlocks }
+
+    /// The selected text, which the comment sheet quotes.
+    var selectedBlocksText: String? { blockRange == nil || selectsWholeBlocks ? nil : selectionView?.selectedText }
+
+    func stepHistoryInSelection(redo: Bool) {
+        guard isEditable else { return }
+        Task { if redo { await self.redo() } else { await undo() } }
+    }
+
+    /// The editor's keys while blocks are selected (`handleKey`). Tab does nothing, as on the web.
+    func handleKeyInSelection(_ action: EditorKeyAction) {
+        switch action {
+        case .strikethrough: formatSelection(.toggleMark("strike"))
+        case .inlineCode: formatSelection(.toggleMark("code"))
+        case .highlight: formatSelection(.highlight(selectionHas("highlight") ? nil : "yellow"))
+        case .link: editsLink = true
+        case .turnInto(let template): formatSelection(.convert(template.rawValue))
+        case .toggleDetails: formatSelection(.convert(BlockTemplate.toggle.rawValue))
+        case .lineBreak: replaceSelection(typing: .action { [weak self] in self?.insertLineBreak() })
+        case .indent, .outdent, .lineUp, .lineDown: break
+        }
+    }
+
+    func selectionHas(_ mark: String) -> Bool { selectionState?.marks.contains { $0.type == mark } == true }
 
     /// Blocks copied in the app and pasted into the line being edited: in its place if it is empty, else after it; items
     /// into a list of their kind after the line's own. False in code, which takes their text.
@@ -3154,7 +3325,7 @@ final class DocumentModel {
     /// Where an offset in `old` lies in `new`, `new` being `old` with one stretch changed (a collaborator's edit): before
     /// the change it stays, after it it moves by the change in length, inside it goes to the change's end. Right at the
     /// change's start it stays before it, or goes past it `after`.
-    static func offset(_ offset: Int, movedFrom old: [Character], to new: [Character], after: Bool = false) -> Int {
+    static func offset<Unit: Equatable>(_ offset: Int, movedFrom old: [Unit], to new: [Unit], after: Bool = false) -> Int {
         let shorter = min(old.count, new.count)
         var prefix = 0
         while prefix < shorter, old[prefix] == new[prefix] { prefix += 1 }

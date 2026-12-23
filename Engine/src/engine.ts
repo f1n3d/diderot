@@ -4,7 +4,7 @@ import { Editor, getSchema, type JSONContent } from "@tiptap/core";
 import Collaboration from "@tiptap/extension-collaboration";
 import { type HocuspocusProvider, type HocuspocusProviderWebsocket, WebSocketStatus } from "@hocuspocus/provider";
 import { Node as PMNode } from "@tiptap/pm/model";
-import type { Transaction } from "@tiptap/pm/state";
+import { Selection, type Transaction } from "@tiptap/pm/state";
 import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import { ChangeHold, connection } from "./connection";
@@ -14,6 +14,7 @@ import { columnCountEdit, conversions, convertEdit, referenceEdit, toggleDetails
 import { backspaceEdit, backspacePlan, enterEdit, enterLinesEdit, type BackspacePlan, type Cursor, type KeyEdit } from "./keys";
 import { ListJoiner } from "./extensions";
 import { holdsChildOrder, installChildOrder } from "./order";
+import { editRange, rangeState, selectionEnds, type RangeEdit, type RangeEnd, type RangeState } from "./ranges";
 import { DocumentSchedule, documentDelay } from "./schedule";
 import { editorOptions, pageExtensions, schemaExtensions } from "./schema";
 import { applyPlacement, applySteps, itemLevelSteps, locate, pathOf, setCommentResolved, unsetComment, type Placement, type Step, type Target } from "./steps";
@@ -402,6 +403,26 @@ class DocmostEngine {
     return this.applyEdit((editor) => toggleDetailsEdit(editor.schema, editor.state.doc, target));
   }
 
+  /**
+   * Edits the selection from `start` to `end`, over one block or several (`editRange` in src/ranges.ts), in one
+   * transaction. Returns the selection afterwards, collapsed where a deletion joined its ends; null for `selection`
+   * where no text is left there.
+   */
+  editRange(start: RangeEnd, end: RangeEnd, edit: RangeEdit): { selection: { from: Cursor; to: Cursor } | null } | false | null {
+    let outcome: { selection: { from: Cursor; to: Cursor } | null } | undefined;
+    const applied = this.transact((editor) => {
+      const tr = editor.state.tr;
+      if (!editRange(editor, tr, start, end, edit)) return false;
+      const { selection } = tr;
+      // The engine keeps no selection of its own (`historyStep`).
+      tr.setSelection(Selection.atStart(tr.doc));
+      const after = this.dispatch(editor, tr);
+      outcome = { selection: selectionEnds(editor.state.doc, selection, after) };
+      return true;
+    });
+    return applied ? outcome! : applied;
+  }
+
   /** Sets the count of the columns block at `target` (`columnCountEdit`). */
   setColumnCount(target: Target, count: number): boolean | null {
     return this.applyBuilt((editor) => columnCountEdit(editor.schema, editor.state.doc, target, count));
@@ -495,6 +516,12 @@ class DocmostEngine {
   conversions(target: Target): Kind[] | null {
     if (!this.editor || this.failed) return null;
     return conversions(this.editor.schema, this.editor.state.doc, target) ?? null;
+  }
+
+  /** What the toolbar shows for the selection from `start` to `end` (`rangeState` in src/ranges.ts); null when it's gone. */
+  rangeState(start: RangeEnd, end: RangeEnd): RangeState | null {
+    if (!this.editor || this.failed) return null;
+    return rangeState(this.editor, start, end) ?? null;
   }
 
   /** What Backspace at the start of the block at `target` does, empty and with text (src/keys.ts); null when it's gone. */

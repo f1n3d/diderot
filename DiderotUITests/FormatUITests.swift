@@ -252,9 +252,52 @@ import XCTest
         finishEditing(app)
     }
 
-    /// A selection's handle dragged out of its list item selects whole items, up to the one under the finger, and a tap
-    /// then up to another one. "Copy" takes them: pasted into an empty item they take its place, and in an empty paragraph
-    /// they are a list again (the script checks that each is there three times).
+    /// The selection over several blocks, whose value is the selected text.
+    private func pageSelection(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "page-selection").firstMatch
+    }
+
+    private func waitForSelection(_ app: XCUIApplication, _ text: String, timeout: TimeInterval = 5, line: UInt = #line) {
+        let selection = pageSelection(app)
+        XCTAssertTrue(selection.appears(within: timeout), "Nothing is selected across blocks", line: line)
+        let deadline = Date().addingTimeInterval(timeout)
+        while selection.value as? String != text, Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
+        XCTAssertEqual(selection.value as? String, text, "Another text is selected", line: line)
+    }
+
+    /// Selects from the end of the active line's first word back to `x` points into the text block `label`, by the handle
+    /// at the word's start: its place is known, right above the first line in the text view's insets, and the line goes on
+    /// lying that far below the finger.
+    private func selectBack(_ app: XCUIApplication, to label: String, x: CGFloat = 0) {
+        let editor = activeEditor(app)
+        waitForKeyboard(app)
+        waitUntilStill(editor)
+        let start = editor.coordinate(withNormalizedOffset: .zero)
+        start.withOffset(CGVector(dx: 14, dy: 12)).doubleTap()
+        XCTAssertTrue(labeled(app, ["Cut", "Ausschneiden"]).appears(within: 5), "No selection menu after a double tap on a word")
+        start.withOffset(CGVector(dx: 5, dy: 2)).press(
+            forDuration: 0.1, thenDragTo: textBlock(app, label).coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: x, dy: -16)),
+            withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertFalse(app.textViews["active-editor"].appears(within: 0.5), "The line is still being edited")
+    }
+
+    private func textBlock(_ app: XCUIApplication, _ label: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label == %@", label)).firstMatch
+    }
+
+    /// Taps an entry of the menu at the selection. Code blocks have a "Copy" too: the menu's is in the row of `neighbor`.
+    private func tapMenu(_ app: XCUIApplication, _ labels: [String], beside neighbor: [String], line: UInt = #line) {
+        let other = labeled(app, neighbor)
+        XCTAssertTrue(other.appears(within: 5), "No menu at the selection", line: line)
+        waitUntilStill(other)
+        let entry = app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", labels)).allElementsBoundByIndex.first { abs($0.frame.midY - other.frame.midY) < 5 }
+        XCTAssertNotNil(entry, "\(labels[0]) isn't on the menu's first page", line: line)
+        entry?.tap()
+    }
+
+    /// A selection's handle dragged out of its list item selects on over the items above. "Copy" at the selection takes
+    /// them: pasted into an empty item they take its place, and in an empty paragraph they are a list again (the script
+    /// checks that each is there three times).
     func test130_SelectAndCopySeveralItems() {
         let app = launchPage()
         appendParagraph(app).typeText("- Kopie1\(stamp)\nKopie2\(stamp)\nKopie3\(stamp)")
@@ -263,31 +306,18 @@ import XCTest
         waitForKeyboard(app)
         waitUntilStill(editor)
         let start = editor.coordinate(withNormalizedOffset: .zero)
-        // "Copy" is on the menu's second page where the screen is narrow, and code blocks have a button of that name.
         let menu = labeled(app, ["Cut", "Ausschneiden"])
         start.withOffset(CGVector(dx: 14, dy: 12)).doubleTap()
         XCTAssertTrue(menu.appears(within: 5), "No selection menu after a double tap on a word")
         // A swipe that begins right below the word's end, a finger's width from its handle, scrolls the page.
         start.withOffset(CGVector(dx: 110, dy: 55)).press(forDuration: 0, thenDragTo: start.withOffset(CGVector(dx: 110, dy: -55)), withVelocity: .fast, thenHoldForDuration: 0)
-        XCTAssertFalse(app.staticTexts["block-range-count"].appears(within: 1), "A swipe beside a handle selects blocks")
-        waitUntilStill(activeEditor(app))
-        if !menu.appears(within: 2) { start.withOffset(CGVector(dx: 14, dy: 12)).doubleTap() }
-        XCTAssertTrue(menu.appears(within: 5), "No selection menu after the swipe")
-        // The handle at the word's start, whose place is known: right above the first line, in the text view's insets.
-        let first = app.staticTexts.matching(NSPredicate(format: "label == %@", "Kopie1\(stamp)")).firstMatch
-        start.withOffset(CGVector(dx: 5, dy: 2)).press(forDuration: 0.1, thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)),
-                                                       withVelocity: .slow, thenHoldForDuration: 0.3)
-        let count = app.staticTexts["block-range-count"]
-        XCTAssertTrue(count.appears(within: 5), "Dragging the handle to another item doesn't select blocks")
-        XCTAssertTrue(waitForLabel(count, matching: "3 .*"), "Not the three items: \(count.label)")
-        XCTAssertFalse(app.textViews["active-editor"].exists, "The item is still being edited")
+        XCTAssertFalse(pageSelection(app).appears(within: 1), "A swipe beside a handle selects blocks")
+        activeEditor(app).coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        selectBack(app, to: "Kopie1\(stamp)")
+        waitForSelection(app, "Kopie1\(stamp)\nKopie2\(stamp)\nKopie3\(stamp)")
         snapshot(app, "130-selected")
-        app.staticTexts.matching(NSPredicate(format: "label == %@", "Kopie2\(stamp)")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(waitForLabel(count, matching: "2 .*"), "A tap on the second item doesn't select up to it: \(count.label)")
-        first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(waitForLabel(count, matching: "3 .*"), "A tap on the first item doesn't select up to it: \(count.label)")
-        app.buttons["block-range-copy"].tap()
-        XCTAssertTrue(count.goes(within: 5), "The selection stays after copying")
+        tapMenu(app, ["Copy", "Kopieren"], beside: ["Cut", "Ausschneiden"])
+        waitForSelection(app, "Kopie1\(stamp)\nKopie2\(stamp)\nKopie3\(stamp)")
 
         let copies = app.staticTexts.matching(NSPredicate(format: "label == %@", "Kopie2\(stamp)"))
         func waitForCopies(_ number: Int, _ message: String) {
@@ -295,7 +325,10 @@ import XCTest
             while copies.count < number, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
             XCTAssertEqual(copies.count, number, message)
         }
-        edit(app, blockContaining: "Kopie3\(stamp)").typeText("\n")
+        // A tap ends the selection and puts the cursor there.
+        textBlock(app, "Kopie3\(stamp)").coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -2, dy: 0)).tap()
+        activeEditor(app).typeText("\n")
+        XCTAssertFalse(pageSelection(app).exists, "The selection stays after a tap into the text")
         XCTAssertTrue(waitForText(activeEditor(app), contains: "Kopie", expected: false), "Return makes no new item")
         paste(into: activeEditor(app), in: app)
         waitForCopies(2, "The copied items aren't pasted into the empty item")
@@ -304,6 +337,122 @@ import XCTest
         waitForCopies(3, "The copied items aren't pasted into the empty paragraph")
         snapshot(app, "130-pasted")
         finishEditing(app)
+    }
+
+    /// A selection that begins and ends within lines goes as on the web: what is typed takes its place and joins the two
+    /// lines, undo brings it back, "Cut" takes it to be pasted again (the script checks the lines).
+    func test131_SelectionAcrossLinesIsTypedOverAndCut() throws {
+        let app = launchPage()
+        appendParagraph(app).typeText("Anfang bleibt\(stamp)\nMitte\(stamp)\nRest Ende\(stamp)")
+        XCTAssertTrue(waitForText(activeEditor(app), contains: "Ende\(stamp)"), "The third line isn't being edited")
+        let hides = keyboardHides(app), first = "Anfang bleibt\(stamp)"
+        selectBack(app, to: first, x: 60)
+        XCTAssertTrue(pageSelection(app).appears(within: 5), "Nothing is selected across blocks")
+        let selected = try XCTUnwrap(pageSelection(app).value as? String), head = selected.components(separatedBy: "\n")[0]
+        XCTAssertTrue(selected.hasSuffix("\nMitte\(stamp)\nRest"), "Not up to the end of the first word: \(selected)")
+        XCTAssertTrue(first.hasSuffix(head) && !head.isEmpty && head.count < first.count, "Doesn't begin within the first line: \(selected)")
+        snapshot(app, "131-selected")
+        app.typeText("Neu")
+        let joined = "\(first.dropLast(head.count))Neu Ende\(stamp)"
+        XCTAssertTrue(waitForText(activeEditor(app), contains: joined), "Typing doesn't replace the selection: \(String(describing: activeEditor(app).value))")
+        XCTAssertFalse(textBlock(app, "Mitte\(stamp)").exists, "The line between stays")
+        XCTAssertEqual(keyboardHides(app), hides, "The keyboard hid meanwhile")
+        for _ in 0..<4 where !textBlock(app, "Mitte\(stamp)").exists {
+            tapToolbarButton(app, "editor-undo")
+            _ = textBlock(app, "Mitte\(stamp)").appears(within: 2)
+        }
+        XCTAssertTrue(textBlock(app, first).appears(within: 5) || activeEditor(app).value as? String == first, "Undo doesn't bring the lines back")
+
+        _ = edit(app, blockContaining: "Rest Ende\(stamp)")
+        selectBack(app, to: first)
+        waitForSelection(app, "\(first)\nMitte\(stamp)\nRest")
+        labeled(app, ["Cut", "Ausschneiden"]).tap()
+        XCTAssertTrue(waitForText(activeEditor(app), contains: " Ende\(stamp)"), "The cursor isn't where the text was cut")
+        XCTAssertFalse(textBlock(app, "Mitte\(stamp)").exists, "The line stays after cutting")
+        finishEditing(app)
+        paste(into: appendParagraph(app), in: app)
+        XCTAssertTrue(textBlock(app, "Mitte\(stamp)").appears(within: 10), "What was cut can't be pasted")
+        snapshot(app, "131-pasted")
+        finishEditing(app)
+        waitForSync(app)
+    }
+
+    /// The bar at a selection over several lines formats them all, links and comments on them, and turns them into a list,
+    /// with the selection staying (the script checks the items, their marks and the comment).
+    func test132_FormatsAcrossLines() {
+        let app = launchPage()
+        appendParagraph(app).typeText("Fett1\(stamp)\nFett2\(stamp)\nFett3\(stamp)")
+        XCTAssertTrue(waitForText(activeEditor(app), contains: "Fett3\(stamp)"), "The third line isn't being edited")
+        selectBack(app, to: "Fett1\(stamp)")
+        let all = "Fett1\(stamp)\nFett2\(stamp)\nFett3\(stamp)"
+        waitForSelection(app, all)
+        for id in ["format-bold", "format-italic"] {
+            let button = app.buttons[id]
+            tapToolbarButton(app, id)
+            XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 5), "\(id) doesn't show as set")
+        }
+        tapToolbarButton(app, "format-italic")
+        XCTAssertTrue(app.buttons["format-italic"].wait(for: \.isSelected, toEqual: false, timeout: 5), "Italic doesn't go again")
+        waitForSelection(app, all)
+
+        tapToolbarButton(app, "editor-block-type")
+        let list = app.buttons["type-bulletList"]
+        XCTAssertTrue(list.appears(within: 5), "No list to turn the lines into")
+        snapshot(app, "132-kinds")
+        list.tap()
+        waitForSelection(app, all)
+
+        tapToolbarButton(app, "format-color")
+        let red = app.buttons["text-color-red"]
+        XCTAssertTrue(red.appears(within: 5), "No text colors")
+        tapToolbarButton(app, "text-color-red")
+
+        tapToolbarButton(app, "format-link")
+        let address = app.textFields["link-address"]
+        XCTAssertTrue(address.appears(within: 5), "No sheet for the link")
+        address.tap()
+        address.typeText("https://example.com/auswahl\(stamp)")
+        app.buttons["link-apply"].tap()
+        XCTAssertTrue(address.goes(within: 5), "The link's sheet stays")
+        waitForSelection(app, all)
+        XCTAssertTrue(app.buttons["format-link"].wait(for: \.isSelected, toEqual: true, timeout: 5), "The lines aren't linked")
+
+        tapToolbarButton(app, "format-comment")
+        let comment = element(app, "inline-comment-text")
+        XCTAssertTrue(comment.appears(within: 5), "No sheet for the comment")
+        comment.tap()
+        comment.typeText("Auswahl\(stamp)")
+        app.buttons["inline-comment-send"].tap()
+        XCTAssertTrue(comment.goes(within: 10), "The comment's sheet stays")
+        snapshot(app, "132-formatted")
+        tapToolbarButton(app, "editor-done")
+        XCTAssertTrue(pageSelection(app).goes(within: 5), "“Done” doesn't end the selection")
+        waitForSync(app)
+    }
+
+    /// On a page that can't be edited a long press selects a word, and its handle on into the next blocks, to copy them.
+    func test133_SelectAcrossBlocksOnReadOnlyPage() {
+        let app = launch(openPage: true, extraEnvironment: ["DOCMOST_DEBUG_SERVER_VERSION": "0.99.0"])
+        let pill = element(app, "page-status")
+        XCTAssertTrue(pill.appears(within: 40), "The page didn't open")
+        XCTAssertTrue(["Read only", "Nur lesen"].contains(pill.label), "Status is “\(pill.label)”")
+        let first = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Erster Absatz'")).firstMatch
+        first.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 14, dy: 10)).press(forDuration: 0.8)
+        waitForSelection(app, "Erster")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "A keyboard on a page that can't be edited")
+        snapshot(app, "133-word")
+        // The handle at the word's end, right below the line. iOS keeps the selected line above the finger, by up
+        // to three lines: it goes farther than the item.
+        let item = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Punkt eins'")).firstMatch
+        let below = textBlock(app, "Aufgabe offen")
+        first.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 48, dy: 27)).press(
+            forDuration: 0.1, thenDragTo: below.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        let selected = pageSelection(app).value as? String ?? ""
+        XCTAssertTrue(selected.hasPrefix("\(first.label)\n\(item.label)"), "The handle doesn't select on into the list: \(selected)")
+        snapshot(app, "133-selected")
+        tapMenu(app, ["Copy", "Kopieren"], beside: ["Select All", "Alles auswählen"])
+        textBlock(app, "Nach der Tabelle.").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(pageSelection(app).goes(within: 5), "A tap doesn't end the selection")
     }
 
     /// The toolbar aligns and indents a paragraph as the web's alignment menu and Tab do: the script checks that
