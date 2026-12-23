@@ -559,6 +559,9 @@ struct PageView: View {
             .overlay(alignment: .topLeading) {
                 if let model { PageEditor(model: model) }
             }
+            .overlay {
+                if let model { PageSelectionLayer(model: model) }
+            }
             .coordinateSpace(.named(DocumentModel.documentSpace))
         }
         .scrollPosition($position, anchor: .top)

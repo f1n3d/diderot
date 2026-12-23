@@ -168,6 +168,12 @@ def typed_text(run):
          and any(text(i) == "EbeneA" + stamp for i in bullet_items)),
         ("FormatUITests/test130_SelectAndCopySeveralItems", "Several items: Kopie1" + stamp + " to Kopie3" + stamp + " copied and pasted as items, each three times",
          [text(i) for i in bullet_items if text(i) in ["Kopie%d%s" % (n, stamp) for n in (1, 2, 3)]] == ["Kopie%d%s" % (n, stamp) for n in (1, 2, 3)] * 3),
+        ("FormatUITests/test131_SelectionAcrossLinesIsTypedOverAndCut", "Several lines: cut from Anfang to Rest and pasted at the end, Ende" + stamp + " is left where they were",
+         any(text(b) == " Ende" + stamp for b in blocks) and [text(b) for b in blocks].count("Mitte" + stamp) == 1
+         and top_index("paragraph", " Ende" + stamp) < top_index("paragraph", "Mitte" + stamp)),
+        ("FormatUITests/test132_FormatsAcrossLines", "Several lines: Fett1 to Fett3" + stamp + " are items in bold and red, linked and with one comment",
+         all(any(text(i) == line for i in bullet_items) and [sorted(m.get("type") for m in marks) for marks in marks_of(line)] == [["bold", "comment", "link", "textStyle"]]
+             for line in ["Fett%d%s" % (n, stamp) for n in (1, 2, 3)])),
         ("TypingUITests/test93_BackspaceLeavesQuoteCalloutAndToggle", "Backspace: Gehoben" + stamp + "! left its quote, and the callout below it is gone",
          top_index("paragraph", "Gehoben" + stamp + "!") >= 0 and not any(b.get("type") == "blockquote" and ("Gehoben" + stamp) in text(b) for b in blocks)
          and block_at(top_index("paragraph", "Gehoben" + stamp + "!") + 1).get("type") != "callout"),

@@ -2,74 +2,285 @@ import SwiftUI
 import UniformTypeIdentifiers
 import DocmostKit
 
-/// Several blocks selected at once, from the one the selection began in to the one it reaches. Whole blocks, a list by
-/// its items: iOS selects text in one text view only, and each block is its own.
+/// A selection over the page's blocks, from where it began to where it reaches: any place in their text, as in the web
+/// editor. iOS selects text in one text view only, and each block is its own.
 struct BlockRange: Equatable {
+    struct End: Equatable {
+        var ref: NodeRef
+        /// Into the block's text as the engine counts (`EngineCursor`); nil for the block as a whole.
+        var offset: Int?
+    }
+
     /// Where the selection began.
-    let anchor: NodeRef
+    let anchor: End
     /// Where the finger or the last tap was.
-    let head: NodeRef
-    /// The blocks that show selected: a list's lines one by one, any other block as a whole.
+    let head: End
+    /// `head` comes before `anchor` on the page.
+    let goesBack: Bool
+    /// What is selected, in the page's order: `anchor` and `head`, or the table, columns, tabs or toggle around one of
+    /// them where the other is outside its cell, column, tab or part: only whole does it go with other blocks.
+    let start: End, end: End
+    /// The blocks that show selected: text line by line, any other block as a whole.
     let paths: Set<[Int]>
-    /// The same blocks as they are copied: a list with only its selected items.
+    /// The same blocks as they are copied: a list with only its selected items, a line with only its selected text.
     let nodes: [PMNode]
 
-    /// Blocks that hold others side by side, where a selection can begin or end between two of them. One that leaves a
-    /// table cell, a column or a toggle's title takes the whole table, columns or toggle.
-    private static let holders: Set<String> = [
-        "blockquote", "callout", "detailsContent", "column", "tabPanel", "tableCell", "tableHeader", "transclusionSource", "footnote",
-    ]
+    /// Blocks that go whole once the selection leaves the part of them it began in, and how far below them that part is.
+    private static let closed = ["table": 2, "columns": 1, "tabs": 1, "details": 1, "footnotes": 1]
+    /// Blocks that hold others below each other, which a selection can begin and end in.
+    private static let open: Set<String> = ["blockquote", "callout", "transclusionSource"]
+    /// The parts of closed blocks, and the open ones: a copy from within one goes without it.
+    private static let holders = open.union(["detailsContent", "column", "tabPanel", "tableCell", "tableHeader", "footnote"])
 
     /// Nil where one of the two is gone, or where nothing between them can be copied (two footnotes).
-    init?(in document: PMNode, from anchor: NodeRef, to head: NodeRef) {
-        guard let first = document.locate(anchor), let second = document.locate(head),
-              anchor.type == nil || anchor.type == first.node.type, head.type == nil || head.type == second.node.type
-        else { return nil }
-        self.anchor = NodeRef(path: first.path, node: first.node)
-        self.head = NodeRef(path: second.path, node: second.node)
-        var (start, end) = second.path.precedes(first.path) ? (second.path, first.path) : (first.path, second.path)
+    init?(in document: PMNode, from anchor: End, to head: End) {
+        guard let first = Self.locate(anchor, in: document), let second = Self.locate(head, in: document) else { return nil }
+        self.anchor = first
+        self.head = second
+        goesBack = second.ref.path == first.ref.path ? second.offset ?? 0 < first.offset ?? 0 : second.ref.path.precedes(first.ref.path)
+        var (start, end) = goesBack ? (second, first) : (first, second)
+        let paths = (start.ref.path, end.ref.path)
+        start = Self.whole(start, in: document, without: paths.1)
+        end = Self.whole(end, in: document, without: paths.0)
         // One around the other: the outer.
-        if end.starts(with: start) { end = start } else if start.starts(with: end) { start = end }
-        var depth = min(zip(start, end).prefix { $0 == $1 }.count, start.count - 1)
-        while depth > 0, !Self.holders.contains(document.node(at: Array(start.prefix(depth)))?.type ?? "") { depth -= 1 }
-        let path = Array(start.prefix(depth))
+        if end.ref.path != start.ref.path {
+            if end.ref.path.starts(with: start.ref.path) { end = start } else if start.ref.path.starts(with: end.ref.path) { start = end }
+        }
+        self.start = start
+        self.end = end
+        var depth = min(zip(start.ref.path, end.ref.path).prefix { $0 == $1 }.count, start.ref.path.count - 1)
+        while depth > 0, !Self.holders.contains(document.node(at: Array(start.ref.path.prefix(depth)))?.type ?? "") { depth -= 1 }
+        let path = Array(start.ref.path.prefix(depth))
         guard let holder = document.node(at: path) else { return nil }
+        var selection = Selection(start: start, end: end)
+        nodes = selection.blocks(in: holder, at: path, from: Array(start.ref.path.dropFirst(depth)), to: Array(end.ref.path.dropFirst(depth)))
+        self.paths = selection.paths
+        if self.paths.isEmpty { return nil }
+    }
+
+    /// The selection is within the text of one block: it goes on the clipboard as text, not as a block.
+    var isTextOfOneBlock: Bool { start.ref == end.ref && start.offset != nil && end.offset != nil }
+
+    /// The selection in `new`, which `old` it was made in became: on the same text, also where a collaborator typed before
+    /// it in its line.
+    func moved(to new: PMNode, from old: PMNode) -> BlockRange? {
+        func moved(_ end: End, isStart: Bool) -> End {
+            guard let offset = end.offset, let before = old.locate(end.ref)?.node.contentUnits, let after = new.locate(end.ref)?.node.contentUnits,
+                  before != after else { return end }
+            return End(ref: end.ref, offset: DocumentModel.offset(offset, movedFrom: before, to: after, after: isStart))
+        }
+        return BlockRange(in: new, from: moved(anchor, isStart: !goesBack), to: moved(head, isStart: goesBack))
+    }
+
+    /// The end where its block is now, at most at the end of its text.
+    private static func locate(_ end: End, in document: PMNode) -> End? {
+        guard let (path, node) = document.locate(end.ref), end.ref.id != nil || end.ref.type == nil || end.ref.type == node.type else { return nil }
+        let isText = PMNode.editableTextTypes.contains(node.type) || node.type == "codeBlock"
+        return End(ref: NodeRef(path: path, node: node), offset: isText ? end.offset.map { min($0, node.contentUnits.count) } : nil)
+    }
+
+    /// The outermost closed block around `end` with `other` outside its part, or `end`.
+    private static func whole(_ end: End, in document: PMNode, without other: [Int]) -> End {
+        let path = end.ref.path
+        for length in 1..<max(path.count, 1) {
+            let around = Array(path.prefix(length))
+            guard let node = document.node(at: around), let part = closed[node.type], !other.starts(with: path.prefix(length + part)) else { continue }
+            return End(ref: NodeRef(path: around, node: node), offset: nil)
+        }
+        return end
+    }
+
+    /// Collects what lies between the two ends.
+    private struct Selection {
+        let start: End, end: End
         var paths: Set<[Int]> = []
-        nodes = Self.blocks(in: holder, at: path, from: Array(start.dropFirst(depth)), to: Array(end.dropFirst(depth)), selected: &paths)
-        self.paths = paths
-        if nodes.isEmpty { return nil }
-    }
 
-    /// The blocks in `parent` from the one at or around `start` to the one at or around `end`: paths below `parent`, empty
-    /// for its first and its last.
-    private static func blocks(in parent: PMNode, at path: [Int], from start: [Int], to end: [Int], selected: inout Set<[Int]>) -> [PMNode] {
-        var blocks: [PMNode] = []
-        let first = start.first ?? 0, last = end.first ?? parent.children.count - 1
-        for (index, child) in parent.children.enumerated() where first <= index && index <= last && child.type != "footnotes" {
-            let below = path + [index]
-            guard PMNode.listTypes.contains(child.type) else {
-                selected.insert(below)
-                blocks.append(child)
-                continue
+        /// The blocks in `parent` from the one at or around `from` to the one at or around `to`: paths below `parent`,
+        /// empty for its first and its last. A line at an end of the selection without selected text isn't among them.
+        mutating func blocks(in parent: PMNode, at path: [Int], from: [Int], to: [Int]) -> [PMNode] {
+            var blocks: [PMNode] = []
+            let first = from.first ?? 0, last = to.first ?? parent.children.count - 1
+            for (index, child) in parent.children.enumerated() where first <= index && index <= last && child.type != "footnotes" {
+                let below = path + [index]
+                let inner = (from: index == first ? Array(from.dropFirst()) : [], to: index == last ? Array(to.dropFirst()) : [])
+                if PMNode.listTypes.contains(child.type), start.ref.path != below {
+                    blocks += items(of: child, at: below, from: inner.from, to: inner.to)
+                } else if BlockRange.open.contains(child.type), start.ref.path != below {
+                    let content = self.blocks(in: child, at: below, from: inner.from, to: inner.to)
+                    if !content.isEmpty { blocks.append(PMNode(type: child.type, attrs: child.attrs, content: content)) }
+                } else {
+                    paths.insert(below)
+                    if let cut = cut(child, at: below) { blocks.append(cut) }
+                }
             }
-            blocks += items(of: child, at: below, from: index == first ? Array(start.dropFirst()) : [],
-                            to: index == last ? Array(end.dropFirst()) : [], selected: &selected)
+            return blocks
         }
-        return blocks
+
+        /// `list` with its items from `from` to `to`. Begins the selection below an item's first line, in a list nested in
+        /// it, that list goes ahead of the rest, as items of `list` if it is of its kind: the item itself isn't selected.
+        private mutating func items(of list: PMNode, at path: [Int], from: [Int], to: [Int]) -> [PMNode] {
+            var nested: [PMNode] = [], items: [PMNode] = []
+            let first = from.first ?? 0, last = to.first ?? list.children.count - 1
+            for (index, item) in list.children.enumerated() where first <= index && index <= last {
+                let from = index == first ? Array(from.dropFirst()) : []
+                let blocks = blocks(in: item, at: path + [index], from: from, to: index == last ? Array(to.dropFirst()) : [])
+                // Also where the selection begins at the end of the item's line, which leaves the line out.
+                let withoutLine = from.first ?? 0 > 0 || blocks.first.map { PMNode.listTypes.contains($0.type) } == true
+                if withoutLine {
+                    nested += blocks
+                } else if !blocks.isEmpty {
+                    items.append(PMNode(type: item.type, attrs: item.attrs, content: blocks))
+                }
+            }
+            if !items.isEmpty, let last = nested.last, last.type == list.type { items = nested.removeLast().children + items }
+            return nested + (items.isEmpty ? [] : [PMNode(type: list.type, attrs: list.attrs, content: items)])
+        }
+
+        /// The block with its selected text alone; nil at an end of the selection with none.
+        private func cut(_ node: PMNode, at path: [Int]) -> PMNode? {
+            let from = path == start.ref.path ? start.offset : nil, to = path == end.ref.path ? end.offset : nil
+            guard from != nil || to != nil else { return node }
+            let cut = node.cut(from: from ?? 0, to: to ?? .max)
+            return cut.children.isEmpty ? nil : cut
+        }
+    }
+}
+
+extension PMNode {
+    /// The block's content as the engine counts it: a UTF-16 unit of text each, any other inline node one.
+    var contentUnits: [UInt16] { children.flatMap { child in child.text.map { Array($0.utf16) } ?? [0xFFFC] } }
+
+    /// The block with its content from one offset to another (`contentUnits`).
+    func cut(from: Int, to: Int) -> PMNode {
+        var offset = 0
+        let content = children.compactMap { child -> PMNode? in
+            let length = child.text?.utf16.count ?? 1
+            defer { offset += length }
+            let part = max(from - offset, 0)..<max(min(to - offset, length), max(from - offset, 0))
+            guard !part.isEmpty, part.lowerBound < length else { return nil }
+            guard let text = child.text, part.count < length else { return child }
+            return PMNode(type: child.type, attrs: child.attrs, marks: child.marks, text: String(decoding: Array(text.utf16)[part], as: UTF16.self))
+        }
+        return PMNode(type: type, attrs: attrs, content: content, marks: marks)
+    }
+}
+
+/// The page's text in one piece, in which iOS counts the places of a selection (`PageSelectionView`): a line for each
+/// block of text or code as the page shows it, with a line break between, and one character for any other block.
+struct SelectionText {
+    struct Line {
+        let ref: NodeRef
+        let start: Int
+        let text: String
+        let length: Int
+        /// How many of the line's characters each child of the block shows and how many the engine counts for it; nil for
+        /// a block that isn't text.
+        let children: [(shown: Int, units: Int)]?
+
+        /// The engine's offset for a place in the shown text. Inside an inline node (a mention) it is the node's near end:
+        /// its start, or its end `after`.
+        func units(at shown: Int, after: Bool) -> Int {
+            var left = shown, units = 0
+            for child in children ?? [] {
+                if left >= child.shown {
+                    left -= child.shown
+                    units += child.units
+                } else {
+                    return units + (child.units > 1 ? left : left > 0 && after ? 1 : 0)
+                }
+            }
+            return units
+        }
+
+        func shown(at units: Int) -> Int {
+            var left = units, shown = 0
+            for child in children ?? [] {
+                if left >= child.units {
+                    left -= child.units
+                    shown += child.shown
+                } else {
+                    return shown + left
+                }
+            }
+            return shown
+        }
     }
 
-    /// `list` with its items from `start` to `end`. Begins the selection below an item's first line, in a list nested in
-    /// it, that list goes ahead of the rest, as items of `list` if it is of its kind: the item itself isn't selected.
-    private static func items(of list: PMNode, at path: [Int], from start: [Int], to end: [Int], selected: inout Set<[Int]>) -> [PMNode] {
-        var nested: [PMNode] = [], items: [PMNode] = []
-        let first = start.first ?? 0, last = end.first ?? list.children.count - 1
-        for (index, item) in list.children.enumerated() where first <= index && index <= last {
-            let from = index == first ? Array(start.dropFirst()) : []
-            let blocks = blocks(in: item, at: path + [index], from: from, to: index == last ? Array(end.dropFirst()) : [], selected: &selected)
-            if from.first ?? 0 > 0 { nested = blocks } else { items.append(PMNode(type: item.type, attrs: item.attrs, content: blocks)) }
+    let lines: [Line]
+    let string: NSString
+    private let indices: [[Int]: Int]
+
+    /// `previewTitle`: as the page's text blocks show an integration's mention (`InlineTextBuilder`). In a footnote (at
+    /// `scope`) its lines alone, elsewhere all but the footnotes, which lie at the page's end and never go with its text.
+    init(_ document: PMNode, scope: [Int]? = nil, previewTitle: @escaping (String) -> String?) {
+        let builder = InlineTextBuilder(baseURL: nil, font: .body, previewTitle: previewTitle)
+        var lines: [Line] = [], text = ""
+        func add(_ node: PMNode, at path: [Int]) {
+            for (index, child) in node.children.enumerated() {
+                let below = path + [index]
+                let isCode = child.type == "codeBlock" && child.string("language") != "mermaid"
+                if !isCode, !PMNode.editableTextTypes.contains(child.type) {
+                    if child.type == "footnotes" || child.type == "tabLabel" { continue }
+                    if Self.containers.contains(child.type) { add(child, at: below) } else { append(child, at: below, text: "\u{FFFC}", children: nil) }
+                    continue
+                }
+                var shown = "", children: [(shown: Int, units: Int)] = []
+                for inline in child.children {
+                    let part = isCode ? inline.text ?? "" : builder.plainText(for: ContentParser.inlines(of: PMNode(type: "paragraph", content: [inline])))
+                    shown += part
+                    children.append((part.utf16.count, inline.text?.utf16.count ?? 1))
+                }
+                append(child, at: below, text: shown, children: children)
+            }
         }
-        if !items.isEmpty, let last = nested.last, last.type == list.type { items = nested.removeLast().children + items }
-        return nested + (items.isEmpty ? [] : [PMNode(type: list.type, attrs: list.attrs, content: items)])
+        func append(_ node: PMNode, at path: [Int], text line: String, children: [(shown: Int, units: Int)]?) {
+            if !lines.isEmpty { text += "\n" }
+            let start = lines.last.map { $0.start + $0.length + 1 } ?? 0
+            text += line
+            lines.append(Line(ref: NodeRef(path: path, node: node), start: start, text: line, length: line.utf16.count, children: children))
+        }
+        if let scope, let node = document.node(at: scope) { add(node, at: scope) } else { add(document, at: []) }
+        self.lines = lines
+        indices = Dictionary(uniqueKeysWithValues: lines.indices.map { (lines[$0].ref.path, $0) })
+        string = text as NSString
+    }
+
+    private static let containers = PMNode.inPlaceContainers.union(["transclusionSource", "columns", "column", "tabs", "tab", "tabPanel", "footnote"])
+
+    /// The line of the block at `path`.
+    func line(of path: [Int]) -> Line? { indices[path].map { lines[$0] } }
+
+    /// The line a place is in: at a line break the one before it.
+    func line(at position: Int) -> Line? {
+        var low = 0, high = lines.count
+        while low < high {
+            let middle = (low + high) / 2
+            if lines[middle].start <= position { low = middle + 1 } else { high = middle }
+        }
+        return low > 0 ? lines[low - 1] : nil
+    }
+
+    /// The place of an end of the selection: of a block as a whole, its first or its last (`after`).
+    func position(of end: BlockRange.End, after: Bool) -> Int? {
+        if let line = line(of: end.ref.path) {
+            return line.start + (end.offset.map(line.shown) ?? (after ? line.length : 0))
+        }
+        let inside = lines.filter { $0.ref.path.starts(with: end.ref.path) }
+        return after ? inside.last.map { $0.start + $0.length } : inside.first?.start
+    }
+
+    /// The end of a selection at a place, its later one with `after`.
+    func end(at position: Int, after: Bool) -> BlockRange.End? {
+        guard var line = line(at: position) else { return nil }
+        if line.children == nil {
+            // Behind a block without text the selection begins with the line after it, and before one it ends with the
+            // line before it.
+            let index = lines.firstIndex { $0.start == line.start } ?? 0, isBehind = position > line.start
+            guard isBehind != after, lines.indices.contains(index + (after ? -1 : 1)) else { return .init(ref: line.ref, offset: nil) }
+            line = lines[index + (after ? -1 : 1)]
+            return .init(ref: line.ref, offset: line.children == nil ? nil : after ? line.units(at: line.length, after: true) : 0)
+        }
+        return .init(ref: line.ref, offset: line.units(at: position - line.start, after: after))
     }
 }
 
@@ -78,12 +289,13 @@ struct BlockRange: Equatable {
 enum BlockClipboard {
     static let appType = "io.github.f1n3d.diderot.blocks"
 
-    static func copy(_ nodes: [PMNode]) {
+    /// `asText`: a part of one line, which another line takes in its text, not as a block after it.
+    static func copy(_ nodes: [PMNode], asText: Bool = false) {
         let nodes = nodes.compactMap(forCopy)
         var item: [String: Any] = [
             UTType.html.identifier: nodes.map(html).joined(), UTType.utf8PlainText.identifier: nodes.flatMap(lines).joined(separator: "\n"),
         ]
-        if let data = try? JSONEncoder().encode(nodes) { item[appType] = data }
+        if !asText, let data = try? JSONEncoder().encode(nodes) { item[appType] = data }
         UIPasteboard.general.setItems([item])
     }
 

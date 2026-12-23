@@ -108,6 +108,11 @@ protocol DocumentEngine: AnyObject, Observable {
     /// around the line dissolves, elsewhere the line goes into a new open toggle with an empty title. Returns where the
     /// cursor goes.
     func toggleDetails(_ target: BlockTarget) async -> KeyResult
+    /// Edits the selection from `start` to `end`, over one block or several, as the web editor does (`editRange` in
+    /// Engine/src/ranges.ts), in one transaction. Returns the selection afterwards.
+    func editRange(from start: RangeEnd, to end: RangeEnd, _ edit: RangeEdit) async -> RangeResult
+    /// What the toolbar shows for that selection; nil without an engine, or where one of its ends is gone or changed.
+    func rangeState(from start: RangeEnd, to end: RangeEnd) async -> RangeState?
     /// Sets the count of the columns block at `target` as the web does: new columns are empty, the ones removed go into
     /// the last one kept.
     func setColumnCount(_ target: BlockTarget, count: Int) async -> EngineResult
@@ -266,6 +271,50 @@ struct EngineCursor: Equatable, Sendable, Decodable {
 enum KeyResult: Equatable {
     case moved(EngineCursor)
     case refused, unavailable
+}
+
+/// Where a selection over several blocks begins or ends (`RangeEnd` in Engine/src/ranges.ts): `offset` into the text of
+/// `block`, counted as in `EngineCursor`, or the block as a whole without one. The engine refuses it once the block at
+/// `target` isn't `block` any more.
+struct RangeEnd: Equatable {
+    var target: BlockTarget
+    var offset: Int?
+    var block: PMNode
+}
+
+/// What to do with a selection over several blocks (`RangeEdit` in Engine/src/ranges.ts).
+enum RangeEdit: Equatable {
+    case delete
+    /// The mark goes on, or off where all of the text has it.
+    case toggleMark(String)
+    /// The mark with these attributes, or without them none.
+    case setMark(String, attrs: [String: JSONValue]?)
+    /// A `BlockTemplate`'s raw value, or "syncedBlock".
+    case convert(String)
+    case align(String)
+
+    /// The mark on, as the web writes it (`InlineMark.mark`).
+    static func set(_ mark: InlineMark) -> RangeEdit { .setMark(mark.mark.type, attrs: mark.mark.attrs ?? [:]) }
+    /// A highlight in one of the web's colors, or none.
+    static func highlight(_ name: String?) -> RangeEdit {
+        name.map { .set(.highlight(color: HighlightColors.hex(for: $0), colorName: $0)) } ?? .setMark("highlight", attrs: nil)
+    }
+}
+
+/// What an edit of a selection came to: the selection afterwards, both ends the same where a cursor is left, none where no
+/// text is; refused or unavailable as `EngineResult`.
+enum RangeResult: Equatable {
+    case done(from: EngineCursor, to: EngineCursor)
+    case doneWithoutText
+    case refused, unavailable
+}
+
+/// What a selection over several blocks has (`RangeState` in Engine/src/ranges.ts): the marks all of its text has, the
+/// alignment of all its lines (nil for several), and what its lines can turn into.
+struct RangeState: Equatable, Decodable {
+    var marks: [PMMark]
+    var align: String?
+    var kinds: [String]
 }
 
 /// What Backspace at a block's start does (`BackspacePlan` in Engine/src/keys.ts): joins it with the text block at a
@@ -667,6 +716,38 @@ final class WebDocumentEngine: DocumentEngine {
         let result: KeyAnswer<EngineCursor> = await key("return JSON.stringify(window.DocmostEngine.toggleDetails(target));",
                                                         ["target": target.jsObject])
         return Self.moved(result)
+    }
+
+    func editRange(from start: RangeEnd, to end: RangeEnd, _ edit: RangeEdit) async -> RangeResult {
+        struct Outcome: Decodable {
+            struct Selection: Decodable { var from, to: EngineCursor }
+            var selection: Selection?
+        }
+        let edit: [String: Any] = switch edit {
+        case .delete: ["op": "delete"]
+        case .toggleMark(let type): ["op": "toggleMark", "type": type]
+        case .setMark(let type, let attrs): ["op": "setMark", "type": type, "attrs": attrs.map(Self.jsObject) ?? NSNull()]
+        case .convert(let kind): ["op": "convert", "kind": kind]
+        case .align(let align): ["op": "align", "align": align]
+        }
+        let result: KeyAnswer<Outcome> = await key("return JSON.stringify(window.DocmostEngine.editRange(start, end, edit));",
+                                                   ["start": Self.jsObject(start), "end": Self.jsObject(end), "edit": edit])
+        switch result {
+        case .value(let outcome): return outcome.selection.map { .done(from: $0.from, to: $0.to) } ?? .doneWithoutText
+        case .refused: return .refused
+        case .unavailable: return .unavailable
+        }
+    }
+
+    func rangeState(from start: RangeEnd, to end: RangeEnd) async -> RangeState? {
+        let result: KeyAnswer<RangeState> = await key("return JSON.stringify(window.DocmostEngine.rangeState(start, end));",
+                                                      ["start": Self.jsObject(start), "end": Self.jsObject(end)])
+        if case .value(let state) = result { return state }
+        return nil
+    }
+
+    private static func jsObject(_ end: RangeEnd) -> [String: Any] {
+        ["target": end.target.jsObject, "offset": end.offset ?? NSNull(), "expected": jsObject(end.block)]
     }
 
     func setColumnCount(_ target: BlockTarget, count: Int) async -> EngineResult {

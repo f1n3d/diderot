@@ -21,7 +21,6 @@ struct DocumentBody: View {
                 }
             }
         }
-        .overlay { BlockRangeTaps(model: model) }
         .mediaViewer { ContentParser.parse(model.document) }
         .blockPresentations()
         .keepsDownloads()
@@ -236,6 +235,7 @@ struct TextNodeView: View {
                 }
             }
             .font(font)
+            .modifier(ReportsLines(model: model, path: ref.path))
             .loadsLinkPreviews(for: inlines)
             .multilineTextAlignment(align.textAlignment)
             .frame(maxWidth: .infinity, alignment: align.frameAlignment)
@@ -245,8 +245,8 @@ struct TextNodeView: View {
             .onGeometryChange(for: CGRect?.self) { holdsTarget ? $0.frame(in: .named(DocumentModel.documentSpace)) : nil } action: { frame in
                 if let frame { find?.currentFrame = (ref, frame) }
             }
-            .textSelection(.enabled)
             .contentShape(Rectangle())
+            .modifier(LongPressSelects(model: model, ref: ref))
             .simultaneousGesture(SpatialTapGesture().onEnded { tapped(at: $0.location) })
             .modifier(LongPressPlacesCaret(model: model) { location in
                 model.activate(ref, node: node, cursor: .point(caretPoint(location)))
@@ -312,6 +312,33 @@ private struct LongPressPlacesCaret: ViewModifier {
                 },
             including: model.hasActiveBlock ? .all : .subviews
         )
+    }
+}
+
+/// On a page that isn't edited a long press on text selects the word there, on into other blocks by its handles, to copy
+/// it (`PageSelectionView`). Elsewhere, and with VoiceOver, iOS's own copying of the text stays.
+private struct LongPressSelects: ViewModifier {
+    let model: DocumentModel
+    let ref: NodeRef
+
+    func body(content: Content) -> some View {
+        if model.isEditable || model.selectsWholeBlocks {
+            content.textSelection(.enabled)
+        } else {
+            content.gesture(LongPress { model.selectWord(in: ref, at: $0) })
+        }
+    }
+
+    /// Says where on the page the finger rests as soon as the press is long enough: SwiftUI's own tells no place, and one
+    /// followed by a drag only once the finger moves.
+    private struct LongPress: UIGestureRecognizerRepresentable {
+        let action: (CGPoint) -> Void
+
+        func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer { UILongPressGestureRecognizer() }
+
+        func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+            if recognizer.state == .began { action(context.converter.location(in: .named(DocumentModel.documentSpace))) }
+        }
     }
 }
 
@@ -601,6 +628,7 @@ struct CodeNodeView: View {
                         HighlightedCode(code: code, language: node.string("language")) { colored in
                             Text(displayed(colored))
                                 .font(.system(.callout, design: .monospaced))
+                                .modifier(ReportsLines(model: model, path: ref.path))
                                 .fixedSize(horizontal: true, vertical: false)
                         }
                     }

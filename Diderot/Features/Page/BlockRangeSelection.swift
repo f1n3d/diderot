@@ -1,19 +1,26 @@
 import SwiftUI
 import UIKit
 
-/// Dragging a selection's handle, or the pointer, out of the block being edited selects whole blocks, up to the one under
-/// it (`DocumentModel.blockRange`). On the page's scroll view, beside the text view's own gesture, which goes on meanwhile
-/// and stops at its edge: it only watches and never recognizes. A pan never began there, as the text view's gestures make
-/// others wait for them.
+/// Dragging a selection's handle, or the pointer, out of the block being edited selects on into the page's other blocks
+/// (`DocumentModel.blockRange`): iOS's own selection ends with the text view. With several blocks selected iOS moves the
+/// handles itself (`PageSelectionView`), and this scrolls the page under them. On the page's scroll view, beside the text
+/// views' own gestures, which go on meanwhile: it only watches and never recognizes. A pan never began there, as the
+/// text view's gestures make others wait for them.
 final class BlockRangeDrag: UIGestureRecognizer {
     private weak var model: DocumentModel?
     private weak var finger: UITouch?
     private var beganAt = CGPoint.zero
-    private var beganAtHandle = false
+    /// The text view's selection as the finger came down, and the end of it that stays when the finger took a handle.
+    private var beganWith = NSRange()
+    private var fixedEnd: Int?
+    /// How far above or below the finger the line of the handle it took is, as iOS has it too: the finger holds the
+    /// handle's knob, beside the line.
+    private var lineFromFinger: CGFloat = 0
+    /// The finger took a handle of several selected blocks.
+    private var movesHandle = false
     /// The finger went farther than the page's scrolling needs to begin.
     private var wentFar = false
-    private var beganWith = NSRange()
-    /// Runs while blocks are being selected: at the screen's edge the page scrolls under a finger that stays.
+    /// Runs while the finger selects blocks: at the screen's edge the page scrolls under a finger that stays.
     private var ticks: CADisplayLink?
     /// The keyboard's top edge in the window (`CentersAboveKeyboard`): it covers the page's lower part. Nil without one.
     var keyboardTop: CGFloat?
@@ -25,8 +32,8 @@ final class BlockRangeDrag: UIGestureRecognizer {
         delaysTouchesEnded = false
     }
 
-    /// Watches the drags on the page around `view`, its editor.
-    func attach(to view: UITextView) {
+    /// Watches the drags on the page around `view`, its editor or its selection.
+    func attach(to view: UIView) {
         let around = sequence(first: view.superview) { $0?.superview }.lazy.compactMap { $0 as? UIScrollView }.first
         if let around, self.view !== around { around.addGestureRecognizer(self) }
     }
@@ -35,30 +42,42 @@ final class BlockRangeDrag: UIGestureRecognizer {
     override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard numberOfTouches == 1, let touch = touches.first, let model, model.active != nil,
-              let editor = model.editorTextView, let range = editor.selectedTextRange
+        guard numberOfTouches == 1, let touch = touches.first, let model else { return state = .failed }
+        movesHandle = model.active == nil
+        guard let view: UIView & UITextInput = movesHandle ? model.selectionView : model.editorTextView, let range = view.selectedTextRange
         else { return state = .failed }
         finger = touch
         beganAt = touch.location(in: nil)
         wentFar = false
-        beganWith = editor.selectedRange
-        let point = touch.location(in: editor)
-        // A finger's width around a handle, which sticks out of its line.
-        beganAtHandle = !range.isEmpty && [range.start, range.end].contains { editor.caretRect(for: $0).insetBy(dx: -30, dy: -30).contains(point) }
+        let point = touch.location(in: view)
+        // A finger's width around a handle, which sticks out of its line; of two so close the nearer one.
+        let handles = range.isEmpty ? [] : [range.start, range.end].map { view.caretRect(for: $0) }
+        let taken = handles.indices.filter { handles[$0].insetBy(dx: -30, dy: -30).contains(point) }
+            .min { abs(handles[$0].midX - point.x) < abs(handles[$1].midX - point.x) }
+        if movesHandle, taken == nil { return state = .failed }
+        beganWith = model.editorTextView?.selectedRange ?? NSRange()
+        lineFromFinger = taken.map { handles[$0].midY - point.y } ?? 0
+        fixedEnd = taken.map { $0 == 0 ? NSMaxRange(beganWith) : beganWith.location }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        guard ticks == nil, let finger, let model, model.active != nil, let editor = model.editorTextView, editor.selectedRange.length > 0,
-              beganAtHandle || editor.selectedRange != beganWith, (view as? UIScrollView)?.isDragging == false,
-              !(editor.bounds.minY...editor.bounds.maxY).contains(finger.location(in: editor).y)
-        else { return }
-        // A swipe beside a handle scrolls the page: by the move after a long enough way the scroll view has begun, if it does.
-        guard wentFar else {
-            let point = finger.location(in: nil)
-            wentFar = hypot(point.x - beganAt.x, point.y - beganAt.y) > 20
-            return
+        guard ticks == nil, let finger, let model else { return }
+        if !movesHandle {
+            guard model.active != nil, let editor = model.editorTextView, editor.selectedRange.length > 0,
+                  fixedEnd != nil || editor.selectedRange != beganWith, (view as? UIScrollView)?.isDragging == false,
+                  !(editor.bounds.minY...editor.bounds.maxY).contains(finger.location(in: editor).y)
+            else { return }
+            // A swipe beside a handle scrolls the page: by the move after a long enough way the scroll view has begun, if
+            // it does.
+            guard wentFar else {
+                let point = finger.location(in: nil)
+                wentFar = hypot(point.x - beganAt.x, point.y - beganAt.y) > 20
+                return
+            }
+            let selected = editor.selectedRange, goesDown = finger.location(in: editor).y > editor.bounds.maxY
+            let fixed = fixedEnd ?? (goesDown ? selected.location : NSMaxRange(selected))
+            model.startBlockRange(from: fixed, to: goesDown ? editor.text.utf16.count : 0)
         }
-        model.startBlockRange()
         ticks = CADisplayLink(target: self, selector: #selector(tick))
         ticks?.add(to: .main, forMode: .common)
     }
@@ -72,7 +91,7 @@ final class BlockRangeDrag: UIGestureRecognizer {
         guard ticks != nil else { return }
         ticks?.invalidate()
         ticks = nil
-        model?.deactivate()
+        if !movesHandle { model?.selectionTakesOver() }
     }
 
     @objc private func tick() {
@@ -85,20 +104,24 @@ final class BlockRangeDrag: UIGestureRecognizer {
             let inset = scrollView.adjustedContentInset
             let end = max(-inset.top, scrollView.contentSize.height + inset.bottom - scrollView.bounds.height)
             scrollView.contentOffset.y = min(max(scrollView.contentOffset.y + past / 6, -inset.top), end)
+        } else if movesHandle {
+            return
         }
         // The scroll view's own coordinates are its content's: the page's (`DocumentModel.documentSpace`).
-        model?.extendBlockRange(to: finger.location(in: scrollView))
+        var point = finger.location(in: scrollView)
+        point.y += lineFromFinger
+        model?.selectionView?.extend(to: point)
     }
 }
 
-/// A block in a selection of several: it shows selected, and says where it is while there is one.
+/// A block in a selection of several: it says where it is while there is one, and with VoiceOver shows selected.
 struct BlockRangeMark: ViewModifier {
     let model: DocumentModel
     let path: [Int]
 
     func body(content: Content) -> some View {
         let range = model.blockRange
-        let selects = range != nil, isSelected = range?.paths.contains(path) == true
+        let selects = range != nil, isSelected = model.selectsWholeBlocks && range?.paths.contains(path) == true
         content
             .onGeometryChange(for: CGRect?.self) { selects ? $0.frame(in: .named(DocumentModel.documentSpace)) : nil } action: { frame in
                 if let frame { model.blockFrames[path] = frame }
@@ -116,27 +139,12 @@ struct BlockRangeMark: ViewModifier {
     }
 }
 
-/// Over the page's blocks while several are selected: a tap selects up to the block there instead of editing it.
-struct BlockRangeTaps: View {
-    let model: DocumentModel
-
-    var body: some View {
-        if model.selectsBlocks, !model.hasActiveBlock {
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture(coordinateSpace: .named(DocumentModel.documentSpace)) { model.extendBlockRange(to: $0) }
-                .accessibilityHidden(true)
-        }
-    }
-}
-
-/// What can be done with several selected blocks, at the bottom of the page: they can be higher than the screen, and a
-/// menu over them out of sight. Once the finger is up: the keyboard has gone by then.
+/// What VoiceOver can do with several selected blocks, at the bottom of the page.
 struct BlockRangeBar: View {
     let model: DocumentModel
 
     var body: some View {
-        if let range = model.blockRange, !model.hasActiveBlock {
+        if model.selectsWholeBlocks, let range = model.blockRange, !model.hasActiveBlock {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(range.paths.count) blocks selected")

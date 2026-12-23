@@ -4,7 +4,7 @@ import DocmostKit
 /// Editor keyboard toolbar. No pop-up menus (on device they hide behind the keyboard): "Block type", a code block's
 /// "Language", "Alignment", "Color" and a button for each block around the cursor (a table, a list, a callout …) swap in
 /// a row of buttons, "+" opens the insert menu below the block (as "/" does).
-struct EditorToolbar: View {
+struct EditorToolbar: View, ToolbarButtons {
     private enum Mode: Hashable {
         case main, blockType, language, alignment, color, table, tableFormat
         /// The row of a block around the cursor, by its place in `DocumentModel.activeContainers`.
@@ -218,45 +218,23 @@ struct EditorToolbar: View {
         ForEach(HighlightColors.names, id: \.self) { highlightButton($0) }
     }
 
-    /// "A" in the color (`name`/`hex` of `TextColors`), as the web's swatches; none for "Default".
     private func textColorButton(_ color: (key: String, value: String)?) -> some View {
         let shown = color.flatMap { Color(hex: $0.value) }
-        let active = shown.map { shown in isActive { $0.foregroundColor == shown } } ?? false
-        return toolbarChoice(active: active) {
+        return textColorButton(color, active: shown.map { shown in isActive { $0.foregroundColor == shown } } ?? false) {
             EditorText.transformRuns(of: &model.activeText, in: &model.activeSelection) { EditorText.setTextColor(color?.value, in: &$0) }
             mode = .main
-        } label: {
-            Text(verbatim: "A")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(shown ?? Color.primary)
         }
-        .accessibilityLabel(Text(EditorText.colorTitle(color?.key)))
-        .accessibilityHint(Text("Text color"))
-        .accessibilityIdentifier("text-color-\(color?.key ?? "default")")
     }
 
-    /// A swatch in the highlight's color (`HighlightColors`); none for "Default".
     private func highlightButton(_ name: String?) -> some View {
         // Also a highlight stored by its hex alone, which shows in a color of its own.
         let active = name.map { name in
             isActive { $0.backgroundColor == EditorText.highlightColor(name) || $0.docmost.highlight?.lowercased() == HighlightColors.hex(for: name) }
         } ?? false
-        return toolbarChoice(active: active) {
+        return highlightButton(name, active: active) {
             EditorText.transformRuns(of: &model.activeText, in: &model.activeSelection) { EditorText.setHighlight(named: name, in: &$0) }
             mode = .main
-        } label: {
-            if let name {
-                Circle()
-                    .fill(EditorText.highlightColor(name))
-                    .overlay(Circle().strokeBorder(Color(.separator)))
-                    .frame(width: 20, height: 20)
-            } else {
-                EditorIcon(.Tabler.ban)
-            }
         }
-        .accessibilityLabel(Text(EditorText.colorTitle(name)))
-        .accessibilityHint(Text("Highlight color"))
-        .accessibilityIdentifier("highlight-color-\(name ?? "default")")
     }
 
     /// The table's actions on the cell being edited, as in the web's table menus. Merging goes cell by cell (the app
@@ -430,10 +408,6 @@ struct EditorToolbar: View {
         }
     }
 
-    private var divider: some View {
-        Divider().frame(height: 20)
-    }
-
     private func tableButton(_ title: LocalizedStringResource, _ icon: ImageResource, id: String, _ edit: DocumentModel.TableEdit,
                              active: Bool = false) -> some View {
         iconButton(title, icon, id: id, active: active) { Task { await model.editTable(edit) } }
@@ -461,43 +435,6 @@ struct EditorToolbar: View {
         }
         .accessibilityLabel(Text(color.title))
         .accessibilityIdentifier("table-color-\(color.rawValue)")
-    }
-
-    private func iconButton(_ title: LocalizedStringResource, _ icon: ImageResource, id: String, active: Bool = false, action: @escaping () -> Void) -> some View {
-        toolbarChoice(active: active, action: action) { EditorIcon(icon) }
-        .accessibilityLabel(Text(title))
-        .accessibilityIdentifier(id)
-    }
-
-    /// The toolbar's button, square unless `width` is nil (as wide as its label), tinted while what it stands for applies
-    /// (a format, a color, a scope). One place, so that every button shows it, and tells VoiceOver it's selected, the same
-    /// way.
-    private func toolbarChoice<Label: View>(active: Bool, width: CGFloat? = 30, action: @escaping () -> Void,
-                                            @ViewBuilder label: () -> Label) -> some View {
-        Button(action: action) {
-            label()
-                .frame(width: width, height: 30)
-                .background(active ? Color.accentColor.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .accessibilityAddTraits(active ? .isSelected : [])
-    }
-
-    /// Opens the row that sets `value` (the block's type, a code block's language), which it shows.
-    private func modeButton(_ value: Text, _ title: LocalizedStringResource, id: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 3) {
-                value.font(.subheadline.weight(.semibold))
-                EditorIcon(.Tabler.chevronDown, size: 14)
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 30)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel(Text(title))
-        // What the button shows: the label alone told VoiceOver nothing of the block's type.
-        .accessibilityValue(value)
-        .accessibilityIdentifier(id)
     }
 
     // MARK: - Block type
@@ -573,6 +510,199 @@ struct EditorToolbar: View {
     private func toggleCode() { model.toggleInlineCode() }
 
     private func toggleHighlight() { model.toggleHighlight() }
+}
+
+/// What the keyboard's bars are made of: the one for the block being edited and the one for several (`SelectionToolbar`).
+private protocol ToolbarButtons: View {}
+
+private extension ToolbarButtons {
+    var divider: some View {
+        Divider().frame(height: 20)
+    }
+
+    func iconButton(_ title: LocalizedStringResource, _ icon: ImageResource, id: String, active: Bool = false, action: @escaping () -> Void) -> some View {
+        toolbarChoice(active: active, action: action) { EditorIcon(icon) }
+        .accessibilityLabel(Text(title))
+        .accessibilityIdentifier(id)
+    }
+
+    /// The toolbar's button, square unless `width` is nil (as wide as its label), tinted while what it stands for applies
+    /// (a format, a color, a scope). One place, so that every button shows it, and tells VoiceOver it's selected, the same
+    /// way.
+    func toolbarChoice<Label: View>(active: Bool, width: CGFloat? = 30, action: @escaping () -> Void,
+                                            @ViewBuilder label: () -> Label) -> some View {
+        Button(action: action) {
+            label()
+                .frame(width: width, height: 30)
+                .background(active ? Color.accentColor.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    /// Opens the row that sets `value` (the block's type, a code block's language), which it shows.
+    func modeButton(_ value: Text, _ title: LocalizedStringResource, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                value.font(.subheadline.weight(.semibold))
+                EditorIcon(.Tabler.chevronDown, size: 14)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 30)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(Text(title))
+        // What the button shows: the label alone told VoiceOver nothing of the block's type.
+        .accessibilityValue(value)
+        .accessibilityIdentifier(id)
+    }
+
+    /// "A" in the color (`name`/`hex` of `TextColors`), as the web's swatches; none for "Default".
+    func textColorButton(_ color: (key: String, value: String)?, active: Bool, action: @escaping () -> Void) -> some View {
+        toolbarChoice(active: active, action: action) {
+            Text(verbatim: "A")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(color.flatMap { Color(hex: $0.value) } ?? Color.primary)
+        }
+        .accessibilityLabel(Text(EditorText.colorTitle(color?.key)))
+        .accessibilityHint(Text("Text color"))
+        .accessibilityIdentifier("text-color-\(color?.key ?? "default")")
+    }
+
+    /// A swatch in the highlight's color (`HighlightColors`); none for "Default".
+    func highlightButton(_ name: String?, active: Bool, action: @escaping () -> Void) -> some View {
+        toolbarChoice(active: active, action: action) {
+            if let name {
+                Circle()
+                    .fill(EditorText.highlightColor(name))
+                    .overlay(Circle().strokeBorder(Color(.separator)))
+                    .frame(width: 20, height: 20)
+            } else {
+                EditorIcon(.Tabler.ban)
+            }
+        }
+        .accessibilityLabel(Text(EditorText.colorTitle(name)))
+        .accessibilityHint(Text("Highlight color"))
+        .accessibilityIdentifier("highlight-color-\(name ?? "default")")
+    }
+}
+
+/// The keyboard's bar while a selection runs over several blocks (`PageSelectionView`), which shows it as its accessory:
+/// what the web's menu at such a selection offers, with the buttons of `EditorToolbar`.
+struct SelectionToolbar: View, ToolbarButtons {
+    private enum Mode { case main, blockType, alignment, color }
+
+    let model: DocumentModel
+    @State private var mode = Mode.main
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    if mode == .main {
+                        mainRow
+                    } else {
+                        iconButton("Back", .Tabler.chevronLeft, id: "editor-back") { mode = .main }
+                        divider
+                    }
+                    switch mode {
+                    case .main: EmptyView()
+                    case .blockType: blockTypeRow
+                    case .alignment: alignmentRow
+                    case .color: colorRow
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+            .id(mode)
+            iconButton("Done", .Tabler.keyboardShow, id: "editor-done") { model.deselectBlock() }
+                .padding(.leading, 6)
+        }
+        // As iOS shows `EditorToolbar`: the bar stays where it was as the selection leaves the block being edited.
+        .tint(.primary)
+        .padding(.horizontal, 12)
+        .frame(height: 48)
+        .glassEffect(.regular, in: .capsule)
+        .padding(.horizontal, 16)
+        // Hosted by UIKit, it doesn't get it from the root view.
+        .themeAccent()
+        .onChange(of: model.selectsBlocks) { mode = .main }
+    }
+
+    private var kinds: [String] { model.selectionState?.kinds ?? [] }
+
+    @ViewBuilder
+    private var mainRow: some View {
+        if !kinds.isEmpty {
+            modeButton(Text("Turn into"), "Block type", id: "editor-block-type") { mode = .blockType }
+            divider
+        }
+        markButton("Bold", .Tabler.bold, id: "format-bold", "bold")
+        markButton("Italic", .Tabler.italic, id: "format-italic", "italic")
+        markButton("Underline", .Tabler.underline, id: "format-underline", "underline")
+        markButton("Strikethrough", .Tabler.strikethrough, id: "format-strike", "strike")
+        markButton("Inline code", .Tabler.code, id: "format-code", "code")
+        iconButton("Highlight", .Tabler.highlight, id: "format-highlight", active: model.selectionHas("highlight")) {
+            model.formatSelection(.highlight(model.selectionHas("highlight") ? nil : "yellow"))
+        }
+        iconButton("Color", .Tabler.palette, id: "format-color", active: model.selectionHas("textStyle")) { mode = .color }
+        iconButton("Link", .Tabler.link, id: "format-link", active: model.selectionHas("link")) { model.editsLink = true }
+        iconButton("Alignment", (model.selectionState?.align.flatMap(TextAlign.init) ?? .left).icon, id: "editor-alignment") { mode = .alignment }
+        if model.canComment {
+            iconButton("Comment", .Tabler.message, id: "format-comment") { model.editsComment = true }
+        }
+        divider
+        iconButton("Undo", .Tabler.arrowBackUp, id: "editor-undo") { model.stepHistoryInSelection(redo: false) }
+        iconButton("Redo", .Tabler.arrowForwardUp, id: "editor-redo") { model.stepHistoryInSelection(redo: true) }
+        divider
+        iconButton("Delete", .Tabler.trash, id: "editor-delete") { model.replaceSelection(typing: .delete) }
+    }
+
+    private func markButton(_ title: LocalizedStringResource, _ icon: ImageResource, id: String, _ mark: String) -> some View {
+        iconButton(title, icon, id: id, active: model.selectionHas(mark)) { model.formatSelection(.toggleMark(mark)) }
+    }
+
+    @ViewBuilder
+    private var blockTypeRow: some View {
+        ForEach(BlockTemplate.allCases.filter { kinds.contains($0.rawValue) }) { template in
+            iconButton(template.titleResource, template.icon, id: "type-\(template.rawValue)") { format(.convert(template.rawValue)) }
+        }
+        if kinds.contains("syncedBlock") {
+            iconButton("Synced block", .Tabler.quote, id: "type-synced-block") { format(.convert("syncedBlock")) }
+        }
+    }
+
+    @ViewBuilder
+    private var alignmentRow: some View {
+        alignButton(.left, "Align left")
+        alignButton(.center, "Align center")
+        alignButton(.right, "Align right")
+    }
+
+    private func alignButton(_ align: TextAlign, _ title: LocalizedStringResource) -> some View {
+        iconButton(title, align.icon, id: "align-\(align.rawValue)", active: model.selectionState?.align == align.rawValue) { format(.align(align.rawValue)) }
+    }
+
+    @ViewBuilder
+    private var colorRow: some View {
+        let marks = model.selectionState?.marks ?? []
+        textColorButton(nil, active: false) { format(.setMark("textStyle", attrs: nil)) }
+        ForEach(EditorText.textColors, id: \.name) { color in
+            let isSet = marks.contains { $0.type == "textStyle" && $0.string("color")?.lowercased() == color.hex.lowercased() }
+            textColorButton((key: color.name, value: color.hex), active: isSet) { format(.set(.textColor(color.hex))) }
+        }
+        divider
+        highlightButton(nil, active: false) { format(.highlight(nil)) }
+        ForEach(HighlightColors.names, id: \.self) { name in
+            let isSet = marks.contains { $0.type == "highlight" && $0.string("color")?.lowercased() == HighlightColors.hex(for: name) }
+            highlightButton(name, active: isSet) { format(.highlight(name)) }
+        }
+    }
+
+    private func format(_ edit: RangeEdit) {
+        mode = .main
+        model.formatSelection(edit)
+    }
 }
 
 /// A 3 × 3 grid with the scope's part filled: the middle cell, row or column.
@@ -672,7 +802,13 @@ struct LinkSheet: View {
     /// The text the sheet opened on is gone: the sheet closes without a change.
     private var targetIsGone: Bool { target != nil && current == nil }
 
+    /// The sheet links the text of several selected blocks.
+    private var linksSelection: Bool { model.selectsBlocks }
+
     private var existingLink: URL? {
+        if linksSelection {
+            return model.selectionState?.marks.first { $0.type == "link" }?.string("href").flatMap { ContentLinkRouter.normalizedLink($0) }
+        }
         guard let range = current?.range else { return nil }
         return model.activeText[range].runs.first?.link
     }
@@ -702,7 +838,7 @@ struct LinkSheet: View {
                     if let typed = ContentLinkRouter.normalizedLink(address), !ContentLinkRouter.isLinkable(typed) {
                         Text("Only web, mail and phone addresses can be linked.")
                     } else {
-                        Text(current?.range != nil ? "The link is applied to the selected text." : "Select text first to turn it into a link; otherwise the address is inserted as text.")
+                        Text(linksSelection || current?.range != nil ? "The link is applied to the selected text." : "Select text first to turn it into a link; otherwise the address is inserted as text.")
                     }
                 }
                 Section("Link to a page") {
@@ -738,7 +874,11 @@ struct LinkSheet: View {
                 }
                 if existingLink != nil {
                     Button("Remove Link", role: .destructive) {
-                        if let range = current?.range { setLink(nil, in: range) }
+                        if linksSelection {
+                            model.formatSelection(.setMark("link", attrs: nil))
+                        } else if let range = current?.range {
+                            setLink(nil, in: range)
+                        }
                         dismiss()
                     }
                 }
@@ -791,6 +931,11 @@ struct LinkSheet: View {
 
     private func apply() {
         guard let url = link else { return }
+        if linksSelection {
+            model.formatSelection(.set(.link(href: url.absoluteString, integrationProvider: nil)))
+            dismiss()
+            return
+        }
         // The text the sheet opened on is gone: nothing changes (the sheet is closing anyway).
         guard let current else {
             dismiss()

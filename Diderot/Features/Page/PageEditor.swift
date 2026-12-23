@@ -55,6 +55,7 @@ struct EditorSlot: View {
         Text(text.characters.isEmpty ? AttributedString(" ") : text)
             .font(font)
             .multilineTextAlignment(alignment.textAlignment)
+            .modifier(ReportsLines(model: model, path: ref.path))
             .frame(maxWidth: .infinity, alignment: alignment.frameAlignment)
             .frame(height: model.editorHeight?.ref == ref ? model.editorHeight?.height : nil, alignment: .top)
             .hidden()
@@ -79,8 +80,9 @@ struct ActiveTextEditor: View {
             .font(font)
             .autocorrectionDisabled(isCode)
             .textInputAutocapitalization(isCode ? .never : .sentences)
-            // No caret until `applyCursor` places it: focus comes first, and the caret would show at the end and jump.
-            .tint(isActive && model.cursorRequest != nil ? Color.clear : Color.accentColor)
+            // No caret until `applyCursor` places it: focus comes first, and the caret would show at the end and jump. And no
+            // handles and highlight once the selection goes on into other blocks, which has its own (`PageSelectionView`).
+            .tint(isActive && (model.cursorRequest != nil || model.selectsBlocks) ? Color.clear : Color.accentColor)
             .scrollDisabled(true)
             .scrollContentBackground(.hidden)
             // Cancels the text area's 8 pt vertical and 5 pt horizontal insets: the text stays where it sat before
@@ -108,7 +110,7 @@ struct ActiveTextEditor: View {
                     if !PageEditor.editsInBlock(voiceOver: UIAccessibility.isVoiceOverRunning) { model.blockRangeDrag.attach(to: view) }
                     TextInputHooks.selectBlocks = { [weak model] in
                         model?.startBlockRange()
-                        model?.deactivate()
+                        model?.selectionTakesOver()
                     }
                     TextInputHooks.onBackspaceAtStart = { [weak model] view in
                         guard let model, view === model.editorTextView else { return false }
