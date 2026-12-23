@@ -33,6 +33,8 @@ struct WebIslandView: View {
     var body: some View {
         let look = Look(html: html, colorScheme: colorScheme, typeSize: typeSize, revivals: revivals)
         WebView(page)
+            // Else WebKit fills it with the system's grey in a sheet, which shows on a colored card.
+            .webViewContentBackground(.hidden)
             // One element for VoiceOver, read with the label its user sets (formula, diagram): not the web content
             // and its two scroll bars.
             .accessibilityElement(children: .ignore)
