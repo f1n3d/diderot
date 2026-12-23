@@ -48,12 +48,14 @@ import XCTest
     func test1_Page() {
         let app = launch(page: "welcome", theme: "sage")
         XCTAssertTrue(text(app, "Try it", "Ausprobieren").appears(within: 30), "Welcome page missing")
+        waitForSaved(app)
         shoot("1-page", settle: 3)
     }
 
     func test2_TableAndDiagram() {
         let app = launch(page: "roadmap", theme: "stone")
         XCTAssertTrue(text(app, "Offline editing", "Offline bearbeiten").appears(within: 30), "Roadmap missing")
+        waitForSaved(app)
         shoot("3-roadmap", settle: 4)
     }
 
