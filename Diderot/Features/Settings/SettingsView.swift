@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import DocmostKit
 
@@ -87,6 +88,15 @@ struct SettingsView: View {
                         LabeledContent("Version", value: Self.versionString)
                     }
                     Section("About") {
+                        // Not where purchases are blocked, as on many managed devices.
+                        if AppStore.canMakePayments {
+                            NavigationLink {
+                                TipsView()
+                            } label: {
+                                Label("Support Diderot", systemImage: "heart")
+                            }
+                            .accessibilityIdentifier("settings-tips")
+                        }
                         NavigationLink {
                             LicensesView()
                         } label: {

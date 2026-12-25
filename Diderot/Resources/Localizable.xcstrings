@@ -2304,6 +2304,16 @@
     "Diderot": {
       "shouldTranslate": false
     },
+    "Diderot is free and open source. If you enjoy it, you can support its development with a tip.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diderot ist kostenlos und Open Source. Wenn dir die App gefällt, kannst du ihre Entwicklung mit einem Trinkgeld unterstützen."
+          }
+        }
+      }
+    },
     "Direct": {
       "localizations": {
         "de": {
@@ -6875,6 +6885,16 @@
         }
       }
     },
+    "Support Diderot": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diderot unterstützen"
+          }
+        }
+      }
+    },
     "Swipe to sign out another device.": {
       "localizations": {
         "de": {
@@ -7112,6 +7132,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Texturen"
+          }
+        }
+      }
+    },
+    "Thank you for your support!": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danke für deine Unterstützung!"
           }
         }
       }
@@ -7685,6 +7715,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uhrzeit"
+          }
+        }
+      }
+    },
+    "Tips aren't available right now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trinkgelder sind gerade nicht verfügbar."
           }
         }
       }
@@ -8525,6 +8565,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ nicht gespeichert: %@"
+          }
+        }
+      }
+    },
+    "Your tip is waiting for approval.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Trinkgeld wartet noch auf die Genehmigung."
           }
         }
       }
