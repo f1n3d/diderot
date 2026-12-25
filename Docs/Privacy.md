@@ -1,8 +1,8 @@
 # Privacy Policy
 
-*Diderot, as of version 2.0 (December 2026). [Deutsche Fassung](#datenschutzerklärung) below.*
+*Diderot, as of version 2.1 (December 2026). [Deutsche Fassung](#datenschutzerklärung) below.*
 
-Diderot is an app for [Docmost](https://github.com/docmost/docmost) servers that you or your organization run. **The app collects no data.** Its developer receives nothing from it: there is no analytics, no advertising, no tracking and no third-party service in the app.
+Diderot is an app for [Docmost](https://github.com/docmost/docmost) servers that you or your organization run. **The app collects no data.** Its developer receives no data from it: there is no analytics, no advertising and no tracking, and Apple's App Store, for voluntary tips, is the only service of others in the app.
 
 ## Where your data goes
 
@@ -11,6 +11,7 @@ Diderot is an app for [Docmost](https://github.com/docmost/docmost) servers that
 - Web links open in the in-app browser. A link to another app (such as a phone number or another app's link) opens only after the app asks you.
 - Embedded content (such as YouTube) shows as a card in the page and loads only when you open it. The web layout and the web editor show embeds as the web does.
 - Images, videos and PDFs that a page or comment takes from another website load only when you tap them, unless you turn on "Load Content from Other Servers" in the settings. Attachments and database files from another website name it before you tap them, with that setting off. Logos and profile pictures from another website, the pictures and icons of link previews (Docmost 0.98.1), and such content in the web layout, load only with that setting on. The web editor loads them as the web does. Loading them tells that website your IP address and when you read the page.
+- **Tips** (from version 2.1) go through Apple's App Store, and Apple's privacy policy applies. The app asks Apple for their prices only when you open "Support Diderot" in the settings. Apple handles the payment; its reports tell the developer how many tips there were, how much and from which countries, not from whom.
 
 ## What stays on your device
 
@@ -35,9 +36,9 @@ Changes to this policy appear in this repository's history.
 
 # Datenschutzerklärung
 
-*Diderot, Stand Version 2.0 (Dezember 2026).*
+*Diderot, Stand Version 2.1 (Dezember 2026).*
 
-Diderot ist eine App für [Docmost](https://github.com/docmost/docmost)-Server, die du oder deine Organisation betreiben. **Die App erhebt keine Daten.** Ihr Entwickler erhält nichts von ihr: Es gibt keine Analyse, keine Werbung, kein Tracking und keine Dienste Dritter in der App.
+Diderot ist eine App für [Docmost](https://github.com/docmost/docmost)-Server, die du oder deine Organisation betreiben. **Die App erhebt keine Daten.** Ihr Entwickler erhält keine Daten von ihr: Es gibt keine Analyse, keine Werbung und kein Tracking, und Apples App Store, für freiwillige Trinkgelder, ist der einzige Dienst Dritter in der App.
 
 ## Wohin deine Daten gehen
 
@@ -46,6 +47,7 @@ Diderot ist eine App für [Docmost](https://github.com/docmost/docmost)-Server, 
 - Weblinks öffnen sich im In-App-Browser. Ein Link in eine andere App (etwa eine Telefonnummer oder der Link einer anderen App) öffnet sich erst, nachdem die App nachgefragt hat.
 - Eingebettete Inhalte (etwa YouTube) erscheinen als Karte in der Seite und laden erst, wenn du sie öffnest. Web-Layout und Web-Editor zeigen Einbettungen wie das Web.
 - Bilder, Videos und PDFs, die eine Seite oder ein Kommentar von einer anderen Website holt, laden erst, wenn du sie antippst, außer du schaltest in den Einstellungen „Inhalte anderer Server automatisch laden“ ein. Anhänge und Datenbank-Dateien von einer anderen Website nennen sie, bevor du sie antippst, solange diese Einstellung aus ist. Logos und Profilbilder von einer anderen Website, die Bilder und Symbole von Linkvorschauen (Docmost 0.98.1) sowie solche Inhalte im Web-Layout laden nur mit dieser Einstellung. Der Web-Editor lädt sie wie das Web. Beim Laden erfährt die Website deine IP-Adresse und wann du die Seite liest.
+- **Trinkgelder** (ab Version 2.1) laufen über Apples App Store; es gilt Apples Datenschutzerklärung. Die App fragt Apple erst nach den Preisen, wenn du in den Einstellungen „Diderot unterstützen“ öffnest. Die Zahlung wickelt Apple ab; der Entwickler erfährt aus Apples Berichten, wie viele Trinkgelder es gab, in welcher Höhe und aus welchen Ländern, aber nicht von wem.
 
 ## Was auf deinem Gerät bleibt
 

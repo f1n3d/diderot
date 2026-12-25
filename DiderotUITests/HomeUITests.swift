@@ -1,3 +1,4 @@
+import StoreKitTest
 import XCTest
 
 /// Home screen: notifications, search tab, space menus, Recently Updated and Favorites. `Tools/run-uitests.sh` seeds
@@ -19,6 +20,23 @@ import XCTest
         let space = app.buttons[gridLayout ? "space-tile-\(slug)" : "space-\(slug)"]
         XCTAssertTrue(space.appears(within: 30), "Home screen not loaded")
         return app
+    }
+
+    /// Opens the settings' row with this identifier, one of those at the bottom.
+    private func openSettings(_ app: XCUIApplication, row identifier: String) {
+        let menu = app.buttons["workspace-menu"]
+        XCTAssertTrue(menu.appears(within: 20), "Workspace menu missing")
+        let settings = button(app, labels: ["Settings", "Einstellungen"])
+        for _ in 0..<3 where !settings.exists {
+            menu.tap()
+            _ = settings.appears(within: 3)
+        }
+        settings.tap()
+        let row = app.buttons[identifier]
+        for _ in 0..<3 where !row.isHittable {
+            app.swipeUp()
+        }
+        row.tap()
     }
 
     private func waitForPage(_ app: XCUIApplication, _ message: String) {
@@ -351,19 +369,7 @@ import XCTest
     /// Settings › Licenses lists the app's license and those of the bundled libraries, each with its text.
     func test59_Licenses() {
         let app = launchHome()
-        let menu = app.buttons["workspace-menu"]
-        XCTAssertTrue(menu.appears(within: 20), "Workspace menu missing")
-        let settings = button(app, labels: ["Settings", "Einstellungen"])
-        for _ in 0..<3 where !settings.exists {
-            menu.tap()
-            _ = settings.appears(within: 3)
-        }
-        settings.tap()
-        let licenses = app.buttons["settings-licenses"]
-        for _ in 0..<3 where !licenses.isHittable {
-            app.swipeUp()
-        }
-        licenses.tap()
+        openSettings(app, row: "settings-licenses")
         XCTAssertTrue(app.staticTexts["Diderot"].appears(within: 10), "The app's own license missing")
         let tiptap = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "@tiptap/core")).firstMatch
         XCTAssertTrue(tiptap.appears(within: 5), "TipTap missing from the licenses")
@@ -371,6 +377,49 @@ import XCTest
         tiptap.tap()
         let text = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Permission is hereby granted")).firstMatch
         XCTAssertTrue(text.appears(within: 5), "TipTap's license text missing")
+    }
+
+    /// Settings › Support Diderot: three tips with their prices, from StoreKit's test store (Tips.storekit). One is
+    /// bought, twice, as a tip can be; with "Ask to Buy" on, the page says that it waits.
+    func test134_Tip() throws {
+        // The test store is the app's, which has to be installed for it: a fresh simulator gets it with its first launch.
+        _ = launchHome()
+        let store = try SKTestSession(configurationFileNamed: "Tips")
+        store.resetToDefaultState()
+        store.clearTransactions()
+        store.disableDialogs = true
+        let app = launchHome()
+        openSettings(app, row: "settings-tips")
+        for price in ["5,99", "10,99"] {
+            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", price)).firstMatch.appears(within: 20), "\(price) missing")
+        }
+        snapshot(app, "134-tips")
+        let tip = { (price: String) in app.buttons.matching(NSPredicate(format: "label CONTAINS %@", price)).firstMatch }
+        // The toast is a button: with VoiceOver it stays until a double-tap dismisses it.
+        let thanks = app.buttons.matching(NSPredicate(format: "label IN %@", ["Thank you for your support!", "Danke für deine Unterstützung!"])).firstMatch
+        // The second thanks come as the first ones still slide out, and used to stay.
+        for price in ["2,99", "5,99"] {
+            tip(price).tap()
+            XCTAssertTrue(thanks.appears(within: 10), "No thanks for \(price)")
+            XCTAssertTrue(thanks.goes(within: 10), "The thanks for \(price) stay")
+        }
+        XCTAssertEqual(Set(store.allTransactions().map(\.productIdentifier)), ["io.github.f1n3d.diderot.tip.small", "io.github.f1n3d.diderot.tip.medium"])
+        // Approved later, on the page or away from it: the thanks come as well. The test store sometimes still takes a
+        // finished tip for unfinished and gives it out again instead of a new one, so it forgets them first.
+        store.clearTransactions()
+        store.askToBuyEnabled = true
+        let waits = app.buttons.matching(NSPredicate(format: "label IN %@", ["Your tip is waiting for approval.", "Dein Trinkgeld wartet noch auf die Genehmigung."])).firstMatch
+        for (price, leaves) in [("10,99", false), ("5,99", true)] {
+            tip(price).tap()
+            XCTAssertTrue(waits.appears(within: 10), "Nothing says that \(price) waits")
+            if leaves { app.buttons["BackButton"].firstMatch.tap() }
+            let asked = try XCTUnwrap(store.allTransactions().first(where: \.pendingAskToBuyConfirmation))
+            try store.approveAskToBuyTransaction(identifier: asked.identifier)
+            if leaves { app.buttons["settings-tips"].tap() }
+            XCTAssertTrue(thanks.appears(within: 10), "No thanks for \(price) once approved")
+            XCTAssertTrue(thanks.goes(within: 10), "The thanks for \(price) stay")
+        }
+        store.resetToDefaultState()
     }
 
     // MARK: - Docmost 0.98 (`PORT=3002 Tools/run-uitests.sh`; skipped on older servers)

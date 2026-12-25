@@ -9,7 +9,7 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 | Name | Diderot |
 | Primary category | Productivity |
 | Secondary category | Business |
-| Price | Free |
+| Price | Free, with voluntary tips as in-app purchases (below) |
 | Support URL | https://github.com/f1n3d/diderot/issues |
 | Marketing URL | https://github.com/f1n3d/diderot |
 | Privacy policy URL | https://github.com/f1n3d/diderot/blob/main/Docs/Privacy.md |
@@ -17,6 +17,15 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 | License agreement | Apple's standard agreement |
 | Availability | All countries and regions except China mainland, which needs an ICP filing; new ones automatically |
 | Copyright | 2026 f1n3d |
+
+**In-app purchases** (consumables; names 30 characters at most, descriptions 45). `DiderotUITests/Tips.storekit` has the same for the tests. The price is Germany's, Apple derives the others from it.
+
+| Product ID | Price | English | Deutsch |
+| --- | --- | --- | --- |
+| `io.github.f1n3d.diderot.tip.small` | 2.99 € | Small Tip | Kleines Trinkgeld |
+| `io.github.f1n3d.diderot.tip.medium` | 5.99 € | Medium Tip | Mittleres Trinkgeld |
+| `io.github.f1n3d.diderot.tip.large` | 10.99 € | Large Tip | Großes Trinkgeld |
+| Description of each | | A one-time thank-you. It unlocks nothing. | Ein einmaliges Danke. Schaltet nichts frei. |
 
 ## English
 
@@ -62,9 +71,13 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notes,knowledge base,documentation,self-hosted,editor,team,pages,markdown
 
-**What's New in This Version** (4000 at most; version 2.0, with 1.3.0's below it for those who skip it; older lists are left out)
+**What's New in This Version** (4000 at most; version 2.1, with 2.0's below it for those who skip it; older lists are left out)
 
-> Diderot 2.0 brings writing on iPhone and iPad much closer to Docmost on the web.
+> New in 2.1: say thanks with a tip.
+> • If you enjoy Diderot, you can support its development: Settings › Support Diderot
+> • Tips are voluntary and unlock nothing: everyone has every feature
+>
+> Diderot 2.0 brought writing on iPhone and iPad much closer to Docmost on the web.
 >
 > SELECT ACROSS SEVERAL BLOCKS
 > • Double-tap a word and drag a handle across paragraphs, lists, headings and tables, from the middle of one line to the middle of another
@@ -85,13 +98,6 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > • "Edit in Web Editor" opens the page right away
 > • Databases keep what others tick at the same time, and text you typed stays when the list reloads
 > • Notifications load older entries at the end of the list
->
-> New in 1.3.0: a tidier bar at the bottom.
-> • Spaces, Search and Favorites share the middle of the tab bar; the magnifier no longer stands alone at the right
-> • Search has its field at the top, and the keyboard comes up as soon as you open it
-> • On iPhone, Search leaves the bar while a space is open, as the space has a search field of its own at the top
-> • The "+" for a new page sits beside "Hierarchy | Recent" instead of floating at the bottom right: a tap makes a page, holding it offers a template
-> • ⌘N makes a new page in a space, also while search results show
 
 ## Deutsch
 
@@ -137,9 +143,13 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notizen,wissensdatenbank,dokumentation,selbst gehostet,editor,team,seiten,markdown
 
-**Neu in dieser Version** (höchstens 4000; Version 2.0, darunter die von 1.3.0 für alle, die sie überspringen; ältere sind weggelassen)
+**Neu in dieser Version** (höchstens 4000; Version 2.1, darunter die von 2.0 für alle, die sie überspringen; ältere sind weggelassen)
 
-> Mit Diderot 2.0 schreibst du auf iPhone und iPad fast so wie in Docmost im Web.
+> Neu in 2.1: Sag Danke mit einem Trinkgeld.
+> • Wenn dir Diderot gefällt, kannst du die Entwicklung unterstützen: Einstellungen › Diderot unterstützen
+> • Trinkgelder sind freiwillig und schalten nichts frei: Alle haben alle Funktionen
+>
+> Seit Diderot 2.0 schreibst du auf iPhone und iPad fast so wie in Docmost im Web.
 >
 > MARKIEREN ÜBER MEHRERE BLÖCKE
 > • Tippe ein Wort doppelt an und zieh einen Griff über Absätze, Listen, Überschriften und Tabellen hinweg, von mitten im Satz bis mitten im Satz
@@ -160,23 +170,16 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > • „Im Web-Editor bearbeiten“ öffnet gleich die richtige Seite
 > • Datenbanken behalten, was andere zur gleichen Zeit anhaken, und dein getippter Text bleibt stehen, wenn die Liste neu lädt
 > • Mitteilungen laden am Ende der Liste ältere nach
->
-> Neu in 1.3.0: Die Leiste unten ist aufgeräumt.
-> • Spaces, Suche und Favoriten stehen gemeinsam in der Mitte der Leiste; die Lupe steht nicht mehr allein rechts
-> • Die Suche hat ihr Suchfeld oben, und beim Öffnen ist die Tastatur gleich da
-> • Auf dem iPhone verschwindet die Suche unten, solange ein Bereich offen ist: Er hat oben ein eigenes Suchfeld
-> • Das „+“ für eine neue Seite steht neben „Hierarchie | Zuletzt“ statt schwebend unten rechts: Tippen legt eine Seite an, Halten bietet eine Vorlage
-> • ⌘N legt in einem Bereich eine neue Seite an, auch während Suchergebnisse zu sehen sind
 
 ## App Review
 
 Notes for Apple's reviewers (English, 4000 characters at most). They answer the six points App Review asks new developer accounts (Guideline 2.1, Information Needed, October 2026), and the same text goes into the reply in App Store Connect. The demo account's email and password go into the "Sign-in required" fields, never into this file. App Store Connect takes one attachment here: `Diderot-AppReview.mp4`, the screen recording of the release build on an iPhone (launch to sign-out), then the databases on a licensed server.
 
 > 1. Screen recording
-> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.0 works the same in these steps, with a new app icon and new colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The seconds in which the password manager fills in the sign-in are cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
+> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.1 works the same in these steps, with a new app icon and new colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The seconds in which the password manager fills in the sign-in are cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
 > • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members. The app only signs in to existing accounts, so it has no registration or deletion flow.
 > • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. There is no public content and no way to reach people outside the workspace. The workspace's administrators decide who is a member and can deactivate or remove members; space administrators can delete any page or comment.
-> • Paid content: none. The app is free, with no in-app purchases, subscriptions, ads or links to buy anything.
+> • Paid content: none. The app is free. Settings › Support Diderot has three voluntary tips (consumables) that unlock nothing.
 >
 > 2. Purpose and audience
 > Docmost is an open-source wiki that anyone can run on their own server for free. Diderot is a native iPhone and iPad app for it: people who keep notes, documentation or a knowledge base in Docmost can read and edit their pages on the go, offline too, with dictation, autocorrect, VoiceOver and keyboard shortcuts. Without the app they have only the website, which is hard to write in on a phone. Diderot is for anyone who uses a Docmost server (individuals, families, clubs, teams and companies), not for one particular organization.
@@ -186,7 +189,6 @@ Notes for Apple's reviewers (English, 4000 characters at most). They answer the 
 > • Sign in with the demo account below (email and password).
 > • The space "Product Team" has sample pages and a comment thread on "Weekly Sync". Everything can be edited, and you can create pages and write comments.
 > • Databases (tables and boards) need a Docmost license with databases (Business and up) on the server, which the demo server doesn't have. Part 2 of the attached video shows them on a licensed server.
-> No sample files are needed.
 >
 > 4. External services
 > • The Docmost server the user signs in to (for the review: our demo server). Content and sign-in go only there.
@@ -194,7 +196,7 @@ Notes for Apple's reviewers (English, 4000 characters at most). They answer the 
 > • Links and embeds that users add to pages (for example YouTube or Figma) open in Safari's in-app view only when tapped.
 > • Draw.io and Excalidraw drawings are edited in the Docmost server's own web editor, as on the web.
 > • Previews of links to services such as GitHub or Jira come from the Docmost server; connecting an account opens the service's sign-in page in the app. Images a page embeds from other websites load only when tapped, or with a setting.
-> Nothing else: no analytics, crash reporting, advertising, payment or AI services. The open-source libraries the app includes run on the device (Settings › About › Licenses).
+> Nothing else: no analytics, crash reporting, advertising or AI services. The open-source libraries the app includes run on the device (Settings › About › Licenses).
 >
 > 5. Regions
 > The app works the same in every region. It is offered everywhere except mainland China, in English and German.
