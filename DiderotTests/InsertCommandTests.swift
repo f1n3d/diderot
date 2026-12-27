@@ -29,6 +29,11 @@ struct InsertCommandTests {
         #expect(ids("fussn").contains("footnote"))
         #expect(ids("matheb").contains("math-block"))
         #expect(!ids("matheb").contains("math-inline"))
+        // Without its accents, a title still counts as one: "Überschrift 1".
+        #expect(ids("uberschr").first == "block-heading1")
+        #expect(InsertCommand.unaccented("nagłówek 1") == "naglowek 1")
+        // A title typed in full comes before longer ones that hold it: Return after "date" put in a "Dateianhang".
+        #expect(ids("date").first == "date")
         // Title matches come first.
         #expect(ids("tab").first == "block-table")
         #expect(ids("xyzzy").isEmpty)

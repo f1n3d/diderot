@@ -197,7 +197,7 @@ Notes for Apple's reviewers (English, 4000 characters at most). They answer the 
 > Nothing else: no analytics, crash reporting, advertising, payment or AI services. The open-source libraries the app includes run on the device (Settings › About › Licenses).
 >
 > 5. Regions
-> The app works the same in every region. It is offered everywhere except mainland China, in English and German.
+> The app works the same in every region. It is offered everywhere except mainland China, in English, French, German, Italian, Polish and Spanish.
 >
 > 6. Regulation and third-party material
 > Diderot isn't in a regulated industry and contains no protected third-party material. Docmost is open-source software; Diderot is an independent open-source client (MIT license, https://github.com/f1n3d/diderot) that talks to Docmost servers through their web API, as Docmost's own website does. It contains no Docmost code and isn't affiliated with Docmost; the name only says which servers the app works with.

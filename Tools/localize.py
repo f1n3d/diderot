@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Maintains German translations in the String Catalog.
+"""Maintains the translations in the String Catalog (LANGUAGES).
 
     Tools/localize.py --import <export>/de.xcloc/Localized\\ Contents/de.xliff   # add new keys from an export
-    Tools/localize.py --apply translations.json                                    # apply {"Key": "Translation", …}
-    Tools/localize.py --missing                                                    # list keys without a German translation
+    Tools/localize.py --apply de translations.json                                 # apply {"Key": "Translation", …} to one language
+    Tools/localize.py --missing                                                    # list keys not translated into every language
                                                                                    # (exits 1 if any; mark keys that need none, such as
                                                                                    # numbers or URLs, "Don't Translate" in Xcode)
     Tools/localize.py --unimported <DerivedData>                                   # list keys in the code that aren't in the catalog
@@ -19,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "Diderot/Resources/Localizable.xcstrings"
+LANGUAGES = ("de", "es", "fr", "it", "pl")
 NS = {"x": "urn:oasis:names:tc:xliff:document:1.2"}
 
 
@@ -30,11 +31,11 @@ def save(catalog):
     CATALOG.write_text(json.dumps(catalog, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
 
 
-def german(entry):
-    de = entry.get("localizations", {}).get("de", {})
-    if "variations" in de:  # e.g. singular/plural
-        return de["variations"]
-    return de.get("stringUnit", {}).get("value")
+def translation(entry, language):
+    localization = entry.get("localizations", {}).get(language, {})
+    if "variations" in localization:  # e.g. singular/plural
+        return localization["variations"]
+    return localization.get("stringUnit", {}).get("value")
 
 
 def import_keys(catalog, xliff_path):
@@ -55,26 +56,29 @@ def import_keys(catalog, xliff_path):
     return added
 
 
-def apply(catalog, translations):
+def apply(catalog, language, translations):
     applied, unknown = 0, []
     for key, value in translations.items():
         entry = catalog["strings"].get(key)
         if entry is None:
             unknown.append(key)
             continue
-        entry.setdefault("localizations", {})["de"] = {"stringUnit": {"state": "translated", "value": value}}
+        entry.setdefault("localizations", {})[language] = {"stringUnit": {"state": "translated", "value": value}}
         applied += 1
     return applied, unknown
 
 
 def missing(catalog):
-    return sorted(k for k, v in catalog["strings"].items() if not german(v) and not v.get("shouldTranslate") is False)
+    """The keys that lack a language, each with those it lacks."""
+    lacking = {key: [language for language in LANGUAGES if not translation(entry, language)]
+               for key, entry in catalog["strings"].items() if entry.get("shouldTranslate") is not False}
+    return sorted((key, languages) for key, languages in lacking.items() if languages)
 
 
 def extracted(build):
     """The keys the compiler took from the app's code for this catalog: the `*.stringsdata` files every build writes
     (SWIFT_EMIT_LOC_STRINGS in project.yml), the app's own, not its tests'. A key there that isn't in the catalog never got
-    imported, so the German interface shows it in English. From a clean build, as Tools/check-app.sh makes one: an old
+    imported, so every other language shows it in English. From a clean build, as Tools/check-app.sh makes one: an old
     DerivedData can still hold the strings of a file that is gone."""
     keys = {}
     for path in Path(build).rglob("*.stringsdata"):
@@ -96,7 +100,7 @@ def unimported(catalog, build):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--import", dest="xliff")
-    parser.add_argument("--apply")
+    parser.add_argument("--apply", nargs=2, metavar=("LANGUAGE", "FILE"))
     parser.add_argument("--missing", action="store_true")
     parser.add_argument("--unimported", metavar="DERIVED_DATA")
     args = parser.parse_args()
@@ -113,16 +117,19 @@ def main():
         print(f"{import_keys(catalog, args.xliff)} new keys added")
         save(catalog)
     if args.apply:
-        applied, unknown = apply(catalog, json.loads(Path(args.apply).read_text()))
+        language, file = args.apply
+        if language not in LANGUAGES:
+            parser.error(f"--apply takes one of {', '.join(LANGUAGES)}")
+        applied, unknown = apply(catalog, language, json.loads(Path(file).read_text()))
         print(f"{applied} translations applied")
         if unknown:
             print("Unknown keys (not in the catalog):", *unknown, sep="\n  ")
         save(catalog)
     if args.missing or not (args.xliff or args.apply):
         keys = missing(catalog)
-        print(f"{len(keys)} keys without a German translation")
-        for key in keys:
-            print("  " + repr(key))
+        print(f"{len(keys)} keys not translated into every language")
+        for key, languages in keys:
+            print(f"  {key!r} ({', '.join(languages)})")
         return 1 if keys else 0
     return 0
 
