@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The project checks CI runs besides the tests (.github/workflows/ci.yml), to run here first:
-#   - every key in the String Catalog has German or is marked "Don't Translate"
+#   - every key in the String Catalog has every language (Tools/localize.py) or is marked "Don't Translate"
 #   - Diderot.xcodeproj is what xcodegen makes of project.yml (on a Mac only: Tools/check-app.sh)
 #   - sheets, full-screen covers and popovers open links as the page does (`linkSheet` and its siblings)
 #   - the UI tests wait with their own `appears(within:)` and `goes(within:)`

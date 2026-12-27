@@ -29,6 +29,8 @@ struct InsertCommandTests {
         #expect(ids("fussn").contains("footnote"))
         #expect(ids("matheb").contains("math-block"))
         #expect(!ids("matheb").contains("math-inline"))
+        // Without its accents, a title still counts as one: "Überschrift 1".
+        #expect(ids("uberschr").first == "block-heading1")
         // Title matches come first.
         #expect(ids("tab").first == "block-table")
         #expect(ids("xyzzy").isEmpty)

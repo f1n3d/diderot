@@ -326,7 +326,7 @@ enum InsertCommand: Hashable, Identifiable {
         }
     }
 
-    /// Search words besides the titles, in English and German.
+    /// Search words besides the titles, in English and German. The other languages search their titles and the English words.
     var keywords: [String] {
         switch self {
         case .block(let template):
@@ -417,13 +417,18 @@ enum InsertCommand: Hashable, Identifiable {
     func matches(_ query: String) -> Bool {
         let query = query.lowercased()
         guard !query.isEmpty else { return true }
-        return Self.isSubsequence(query, of: englishTitle.lowercased()) || Self.isSubsequence(query, of: title.lowercased())
-            || keywords.contains { $0.contains(query) }
+        return searchTitles.contains { Self.isSubsequence(query, of: $0) } || keywords.contains { $0.contains(query) }
     }
 
     func titleContains(_ query: String) -> Bool {
         let query = query.lowercased()
-        return englishTitle.lowercased().contains(query) || title.lowercased().contains(query)
+        return searchTitles.contains { $0.contains(query) }
+    }
+
+    /// The title in English and in the app's language, that one also without accents: "titulo" finds "Título 1".
+    private var searchTitles: [String] {
+        let title = title.lowercased()
+        return [englishTitle.lowercased(), title, title.folding(options: .diacriticInsensitive, locale: nil)]
     }
 
     private static func isSubsequence(_ query: String, of target: String) -> Bool {
