@@ -455,6 +455,314 @@ import XCTest
         XCTAssertTrue(app.textFields["space-search"].appears(within: 20), "A space on the profile doesn't open")
     }
 
+    /// Every public page in one list, as in the web's settings: "Geteilt<stamp>", which the script shares, opens from
+    /// there with its "Public" badge, and its share ends from there.
+    func test135_SharedPages() {
+        let app = launchHome()
+        let menu = app.buttons["workspace-menu"]
+        XCTAssertTrue(menu.appears(within: 20), "Workspace menu missing")
+        let item = button(app, labels: ["Shared Pages", "Geteilte Seiten"])
+        for _ in 0..<3 where !item.exists {
+            menu.tap()
+            _ = item.appears(within: 3)
+        }
+        item.tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'shared-' AND label CONTAINS %@", "Geteilt\(stamp)")).firstMatch
+        XCTAssertTrue(row.appears(within: 15), "The shared page is missing from the list")
+        let more = app.buttons["shared-more-" + row.identifier.dropFirst("shared-".count)]
+        snapshot(app, "135-list")
+        row.tap()
+        XCTAssertTrue(app.buttons["page-public-badge"].appears(within: 20), "The public page has no “Public” badge")
+        snapshot(app, "135-badge")
+        backButton(app).tap()
+        XCTAssertTrue(more.appears(within: 10), "“Back” from the page doesn't return to the list")
+        more.tap()
+        let stop = button(app, labels: ["Stop Sharing", "Nicht mehr teilen"])
+        XCTAssertTrue(stop.appears(within: 5), "The list can't end a share")
+        stop.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Stop sharing this page publicly?", "Diese Seite nicht mehr öffentlich teilen?"])).firstMatch.appears(within: 5),
+                      "Ending a share doesn't ask")
+        stop.tap()
+        XCTAssertTrue(row.goes(within: 15), "The page stays in the list after its share ended")
+    }
+
+    /// My Profile leads to the account: an email turned off there is off on the server (the script turns it on again), the
+    /// name asks for a new one, and the second sign-in step shows its key without turning anything on.
+    func test136_EditAccount() {
+        let app = launchHome()
+        openFromWorkspaceMenu(app, ["My Profile", "Mein Profil"])
+        let edit = app.buttons["profile-edit"]
+        XCTAssertTrue(edit.appears(within: 10), "My Profile has no “Edit Account”")
+        edit.tap()
+        let name = app.buttons["account-name"]
+        XCTAssertTrue(name.appears(within: 10), "The account doesn't open")
+        XCTAssertTrue(app.buttons["change-picture"].exists, "The account has no picture to change")
+        snapshot(app, "136-account")
+        name.tap()
+        XCTAssertTrue(app.alerts.textFields.firstMatch.appears(within: 5), "The name asks for no new one")
+        button(app, labels: ["Cancel", "Abbrechen"]).tap()
+
+        // The server without the license feature has no such row.
+        let twoFactor = app.buttons["account-mfa"]
+        if twoFactor.exists {
+            twoFactor.tap()
+            let setUp = app.buttons["mfa-set-up"]
+            XCTAssertTrue(setUp.appears(within: 10), "The second step can't be set up")
+            setUp.tap()
+            XCTAssertTrue(app.buttons["mfa-key"].appears(within: 10), "The key for the authenticator app is missing")
+            XCTAssertFalse(app.buttons["mfa-turn-on"].isEnabled, "The second step turns on without a code")
+            snapshot(app, "136-two-factor")
+            button(app, labels: ["Cancel", "Abbrechen"]).tap()
+            backButton(app).tap()
+        }
+
+        let email = app.switches["email-comment.resolved"]
+        for _ in 0..<4 where !email.isHittable { app.swipeUp() }
+        XCTAssertEqual(email.value as? String, "1", "The email isn't on at first")
+        flip(email)
+        let off = expectation(for: NSPredicate(format: "value == '0' AND isEnabled == true"), evaluatedWith: email)
+        wait(for: [off], timeout: 10)
+        snapshot(app, "136-emails")
+        app.buttons["account-done"].tap()
+        XCTAssertTrue(edit.appears(within: 5), "“Done” doesn't close the account")
+    }
+
+    /// An admin makes a group, adds a member and invites someone; the invitation is taken back. The script then looks for the
+    /// group with its member and deletes it.
+    func test137_GroupsAndInvitations() throws {
+        let stamp = try XCTUnwrap(environment["DOCMOST_STAMP"])
+        let app = launchHome()
+        openFromWorkspaceMenu(app, ["Groups", "Gruppen"])
+        let new = app.buttons["group-new"]
+        XCTAssertTrue(new.appears(within: 10), "An admin can't make a group")
+        new.tap()
+        let name = app.textFields["group-name"]
+        XCTAssertTrue(name.appears(within: 5), "The new group asks for no name")
+        name.tap()
+        name.typeText("Gruppe\(stamp)")
+        app.buttons["change-save"].tap()
+        let group = app.buttons["group-Gruppe\(stamp)"]
+        for _ in 0..<4 where !group.appears(within: 5) { app.swipeUp() }
+        group.tap()
+        let add = app.buttons["group-add"]
+        XCTAssertTrue(add.appears(within: 10), "The group doesn't open")
+        add.tap()
+        let person = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'choose-'")).firstMatch
+        XCTAssertTrue(person.appears(within: 10), "Nobody to add")
+        person.tap()
+        snapshot(app, "137-add-members")
+        app.buttons["change-save"].tap()
+        let member = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'group-member-more-'")).firstMatch
+        XCTAssertTrue(member.appears(within: 10), "The added member isn't in the group")
+        snapshot(app, "137-group")
+        backButton(app).tap()
+        XCTAssertTrue(new.appears(within: 5))
+        backButton(app).tap()
+
+        openFromWorkspaceMenu(app, ["Members", "Mitglieder"])
+        let invite = app.buttons["members-invite"]
+        XCTAssertTrue(invite.appears(within: 10), "An admin can't invite")
+        invite.tap()
+        let emails = app.descendants(matching: .any).matching(identifier: "invite-emails").firstMatch
+        XCTAssertTrue(emails.appears(within: 5), "The invitation asks for no address")
+        emails.tap()
+        emails.typeText("gast\(stamp)@example.com")
+        snapshot(app, "137-invite")
+        app.buttons["change-save"].tap()
+        let invitation = app.buttons["invitation-more-gast\(stamp)@example.com"]
+        XCTAssertTrue(invitation.appears(within: 10), "The invitation isn't listed")
+        snapshot(app, "137-members")
+        invitation.tap()
+        let revoke = button(app, labels: ["Revoke Invitation", "Einladung zurückziehen"])
+        XCTAssertTrue(revoke.appears(within: 5))
+        revoke.tap()
+        XCTAssertTrue(invitation.goes(within: 10), "The invitation stays")
+    }
+
+    /// The workspace's settings for an admin: turning public sharing off asks first, as it ends every public link.
+    func test138_WorkspaceSettings() {
+        let app = launchHome()
+        openFromWorkspaceMenu(app, ["Workspace Settings", "Workspace-Einstellungen"])
+        XCTAssertTrue(app.buttons["workspace-name"].appears(within: 10), "The workspace's settings don't open")
+        snapshot(app, "138-workspace")
+        // A server without the license feature has no such switch.
+        let sharing = app.switches["workspace-disablePublicSharing"]
+        guard sharing.exists, sharing.value as? String == "1" else { return }
+        flip(sharing)
+        XCTAssertTrue(button(app, labels: ["Turn Off", "Ausschalten"]).appears(within: 5), "Public sharing goes off without a question")
+        snapshot(app, "138-question")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        XCTAssertTrue(button(app, labels: ["Turn Off", "Ausschalten"]).goes(within: 5))
+        XCTAssertEqual(sharing.value as? String, "1", "Public sharing went off unasked")
+    }
+
+    /// An admin writes an announcement for later, takes it back and deletes it. It never shows to anyone meanwhile.
+    func test140_AnnouncementFromStartToEnd() throws {
+        let stamp = try XCTUnwrap(environment["DOCMOST_STAMP"])
+        let app = launchHome()
+        // A server without the license feature has no announcements.
+        guard openWorkspaceSetting(app, "workspace-announcements") else { return }
+        let new = app.buttons["announcement-new"]
+        XCTAssertTrue(new.appears(within: 10), "The announcements don't open")
+        new.tap()
+        let title = app.textFields["announcement-title"]
+        XCTAssertTrue(title.appears(within: 5), "The new announcement asks for no title")
+        title.tap()
+        title.typeText("Wartung\(stamp)")
+        let message = app.textViews["announcement-message"]
+        message.tap()
+        message.typeText("Am Freitag ")
+        let bold = button(app, labels: ["Bold", "Fett"])
+        bold.tap()
+        XCTAssertTrue(bold.wait(for: \.isSelected, toEqual: true, timeout: 3), "Bold isn't marked active after toggling")
+        message.typeText("Ruhe")
+        app.swipeUp()
+        let later = app.switches.matching(NSPredicate(format: "label IN {'Starts Later', 'Beginnt später'}")).firstMatch
+        for _ in 0..<3 where !(later.appears(within: 2) && later.isHittable) { app.swipeUp() }
+        flip(later)
+        app.buttons["change-save"].tap()
+        let more = app.buttons["announcement-more-Wartung\(stamp)"]
+        XCTAssertTrue(more.appears(within: 10), "The announcement isn't listed")
+        snapshot(app, "140-list")
+        more.tap()
+        button(app, labels: ["Archive", "Archivieren"]).tap()
+        let archived = app.staticTexts.matching(NSPredicate(format: "label IN {'Archived', 'Archiviert'}")).firstMatch
+        XCTAssertTrue(archived.appears(within: 10), "The announcement isn't archived")
+        more.tap()
+        button(app, labels: ["Delete…", "Löschen …"]).tap()
+        let delete = button(app, labels: ["Delete", "Löschen"])
+        XCTAssertTrue(delete.appears(within: 5), "The announcement goes without a question")
+        delete.tap()
+        XCTAssertTrue(more.goes(within: 10), "The announcement stays")
+    }
+
+    /// An API key shows once, is listed and revoked, and the log says so.
+    func test141_APIKeyAndActivityLog() throws {
+        let stamp = try XCTUnwrap(environment["DOCMOST_STAMP"])
+        let app = launchHome()
+        // A server without the license feature has no keys.
+        guard openWorkspaceSetting(app, "workspace-api-keys") else { return }
+        let new = app.buttons["api-key-new"]
+        XCTAssertTrue(new.appears(within: 10), "The API keys don't open")
+        new.tap()
+        let name = app.textFields["api-key-name"]
+        XCTAssertTrue(name.appears(within: 5), "The new key asks for no name")
+        name.tap()
+        name.typeText("Test\(stamp)")
+        app.buttons["change-save"].tap()
+        let done = app.buttons["api-key-done"]
+        XCTAssertTrue(done.appears(within: 10), "The new key doesn't show")
+        done.tap()
+        let more = app.buttons["api-key-more-Test\(stamp)"]
+        XCTAssertTrue(more.appears(within: 10), "The new key isn't listed")
+        more.tap()
+        button(app, labels: ["Revoke…", "Widerrufen …"]).tap()
+        let revoke = button(app, labels: ["Revoke", "Widerrufen"])
+        XCTAssertTrue(revoke.appears(within: 5), "The key goes without a question")
+        revoke.tap()
+        XCTAssertTrue(more.goes(within: 10), "The key stays")
+        backButton(app).tap()
+        guard openWorkspaceSetting(app, "workspace-audit", opens: false) else { return }
+        let entry = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'audit-api_key.deleted' AND label CONTAINS %@", "Test\(stamp)")).firstMatch
+        XCTAssertTrue(entry.appears(within: 10), "The log doesn't name the revoked key")
+        snapshot(app, "141-log")
+    }
+
+    /// Opens a row of the workspace's settings; false where the server's license doesn't have it.
+    private func openWorkspaceSetting(_ app: XCUIApplication, _ identifier: String, opens: Bool = true) -> Bool {
+        if opens { openFromWorkspaceMenu(app, ["Workspace Settings", "Workspace-Einstellungen"]) }
+        XCTAssertTrue(button(app, labels: ["More Settings on the Web", "Weitere Einstellungen im Web"]).exists
+            || app.buttons["workspace-name"].appears(within: 10), "The workspace's settings don't open")
+        let row = app.buttons[identifier]
+        for _ in 0..<4 where !(row.appears(within: 2) && row.isHittable) { app.swipeUp() }
+        guard row.exists else { return false }
+        row.tap()
+        return true
+    }
+
+    /// An admin makes a space, gives someone access and turns its export off, then deletes it: first to the deleted spaces,
+    /// then for good, which asks for its name.
+    func test139_SpaceFromStartToEnd() throws {
+        let stamp = try XCTUnwrap(environment["DOCMOST_STAMP"])
+        let app = launchHome()
+        let create = app.buttons["space-create"]
+        XCTAssertTrue(create.appears(within: 20), "An admin can't make a space")
+        create.tap()
+        let name = app.textFields["space-name-field"]
+        XCTAssertTrue(name.appears(within: 5), "The new space asks for no name")
+        name.tap()
+        name.typeText("Bereich \(stamp)")
+        XCTAssertEqual(app.textFields["space-slug"].value as? String, "bereich-\(stamp)", "The address doesn't follow the name")
+        app.buttons["change-save"].tap()
+        let settings = app.buttons["space-settings"]
+        XCTAssertTrue(settings.appears(within: 15), "The new space doesn't open")
+        settings.tap()
+
+        let members = app.buttons["space-members"]
+        XCTAssertTrue(members.appears(within: 10), "The settings don't open")
+        members.tap()
+        let add = app.buttons["space-members-add"]
+        XCTAssertTrue(add.appears(within: 10), "The space's admin can't add anyone")
+        add.tap()
+        let person = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'choose-' AND NOT identifier BEGINSWITH 'choose-group-'")).firstMatch
+        XCTAssertTrue(person.appears(within: 10), "Nobody to add")
+        person.tap()
+        snapshot(app, "139-add")
+        app.buttons["change-save"].tap()
+        let more = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'space-member-more-'"))
+        XCTAssertTrue(more.element(boundBy: 1).appears(within: 10), "The added person isn't listed")
+        snapshot(app, "139-members")
+        backButton(app).tap()
+
+        // A server without the license feature has no such switch.
+        let export = app.switches["space-disableExport"]
+        XCTAssertTrue(app.buttons["space-home"].appears(within: 5))
+        if export.exists {
+            flip(export)
+            XCTAssertTrue(app.buttons["space-export"].goes(within: 10), "Export stays although it is off")
+        }
+        snapshot(app, "139-settings")
+        app.swipeUp()
+        app.buttons["space-delete"].tap()
+        let delete = button(app, labels: ["Delete", "Löschen"])
+        XCTAssertTrue(delete.appears(within: 5), "The space goes without a question")
+        snapshot(app, "139-question")
+        delete.tap()
+        XCTAssertTrue(create.appears(within: 10), "Deleting doesn't lead back to the spaces")
+
+        openFromWorkspaceMenu(app, ["Workspace Settings", "Workspace-Einstellungen"])
+        let deleted = button(app, labels: ["Deleted Spaces", "Gelöschte Bereiche"])
+        for _ in 0..<3 where !(deleted.appears(within: 3) && deleted.isHittable) { app.swipeUp() }
+        deleted.tap()
+        let entry = app.buttons["deleted-space-more-bereich-\(stamp)"]
+        XCTAssertTrue(entry.appears(within: 10), "The space isn't among the deleted ones")
+        entry.tap()
+        button(app, labels: ["Delete Permanently…", "Endgültig löschen …"]).tap()
+        let typed = app.alerts.textFields.firstMatch
+        XCTAssertTrue(typed.appears(within: 5), "Deleting for good doesn't ask for the name")
+        let forGood = button(app, labels: ["Delete Permanently", "Endgültig löschen"])
+        XCTAssertFalse(forGood.isEnabled, "It goes for good without its name")
+        typed.tap()
+        typed.typeText("Bereich \(stamp)")
+        snapshot(app, "139-for-good")
+        forGood.tap()
+        // The alert moves up as the keyboard comes; a tap during that move misses the button.
+        if !typed.goes(within: 3) { forGood.tap() }
+        XCTAssertTrue(entry.goes(within: 10), "The space stays")
+    }
+
+    /// The workspace menu's item; the menu may still be animating at the first tap.
+    private func openFromWorkspaceMenu(_ app: XCUIApplication, _ labels: [String]) {
+        let menu = app.buttons["workspace-menu"]
+        XCTAssertTrue(menu.appears(within: 20), "Workspace menu missing")
+        let item = button(app, labels: labels)
+        for _ in 0..<3 where !item.exists {
+            menu.tap()
+            _ = item.appears(within: 3)
+        }
+        item.tap()
+    }
+
     /// Members open their profile: the admin's own lists the test page, which opens from there and leads back to the
     /// profile; Test-Kollegin's shows her email and the test space, which both share (the script adds her to it).
     func test112_MemberOpensProfile() throws {

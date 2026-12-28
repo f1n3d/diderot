@@ -326,7 +326,7 @@ enum InsertCommand: Hashable, Identifiable {
         }
     }
 
-    /// Search words besides the titles, in English and German.
+    /// Search words besides the titles, in English and German. The other languages search their titles and the English words.
     var keywords: [String] {
         switch self {
         case .block(let template):
@@ -417,13 +417,24 @@ enum InsertCommand: Hashable, Identifiable {
     func matches(_ query: String) -> Bool {
         let query = query.lowercased()
         guard !query.isEmpty else { return true }
-        return Self.isSubsequence(query, of: englishTitle.lowercased()) || Self.isSubsequence(query, of: title.lowercased())
-            || keywords.contains { $0.contains(query) }
+        return searchTitles.contains { Self.isSubsequence(query, of: $0) } || keywords.contains { $0.contains(query) }
     }
 
-    func titleContains(_ query: String) -> Bool {
+    /// 0 for the title itself (in Italian "ora" is "Ora" before "Incorpora PDF"), 1 for a part of it, else 2.
+    private func titleRank(_ query: String) -> Int {
         let query = query.lowercased()
-        return englishTitle.lowercased().contains(query) || title.lowercased().contains(query)
+        return searchTitles.contains(query) ? 0 : searchTitles.contains { $0.contains(query) } ? 1 : 2
+    }
+
+    /// The title in English and in the app's language, that one also unaccented.
+    private var searchTitles: [String] {
+        let title = title.lowercased()
+        return [englishTitle.lowercased(), title, Self.unaccented(title)]
+    }
+
+    /// As typed in a hurry: "titulo" for "título", "naglowek" for "nagłówek" (Unicode takes "ł" for a letter of its own).
+    static func unaccented(_ title: String) -> String {
+        title.folding(options: .diacriticInsensitive, locale: nil).replacingOccurrences(of: "ł", with: "l")
     }
 
     private static func isSubsequence(_ query: String, of target: String) -> Bool {
@@ -435,11 +446,11 @@ enum InsertCommand: Hashable, Identifiable {
         return remaining.isEmpty
     }
 
-    /// Title matches first, as on the web; otherwise in web editor order.
+    /// The title itself first, then titles holding the query, as on the web; otherwise in web editor order.
     static func filtered(_ commands: [InsertCommand], query: String) -> [InsertCommand] {
         guard !query.isEmpty else { return commands }
         let matching = commands.filter { $0.matches(query) }
-        return matching.filter { $0.titleContains(query) } + matching.filter { !$0.titleContains(query) }
+        return (0...2).flatMap { rank in matching.filter { $0.titleRank(query) == rank } }
     }
 }
 

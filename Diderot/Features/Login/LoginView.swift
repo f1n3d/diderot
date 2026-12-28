@@ -225,7 +225,10 @@ struct MFACodeView: View {
             ThemedForm {
                 Section {
                     TextField("Code", text: $code)
-                        .keyboardType(.numberPad)
+                        // Backup codes have letters too, all capitals.
+                        .keyboardType(.numbersAndPunctuation)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
                         .textContentType(.oneTimeCode)
                         .focused($isFocused)
                         .onSubmit(verify)

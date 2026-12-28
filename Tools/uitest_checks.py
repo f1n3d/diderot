@@ -16,7 +16,7 @@ import re
 import sys
 import traceback
 
-from dev_api import session
+from dev_api import Api, ApiError, session
 
 # The tests the run selected (ONLY, also set by AREA): a class ("HomeUITests") or one of its tests
 # ("TypingUITests/test16_ExitListKeepsKeyboard"). None selected: the whole suite ran.
@@ -395,6 +395,75 @@ def attachments(run):
     if at_least(run.version, 0, 97):
         left = run.call("pages/attachments", {"pageId": run.page, "query": "Anhang" + run.stamp, "limit": 10})["items"]
         yield "PageUITests/test77_PageAttachments", f"Attachments: Anhang{run.stamp}.txt deleted from the list", not left
+
+
+@check
+def shared(run):
+    """Public sharing (PageUITests test134): the test page's share, with subpages and not for search engines, and the page read
+    signed out. Ends the share."""
+    test = "PageUITests/test134_SharePublicly"
+    if not ran(test):
+        return
+    share = run.call("shares/for-page", {"pageId": run.page}) or {}
+    yield (test, "Sharing: the test page is public with its subpages, not for search engines",
+           share.get("pageId") == run.page and share.get("includeSubPages") is True and share.get("searchIndexing") is False)
+    try:
+        public = Api().call("shares/page-info", {"pageId": run.page})["page"]["id"] == run.page
+    except ApiError:
+        public = False
+    yield test, "Sharing: the page opens signed out", public
+    if share.get("id"):
+        run.call("shares/delete", {"shareId": share["id"]})
+
+
+@check
+def share_ended(run):
+    """The list of shared pages (HomeUITests test135): the share of "Geteilt<stamp>" ended there."""
+    test = "HomeUITests/test135_SharedPages"
+    if ran(test):
+        left = [share["page"]["title"] for share in run.call("shares", {"limit": 100})["items"]]
+        yield test, f"Sharing: Geteilt{run.stamp} isn't public any more", "Geteilt" + run.stamp not in left
+
+
+@check
+def account(run):
+    """The person's account (HomeUITests test136): the email turned off there, on again afterwards."""
+    test = "HomeUITests/test136_EditAccount"
+    if ran(test):
+        settings = run.call("users/me", {})["user"].get("settings") or {}
+        yield test, "Account: the email for resolved comments is off", (settings.get("notifications") or {}).get("comment.resolved") is False
+        run.call("users/update", {"notificationCommentResolved": True})
+
+
+@check
+def member_group(run):
+    """The group made in the app (HomeUITests test137) with its member; deleted afterwards."""
+    test = "HomeUITests/test137_GroupsAndInvitations"
+    if ran(test):
+        group = next((g for g in run.call("groups", {"limit": 100})["items"] if g["name"] == "Gruppe" + run.stamp), {})
+        yield test, f"Groups: Gruppe{run.stamp} has one member", group.get("memberCount") == 1
+        if group:
+            run.call("groups/delete", {"groupId": group["id"]})
+
+
+@check
+def admin_leftovers(run):
+    """What HomeUITests test140 and test141 made and deleted in the app is gone. An announcement left by a failed test
+    would show an hour later: archived and deleted here, as is the key."""
+    test = "HomeUITests/test140_AnnouncementFromStartToEnd"
+    if ran(test) and "announcements" in run.call("workspace/entitlements").get("features", []):
+        left = [a for a in run.call("announcements", {"limit": 100, "status": "all"})["items"] if a["title"] == "Wartung" + run.stamp]
+        yield test, "Announcements: the deleted one is gone", not left
+        for announcement in left:
+            if not announcement["archivedAt"]:
+                run.call("announcements/archive", {"announcementId": announcement["id"]})
+            run.call("announcements/delete", {"announcementId": announcement["id"]})
+    test = "HomeUITests/test141_APIKeyAndActivityLog"
+    if ran(test) and "api:keys" in run.call("workspace/entitlements").get("features", []):
+        left = [k for k in run.call("api-keys", {"limit": 100})["items"] if k["name"] == "Test" + run.stamp]
+        yield test, "API keys: the revoked one is gone", not left
+        for key in left:
+            run.call("api-keys/revoke", {"apiKeyId": key["id"]})
 
 
 @check

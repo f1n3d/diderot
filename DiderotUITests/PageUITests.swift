@@ -440,7 +440,9 @@ import XCTest
     /// Comments button at the top: write, edit, resolve, reopen and delete a page comment. Then comment on a selected
     /// word via the selection menu (the script checks it and its mark); tapping the marked text opens the comment.
     func test33_Comments() {
-        let app = launchPage()
+        // "Show on Page" keeps the passage in sight for a while; the paragraph tapped below comes while it does.
+        let app = launch(openPage: true, extraEnvironment: ["DOCMOST_DEBUG_PASSAGE_SECONDS": "20"])
+        waitForSync(app)
         let commentsButton = app.buttons["page-comments"]
         XCTAssertTrue(commentsButton.appears(within: 10), "Comments button missing")
         commentsButton.tap()
@@ -1072,6 +1074,44 @@ import XCTest
         app.buttons["presentation-close"].tap()
         XCTAssertTrue(counter.goes(within: 5), "✕ doesn't end the presentation")
         XCTAssertTrue(element(app, "page-title").isHittable, "The page isn't back after the presentation")
+    }
+
+    /// "Share…" makes the page public on the web: the switch shows its link, off asks first and takes the link away, and on
+    /// again it includes the subpages. The server check expects that share, reads the page signed out and ends the share.
+    func test134_SharePublicly() {
+        let app = launchPage()
+        app.buttons["page-more"].tap()
+        let item = button(app, labels: ["Share…", "Teilen …"])
+        XCTAssertTrue(item.appears(within: 5), "“Share…” missing from the menu")
+        item.tap()
+        let isPublic = app.switches["share-public"], subpages = app.switches["share-subpages"], copy = app.buttons["share-copy"]
+        XCTAssertTrue(isPublic.appears(within: 15), "The sheet doesn't say whether the page is public")
+        XCTAssertTrue(app.buttons["share-members"].exists, "The members' link is missing")
+        XCTAssertEqual(isPublic.value as? String, "0", "The new page is public")
+        XCTAssertFalse(copy.exists, "A page that isn't public has a public link")
+
+        flip(isPublic)
+        XCTAssertTrue(copy.appears(within: 15), "The public page shows no link")
+        XCTAssertEqual(subpages.value as? String, "0", "Subpages are public unasked")
+        snapshot(app, "134-public")
+
+        flip(isPublic)
+        let stop = button(app, labels: ["Stop Sharing", "Nicht mehr teilen"])
+        XCTAssertTrue(stop.appears(within: 5), "Turning it off doesn't ask")
+        snapshot(app, "134-stop")
+        stop.tap()
+        XCTAssertTrue(copy.goes(within: 15), "The link stays after sharing stopped")
+        XCTAssertEqual(isPublic.value as? String, "0", "The page is still public")
+
+        flip(isPublic)
+        XCTAssertTrue(copy.appears(within: 15), "The page can't be shared again")
+        flip(subpages)
+        wait(for: [expectation(for: NSPredicate(format: "value == '1' AND enabled == true"), evaluatedWith: subpages)], timeout: 15)
+        copy.tap()
+        // The toast is a button: with VoiceOver it stays until a double-tap dismisses it.
+        XCTAssertTrue(button(app, labels: ["Link copied", "Link kopiert"]).appears(within: 5), "“Copy Link” says nothing")
+        button(app, labels: ["Done", "Fertig"]).tap()
+        XCTAssertTrue(copy.goes(within: 5), "The sheet doesn't close")
     }
 
     /// The page's files, as the web lists them (Docmost 0.96): the script uploads "Anhang<stamp>.txt" to the test page;

@@ -39,6 +39,30 @@
             "state" : "translated",
             "value" : "Take photos for your pages."
           }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hacer fotos para tus páginas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prendre des photos pour vos pages."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scattare foto per le tue pagine."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Robienie zdjęć na Twoje strony."
+          }
         }
       }
     },
@@ -55,6 +79,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connect to Docmost servers on your local network."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectar con servidores de Docmost en tu red local."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se connecter à des serveurs Docmost sur votre réseau local."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collegarsi ai server Docmost nella tua rete locale."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Łączenie z serwerami Docmost w Twojej sieci lokalnej."
           }
         }
       }
@@ -73,6 +121,30 @@
             "state" : "translated",
             "value" : "Record videos with sound for your pages."
           }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grabar vídeos con sonido para tus páginas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer des vidéos avec le son pour vos pages."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registrare video con audio per le tue pagine."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nagrywanie filmów z dźwiękiem na Twoje strony."
+          }
         }
       }
     },
@@ -89,6 +161,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Save images from your pages to Photos."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar imágenes de tus páginas en Fotos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer des images de vos pages dans Photos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvare le immagini delle tue pagine in Foto."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapisywanie obrazów z Twoich stron w aplikacji Zdjęcia."
           }
         }
       }

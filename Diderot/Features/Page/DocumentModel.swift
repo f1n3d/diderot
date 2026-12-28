@@ -1001,11 +1001,7 @@ final class DocumentModel {
     func activeSelectionChanged() {
         updateSlashQuery()
         updateMentionQuery()
-        guard case .insertionPoint(let index) = activeSelection.indices(in: activeText) else { return }
-        var typing = activeSelection.typingAttributes(in: activeText)
-        guard let link = typing.link, activeText[index...].runs.first?.link != link else { return }
-        typing.link = nil
-        activeSelection = AttributedTextSelection(insertionPoint: index, typingAttributes: typing)
+        if let unlinked = EditorText.pastLink(activeSelection, in: activeText) { activeSelection = unlinked }
     }
 
     // MARK: - Mentions

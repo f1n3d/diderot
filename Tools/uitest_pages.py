@@ -154,6 +154,13 @@ def tree_drop_zones(data):
     make("Baum-Quelle", data.page)
 
 
+@part("HomeUITests/test135_SharedPages", always=True)
+def shared_page(data):
+    """Below the test page "Geteilt<stamp>", public on the web, for the list of shared pages; the test ends its share."""
+    page = data.call("pages/create", {"spaceId": data.space, "parentPageId": data.page, "title": "Geteilt" + data.stamp})["id"]
+    data.call("shares/create", {"pageId": page, "includeSubPages": False, "searchIndexing": False})
+
+
 @part("PageUITests/test77_PageAttachments", always=True)
 def attachment(data):
     """A file on the test page for the attachments list; the test opens and deletes it."""

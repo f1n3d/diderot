@@ -71,33 +71,44 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notes,knowledge base,documentation,self-hosted,editor,team,pages,markdown
 
-**What's New in This Version** (4000 at most; version 2.1, with 2.0's below it for those who skip it; older lists are left out)
+**What's New in This Version** (4000 at most; version 2.2, with 2.1's below it for those who skip it; older lists are left out)
 
-> New in 2.1: say thanks with a tip.
+> With Diderot 2.2, you can change nearly everything in the app that used to send you to the web. You see what your role and your Docmost server allow.
+>
+> YOUR ACCOUNT
+> • Change your picture, name, email and password, and choose which emails you get
+> • Set up two-factor authentication, with backup codes
+>
+> SPACES
+> • Make spaces and set their icon, name, home page, members and rights
+> • Export, archive or delete a space, and restore deleted ones
+>
+> FOR ADMINS
+> • Invite people, change roles and manage groups
+> • Write announcements, manage API keys, and set the rules for sharing, security, trash and AI
+> • Owners see in the activity log who did what and when
+>
+> SAY THANKS WITH A TIP
 > • If you enjoy Diderot, you can support its development: Settings › Support Diderot
 > • Tips are voluntary and unlock nothing: everyone has every feature
 >
-> Diderot 2.0 brought writing on iPhone and iPad much closer to Docmost on the web.
+> ALSO
+> • After "Show on Page" in the comments, a paragraph you tap right away stays above the keyboard
+> • On iPad, the comments and the page's menu are always one tap away
 >
-> SELECT ACROSS SEVERAL BLOCKS
-> • Double-tap a word and drag a handle across paragraphs, lists, headings and tables, from the middle of one line to the middle of another
-> • Copy, cut, type over, comment on, format or turn everything selected into a list in one go
-> • On pages you can only read, press and hold text to select and copy it
+> New in 2.1: share pages with people outside your wiki, and four more languages.
 >
-> BLOCKS WORK AS ON THE WEB
-> • Tap an image, a video, a file or a card, and its menu appears right at the block
-> • Lists, callouts, columns, code and tables have their actions in the bar above the keyboard
-> • The trash and Backspace delete every kind of block, empty ones too
+> SHARE PAGES PUBLICLY
+> • "Share…" in a page's menu makes it public on the web: anyone with the link can read it without signing in
+> • You choose whether its subpages are included and whether search engines may list it
+> • A "Public" badge shows which pages are public, and "Shared Pages" in the workspace menu lists everything that was shared
+> • Stop sharing whenever you like: the link stops working at once
 >
-> SIX ICONS, SIX LOOKS
-> • Pick an icon in Settings, and the whole app takes its colors: backgrounds, headings, blocks and the editor, in light and dark mode
-> • The look so far is still there, as "Classic"
+> FRENCH, ITALIAN, POLISH AND SPANISH
+> • The app follows your device's language; with several languages set up on the device, pick another in iOS Settings > Apps > Diderot > Language
 >
-> MORE RELIABLE
-> • Text typed quickly across several lines goes where it belongs
-> • "Edit in Web Editor" opens the page right away
-> • Databases keep what others tick at the same time, and text you typed stays when the list reloads
-> • Notifications load older entries at the end of the list
+> THE "/" MENU
+> • Type a block's name in full, and that block comes first; accents can be left out
 
 ## Deutsch
 
@@ -143,46 +154,57 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notizen,wissensdatenbank,dokumentation,selbst gehostet,editor,team,seiten,markdown
 
-**Neu in dieser Version** (höchstens 4000; Version 2.1, darunter die von 2.0 für alle, die sie überspringen; ältere sind weggelassen)
+**Neu in dieser Version** (höchstens 4000; Version 2.2, darunter die von 2.1 für alle, die sie überspringen; ältere sind weggelassen)
 
-> Neu in 2.1: Sag Danke mit einem Trinkgeld.
+> Mit Diderot 2.2 stellst du fast alles direkt in der App ein, wofür du bisher ins Web musstest. Du siehst, was deine Rolle und dein Docmost-Server erlauben.
+>
+> DEIN KONTO
+> • Ändere Bild, Name, E-Mail und Passwort, und wähle, welche E-Mails du bekommst
+> • Richte die Zwei-Faktor-Authentifizierung ein, samt Backup-Codes
+>
+> BEREICHE
+> • Lege Bereiche an und bestimme Symbol, Name, Startseite, Mitglieder und Rechte
+> • Exportiere, archiviere oder lösche einen Bereich, und stelle gelöschte wieder her
+>
+> FÜR ADMINS
+> • Lade Leute ein, ändere Rollen und verwalte Gruppen
+> • Schreibe Ankündigungen, verwalte API-Schlüssel und lege Regeln für Teilen, Sicherheit, Papierkorb und KI fest
+> • Inhaber sehen im Protokoll, wer was wann getan hat
+>
+> SAG DANKE MIT EINEM TRINKGELD
 > • Wenn dir Diderot gefällt, kannst du die Entwicklung unterstützen: Einstellungen › Diderot unterstützen
 > • Trinkgelder sind freiwillig und schalten nichts frei: Alle haben alle Funktionen
 >
-> Seit Diderot 2.0 schreibst du auf iPhone und iPad fast so wie in Docmost im Web.
+> AUSSERDEM
+> • Nach „Auf der Seite zeigen“ in den Kommentaren bleibt ein Absatz, den du gleich danach antippst, über der Tastatur
+> • Auf dem iPad sind Kommentare und Seitenmenü immer mit einem Tipp erreichbar
 >
-> MARKIEREN ÜBER MEHRERE BLÖCKE
-> • Tippe ein Wort doppelt an und zieh einen Griff über Absätze, Listen, Überschriften und Tabellen hinweg, von mitten im Satz bis mitten im Satz
-> • Kopiere, überschreibe, kommentiere oder formatiere alles Markierte auf einmal, schneide es aus oder mach eine Liste daraus
-> • Auf Seiten, die du nur lesen darfst, hältst du den Text gedrückt, um ihn zu markieren und zu kopieren
+> Neu in 2.1: Teile Seiten mit Leuten außerhalb deines Wikis, und vier weitere Sprachen.
 >
-> BLÖCKE WIE IM WEB
-> • Tippe ein Bild, ein Video, eine Datei oder eine Karte an, und das Menü erscheint direkt am Block
-> • Listen, Hinweise, Spalten, Code und Tabellen haben ihre Aktionen in der Leiste über der Tastatur
-> • Papierkorb und Rücktaste löschen jede Art von Block, auch leere
+> SEITEN ÖFFENTLICH TEILEN
+> • „Teilen …“ im Menü einer Seite macht sie öffentlich im Web: Jeder mit dem Link kann sie ohne Anmeldung lesen
+> • Du wählst, ob Unterseiten dazugehören und ob Suchmaschinen sie finden dürfen
+> • Das Schild „Öffentlich“ zeigt, welche Seiten öffentlich sind, und „Geteilte Seiten“ im Workspace-Menü listet alle Freigaben auf
+> • Du kannst das Teilen jederzeit beenden: Der Link funktioniert dann sofort nicht mehr
 >
-> SECHS SYMBOLE, SECHS FARBWELTEN
-> • Wähle in den Einstellungen ein Symbol, und die ganze App nimmt seine Farben an: Hintergründe, Überschriften, Blöcke und der Editor, hell wie dunkel
-> • Das bisherige Aussehen gibt es weiter, als „Klassisch“
+> FRANZÖSISCH, ITALIENISCH, POLNISCH UND SPANISCH
+> • Die App richtet sich nach der Sprache deines Geräts; sind dort mehrere Sprachen eingerichtet, wählst du eine andere unter iOS-Einstellungen > Apps > Diderot > Sprache
 >
-> ZUVERLÄSSIGER
-> • Schnell getippter Text über mehrere Zeilen landet da, wo er hingehört
-> • „Im Web-Editor bearbeiten“ öffnet gleich die richtige Seite
-> • Datenbanken behalten, was andere zur gleichen Zeit anhaken, und dein getippter Text bleibt stehen, wenn die Liste neu lädt
-> • Mitteilungen laden am Ende der Liste ältere nach
+> DAS „/“-MENÜ
+> • Tippe den ganzen Namen eines Blocks, und dieser Block steht zuerst; Akzente kannst du weglassen
 
 ## App Review
 
 Notes for Apple's reviewers (English, 4000 characters at most). They answer the six points App Review asks new developer accounts (Guideline 2.1, Information Needed, October 2026), and the same text goes into the reply in App Store Connect. The demo account's email and password go into the "Sign-in required" fields, never into this file. App Store Connect takes one attachment here: `Diderot-AppReview.mp4`, the screen recording of the release build on an iPhone (launch to sign-out), then the databases on a licensed server.
 
 > 1. Screen recording
-> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.1 works the same in these steps, with a new app icon and new colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The seconds in which the password manager fills in the sign-in are cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
-> • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members. The app only signs in to existing accounts, so it has no registration or deletion flow.
-> • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. There is no public content and no way to reach people outside the workspace. The workspace's administrators decide who is a member and can deactivate or remove members; space administrators can delete any page or comment.
+> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.2 works the same in these steps, with a new icon and colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The password manager's sign-in is cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
+> • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members, also in the app. The app only signs in to existing accounts, so it has no registration or deletion flow.
+> • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. Someone who may edit a page can give it a public web link (off by default): whoever gets the link can read the page on the server's website, not comment. Administrators can turn public links off, decide who is a member and remove members; space administrators can delete any page or comment.
 > • Paid content: none. The app is free. Settings › Support Diderot has three voluntary tips (consumables) that unlock nothing.
 >
 > 2. Purpose and audience
-> Docmost is an open-source wiki that anyone can run on their own server for free. Diderot is a native iPhone and iPad app for it: people who keep notes, documentation or a knowledge base in Docmost can read and edit their pages on the go, offline too, with dictation, autocorrect, VoiceOver and keyboard shortcuts. Without the app they have only the website, which is hard to write in on a phone. Diderot is for anyone who uses a Docmost server (individuals, families, clubs, teams and companies), not for one particular organization.
+> Docmost is an open-source wiki that anyone can run on their own server for free. Diderot is a native iPhone and iPad app for it: people who keep notes or documentation in Docmost can read and edit their pages on the go, offline too, with dictation, autocorrect and VoiceOver. Without the app they have only the website, which is hard to write in on a phone. Diderot is for anyone who uses a Docmost server (individuals, families, clubs, companies), not for one organization.
 >
 > 3. Trying the app
 > • Open the app, enter the server address <DEMO_URL> and tap Continue.
@@ -199,7 +221,7 @@ Notes for Apple's reviewers (English, 4000 characters at most). They answer the 
 > Nothing else: no analytics, crash reporting, advertising or AI services. The open-source libraries the app includes run on the device (Settings › About › Licenses).
 >
 > 5. Regions
-> The app works the same in every region. It is offered everywhere except mainland China, in English and German.
+> The app works the same in every region. It is offered everywhere except mainland China, in English, French, German, Italian, Polish and Spanish.
 >
 > 6. Regulation and third-party material
 > Diderot isn't in a regulated industry and contains no protected third-party material. Docmost is open-source software; Diderot is an independent open-source client (MIT license, https://github.com/f1n3d/diderot) that talks to Docmost servers through their web API, as Docmost's own website does. It contains no Docmost code and isn't affiliated with Docmost; the name only says which servers the app works with.

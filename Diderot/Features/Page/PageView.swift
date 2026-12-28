@@ -88,6 +88,10 @@ struct PageView: View {
     /// The page for the presentation mode, as it was when it opened (as on the web).
     @State private var presentation: Presentation?
     @State private var showsAttachments = false
+    @State private var showsShare = false
+    /// Whether the page's public link opens, its own or that of a page above it (`PageSharing`); false until known.
+    @State private var isPublic = false
+    @State private var publicChecks = 0
     @State private var confirmsTrash = false
     @State private var showsPhotoPicker = false
     @State private var photoItems: [PhotosPickerItem] = []
@@ -133,7 +137,9 @@ struct PageView: View {
         .toolbar {
             if let model {
                 // Own capsule without glass: inside the shared glass group the pill sits askew at the left edge.
-                ToolbarItem(placement: .topBarTrailing) {
+                // On an iPad at the left: right of the tab bar in the middle there isn't room for it and the buttons (11 inches
+                // upright), and iOS put the comments and the page's menu into a menu of its own.
+                ToolbarItem(placement: UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular ? .topBarLeading : .topBarTrailing) {
                     StatusPill(model: model, compact: horizontalSizeClass == .compact)
                 }
                 .sharedBackgroundVisibility(.hidden)
@@ -278,6 +284,9 @@ struct PageView: View {
         }
         .linkSheet(isPresented: $showsArrange) {
             if let model { ArrangeSheet(model: model) }
+        }
+        .linkSheet(isPresented: $showsShare, onDismiss: { Task { await checkPublic() } }) {
+            if let page = state.value { SharePageSheet(page: PageRef(page), canEdit: page.canEdit, session: session) }
         }
         .linkSheet(isPresented: $showsAttachments) {
             if let page = state.value { PageAttachmentsView(page: page, canDelete: canDeleteAttachments(of: page)) }
@@ -702,30 +711,50 @@ struct PageView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("page-title-unsent")
             }
-            HStack(spacing: 8) {
-                if let space = page.space {
-                    NavigationLink(value: SpaceRoute(spaceId: space.id)) {
-                        Chip(text: space.name ?? space.slug ?? "Space", symbol: "folder")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("page-space")
-                }
-                // The page the space opens on (Docmost 0.98), as the web's badge says.
-                if space?.homePage?.id == page.id {
-                    Chip(text: String(localized: "Home Page"), symbol: "house")
-                        .accessibilityHint("The page people see when they open this space.")
-                        .accessibilityIdentifier("page-home-badge")
-                }
-                if let editor = page.lastUpdatedBy?.name ?? page.creator?.name {
-                    Text(editor)
-                }
-                if let updatedAt = page.updatedAt {
-                    Text("·")
-                    Text("Updated \(updatedAt, format: .relative(presentation: .named))")
+            // The name and time get a line of their own where the badges leave too little of one.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { badges(page); lastEdit(page) }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) { badges(page) }
+                    HStack(spacing: 8) { lastEdit(page) }
                 }
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func badges(_ page: Page) -> some View {
+        if let space = page.space {
+            NavigationLink(value: SpaceRoute(spaceId: space.id)) {
+                Chip(text: space.name ?? space.slug ?? "Space", symbol: "folder")
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("page-space")
+        }
+        // The page the space opens on (Docmost 0.98), as the web's badge says.
+        if space?.homePage?.id == page.id {
+            Chip(text: String(localized: "Home Page"), symbol: "house")
+                .accessibilityHint("The page people see when they open this space.")
+                .accessibilityIdentifier("page-home-badge")
+        }
+        if isPublic {
+            Button { showsShare = true } label: { Chip(text: String(localized: "Public"), symbol: "globe") }
+                .buttonStyle(.plain)
+                .accessibilityHint("Anyone with the link can read a public page without signing in.")
+                .accessibilityIdentifier("page-public-badge")
+        }
+    }
+
+    @ViewBuilder
+    private func lastEdit(_ page: Page) -> some View {
+        if let editor = page.lastUpdatedBy?.name ?? page.creator?.name {
+            Text(editor)
+        }
+        if let updatedAt = page.updatedAt {
+            Text("·")
+            Text("Updated \(updatedAt, format: .relative(presentation: .named))")
         }
     }
 
@@ -816,8 +845,13 @@ struct PageView: View {
         .disabled(exportOff != nil)
         if let url = webURL {
             Link(destination: url) { Label("Open in Browser", systemImage: "safari") }
-            ShareLink(item: url) {
-                Label("Share Link", systemImage: "square.and.arrow.up")
+            // A page in the trash is never public.
+            if page.isInTrash {
+                ShareLink(item: url) {
+                    Label("Share Link", systemImage: "square.and.arrow.up")
+                }
+            } else {
+                Button("Share…", systemImage: "square.and.arrow.up") { showsShare = true }
             }
         }
     }
@@ -865,6 +899,17 @@ struct PageView: View {
     private func learn(_ new: PageVerification) {
         if new.lock != verification?.lock { unlockedLock = nil }
         verification = new
+    }
+
+    /// Asks whether the page is public, as the web does for each page it opens: `pages/info` doesn't say it.
+    private func checkPublic() async {
+        publicChecks += 1
+        let check = publicChecks
+        guard let page = state.value, page.isBase != true, !page.isInTrash else { return isPublic = false }
+        let sharing = PageSharing(page: PageRef(page), session: session)
+        await sharing.load()
+        // Without an answer the badge stays as it was; one that a later check overtook is outdated.
+        if check == publicChecks, sharing.state.value != nil { isPublic = sharing.publicURL != nil }
     }
 
     /// Asks the server for the page's verification. Only the first answer since the page opened can pause editing: one
@@ -1009,6 +1054,7 @@ struct PageView: View {
             space = info
             if let page = state.value { model?.canComment = canComment(on: page) }
         }
+        await checkPublic()
     }
 
     /// Applies page data; builds a new model unless the current one has an engine and the page stays editable.

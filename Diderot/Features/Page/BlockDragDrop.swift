@@ -124,6 +124,7 @@ struct BlockMoveModifier: ViewModifier {
                     model: model, ref: entry.ref, height: { height },
                     targeted: { isTargeted = $0 }, before: { insertBefore = $0 }
                 ))
+                .onDropCancelled { isTargeted = false }
         } else {
             content
         }

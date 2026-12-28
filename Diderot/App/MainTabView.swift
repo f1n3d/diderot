@@ -160,10 +160,26 @@ struct MainTabView: View {
                 .navigationDestination(for: SpaceTrashRoute.self) { route in
                     TrashView(route: route)
                 }
+                .navigationDestination(for: SpaceSettingsRoute.self) { route in
+                    SpaceSettingsView(route: route)
+                }
+                .navigationDestination(for: SpaceMembersRoute.self) { route in
+                    SpaceMembersView(route: route)
+                }
                 .navigationDestination(for: HomeRoute.self) { route in
                     switch route {
                     case .recent: RecentPagesView()
                     case .members: WorkspaceMembersView()
+                    case .groups: GroupsView()
+                    case .group(let group): GroupView(group: group)
+                    case .workspace: WorkspaceSettingsView()
+                    case .deletedSpaces: DeletedSpacesView()
+                    case .announcements: AnnouncementsView()
+                    case .ai: AISettingsView()
+                    case .apiKeys(let ofEveryone): APIKeysView(ofEveryone: ofEveryone)
+                    case .auditLog: AuditLogView()
+                    case .verifiedPages: VerifiedPagesView()
+                    case .shared: SharedPagesView()
                     case .profile: ProfileView()
                     }
                 }
@@ -202,7 +218,9 @@ struct MainTabView: View {
 
 /// Destinations of every tab's stack that have no model of their own.
 enum HomeRoute: Hashable {
-    case recent, members, profile
+    case recent, members, groups, shared, workspace, deletedSpaces, profile, announcements, ai, auditLog, verifiedPages
+    case apiKeys(ofEveryone: Bool)
+    case group(MemberGroup)
 }
 
 /// Offline notice in the tab bar accessory; short while the scrolled-down tab bar shows it beside its button.

@@ -28,10 +28,14 @@ enum AppearanceSetting: String, CaseIterable, Identifiable {
 /// Toolbar workspace pill; its menu holds the workspace, account and server actions.
 struct WorkspaceMenu: View {
     @Environment(AppSession.self) private var session
-    @Environment(\.openURL) private var openURL
+    @Environment(SpacesStore.self) private var spaces
+    @Environment(ReaderNavigation.self) private var navigation
     @AppStorage(AppearanceSetting.key) private var appearance = AppearanceSetting.system
     @State private var showsSettings = false
     @State private var showsOpenLink = false
+    @State private var createsPersonalSpace = false
+    @State private var personalSpaceName = ""
+    @State private var personalSpaceError: String?
 
     var body: some View {
         Menu {
@@ -40,13 +44,36 @@ struct WorkspaceMenu: View {
                     NavigationLink(value: HomeRoute.members) {
                         Label("Members", systemImage: "person.2")
                     }
-                    Button("Workspace Settings", systemImage: "gearshape") {
-                        openURL(ready.server.url.appending(path: "settings/workspace"))
+                    NavigationLink(value: HomeRoute.groups) {
+                        Label("Groups", systemImage: "person.3")
+                    }
+                    NavigationLink(value: HomeRoute.shared) {
+                        Label("Shared Pages", systemImage: "globe")
+                    }
+                    if ready.entitlements.has("page:verification") {
+                        NavigationLink(value: HomeRoute.verifiedPages) {
+                            Label("Verified Pages", systemImage: "checkmark.seal")
+                        }
+                    }
+                    if ready.managesWorkspace {
+                        NavigationLink(value: HomeRoute.workspace) {
+                            Label("Workspace Settings", systemImage: "gearshape")
+                        }
                     }
                 }
                 Section(ready.currentUser.user.displayName) {
                     NavigationLink(value: HomeRoute.profile) {
                         Label("My Profile", systemImage: "person.crop.circle")
+                    }
+                    if let personal = spaces.state.value?.first(where: { $0.isPersonal(of: ready.currentUser.user) }) {
+                        NavigationLink(value: SpaceRoute(spaceId: personal.id)) {
+                            Label("Personal Space", systemImage: "person")
+                        }
+                    } else if spaces.state.value != nil, ready.allowsPersonalSpaces {
+                        Button("Create Personal Space…", systemImage: "person.badge.plus") {
+                            personalSpaceName = ready.currentUser.user.displayName
+                            createsPersonalSpace = true
+                        }
                     }
                     Button("Settings", systemImage: "slider.horizontal.3") { showsSettings = true }
                     Button("Open Link…", systemImage: "link") { showsOpenLink = true }
@@ -89,6 +116,32 @@ struct WorkspaceMenu: View {
         .accessibilityIdentifier("workspace-menu")
         .linkSheet(isPresented: $showsSettings) { SettingsView() }
         .linkSheet(isPresented: $showsOpenLink) { OpenLinkSheet() }
+        .alert("Create Personal Space", isPresented: $createsPersonalSpace) {
+            TextField("Name", text: $personalSpaceName)
+            Button("Create") { Task { await createPersonalSpace() } }
+                // The server wants two characters at least.
+                .disabled(personalSpaceName.trimmingCharacters(in: .whitespaces).count < 2)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("A space of your own, which only you see until you add someone.")
+        }
+        .alert("Create Personal Space", isPresented: Binding { personalSpaceError != nil } set: { if !$0 { personalSpaceError = nil } }) {
+        } message: {
+            Text(personalSpaceError ?? "")
+        }
+    }
+
+    private func createPersonalSpace() async {
+        guard let ready = session.ready else { return }
+        do {
+            let space = try await session.send(Endpoints.Spaces.createPersonal(name: personalSpaceName.trimmingCharacters(in: .whitespaces)), on: ready)
+            navigation.path.append(SpaceRoute(spaceId: space.id))
+            await spaces.load()
+        } catch {
+            // A server that answers too late may have made it all the same: then the menu leads there.
+            await spaces.load()
+            personalSpaceError = error.userMessage
+        }
     }
 
     private var serverSelection: Binding<String?> {
@@ -133,12 +186,12 @@ struct WorkspaceLogoView: View {
     }
 }
 
-/// The user's own profile (read-only; edits happen in the web client). On Docmost 0.98 with the own recent pages and
+/// The user's own profile, changed in `AccountView`. On Docmost 0.98 with the own recent pages and
 /// spaces below, as the web's profile page shows them.
 struct ProfileView: View {
     @Environment(AppSession.self) private var session
-    @Environment(\.openURL) private var openURL
     @State private var activity: UserProfileModel?
+    @State private var editsAccount = false
 
     var body: some View {
         if let ready = session.ready {
@@ -160,9 +213,8 @@ struct ProfileView: View {
                     LabeledContent("Server", value: ready.server.url.host() ?? ready.server.url.absoluteString)
                 }
                 Section {
-                    Button("Edit Profile on the Web", systemImage: "safari") {
-                        openURL(ready.server.url.appending(path: "settings/account/profile"))
-                    }
+                    Button("Edit Account", systemImage: "pencil") { editsAccount = true }
+                        .accessibilityIdentifier("profile-edit")
                 }
                 if let activity {
                     ProfileActivitySections(model: activity)
@@ -170,76 +222,21 @@ struct ProfileView: View {
             }
             .navigationTitle("My Profile")
             .toolbarTitleDisplayMode(.inline)
+            .linkSheet(isPresented: $editsAccount) {
+                NavigationStack {
+                    AccountView().toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { editsAccount = false }.accessibilityIdentifier("account-done")
+                        }
+                    }
+                }
+            }
             .toast(Binding { activity?.toast } set: { activity?.toast = $0 })
             .task {
                 guard ready.hasDocmost098Features else { return }
                 let model = activity ?? UserProfileModel(userId: user.id, session: session)
                 activity = model
                 await model.loadListsIfNeeded()
-            }
-        }
-    }
-}
-
-/// Workspace members (read-only). On Docmost 0.98 a member opens their profile, as on the web.
-struct WorkspaceMembersView: View {
-    @Environment(AppSession.self) private var session
-    @State private var members = RemoteValue<[WorkspaceMember]>()
-    @State private var query = ""
-
-    var body: some View {
-        AsyncContentView(state: members.state, retry: load) { members in
-            let shown = filtered(members)
-            ThemedList(shown) { member in
-                if session.ready?.hasDocmost098Features == true {
-                    NavigationLink(value: UserProfileRoute(userId: member.id, name: member.displayName)) {
-                        row(member)
-                    }
-                    .accessibilityIdentifier("member-\(member.id)")
-                } else {
-                    row(member)
-                }
-            }
-            .overlay {
-                if shown.isEmpty {
-                    ContentUnavailableView.search(text: query)
-                }
-            }
-            .searchable(text: $query, prompt: "Search members")
-        }
-        .navigationTitle("Members")
-        .themedScreen()
-        .toolbarTitleDisplayMode(.inline)
-        .task { if members.value == nil { await load() } }
-    }
-
-    private func row(_ member: WorkspaceMember) -> some View {
-        HStack(spacing: 12) {
-            AvatarView(name: member.displayName, avatarUrl: member.avatarUrl, baseURL: session.server?.url)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(member.displayName)
-                if let email = member.email {
-                    Text(email).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            if let role = member.role { RoleBadge(role: role) }
-        }
-    }
-
-    private func filtered(_ members: [WorkspaceMember]) -> [WorkspaceMember] {
-        let needle = query.trimmingCharacters(in: .whitespaces)
-        guard !needle.isEmpty else { return members }
-        return members.filter {
-            $0.displayName.localizedCaseInsensitiveContains(needle) || ($0.email?.localizedCaseInsensitiveContains(needle) ?? false)
-        }
-    }
-
-    private func load() async {
-        guard let ready = session.ready else { return }
-        await members.load {
-            try await Paginated.all { cursor in
-                try await session.load(Endpoints.Workspace.members(PaginationOptions(limit: 100, cursor: cursor)), of: ready)
             }
         }
     }

@@ -126,6 +126,7 @@ struct TabsNodeView: View {
                         Task { await model.moveTab(source.ref, to: tab.ref, before: before) }
                     }
                 ))
+                .onDropCancelled { dropTarget = nil }
         )
     }
 

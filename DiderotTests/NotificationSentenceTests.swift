@@ -72,11 +72,17 @@ struct NotificationSentenceTests {
         #expect(try detail("comment.created", nil) == nil)
     }
 
-    /// The counts' plural forms in the String Catalog, in English and German.
+    /// The counts' plural forms in the String Catalog. Polish has three.
     @Test(arguments: [("en", 1, "Imported 1 row from kunden.csv", "1 value couldn't be read and was left empty."),
                       ("en", 3, "Imported 3 rows from kunden.csv", "3 values couldn't be read and were left empty."),
                       ("de", 1, "1 Zeile aus kunden.csv importiert", "1 Wert konnte nicht gelesen werden und wurde leer gelassen."),
-                      ("de", 3, "3 Zeilen aus kunden.csv importiert", "3 Werte konnten nicht gelesen werden und wurden leer gelassen.")])
+                      ("de", 3, "3 Zeilen aus kunden.csv importiert", "3 Werte konnten nicht gelesen werden und wurden leer gelassen."),
+                      ("fr", 1, "1 ligne importée depuis kunden.csv", "1 valeur n’a pas pu être lue et a été laissée vide."),
+                      ("es", 3, "Se han importado 3 filas de kunden.csv", "No se han podido leer 3 valores y se han dejado vacíos."),
+                      ("it", 1, "Importata 1 riga da kunden.csv", "Non è stato possibile leggere 1 valore, che è stato lasciato vuoto."),
+                      ("pl", 1, "Zaimportowano 1 wiersz z kunden.csv", "Nie udało się odczytać 1 wartości; pozostała pusta."),
+                      ("pl", 3, "Zaimportowano 3 wiersze z kunden.csv", "Nie udało się odczytać 3 wartości; pozostały puste."),
+                      ("pl", 5, "Zaimportowano 5 wierszy z kunden.csv", "Nie udało się odczytać 5 wartości; pozostały puste.")])
     func importCounts(language: String, count: Int, rows: String, skipped: String) {
         func localized(_ value: String.LocalizationValue) -> String {
             var resource = LocalizedStringResource(value)

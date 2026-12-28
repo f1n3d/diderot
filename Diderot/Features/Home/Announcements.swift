@@ -90,7 +90,8 @@ final class AnnouncementsStore {
 struct AnnouncementBanner: View {
     let announcement: Announcement
     let serverURL: URL?
-    let dismiss: () -> Void
+    /// Nil where it only shows what it looks like.
+    let dismiss: (() -> Void)?
 
     var body: some View {
         let colors = AnnouncementStyle.colors(announcement.color)
@@ -102,7 +103,7 @@ struct AnnouncementBanner: View {
             Text(AnnouncementStyle.text(announcement.content, serverURL: serverURL))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-            if announcement.isDismissible == true {
+            if announcement.isDismissible == true, let dismiss {
                 Button(action: dismiss) {
                     Image(systemName: "xmark")
                         .font(.footnote.weight(.semibold))
@@ -155,7 +156,8 @@ enum AnnouncementStyle {
 
     /// The announcement's paragraphs with their bold, italic, underline and links. A link goes only to the web, mail,
     /// or a path on the server ("/…", not "//…"), else it stays text, as the web's `isSafeHref` decides.
-    static func text(_ content: JSONValue?, serverURL: URL?) -> AttributedString {
+    /// `underlinesLinks`: false where it is edited, as an underline of its own would be saved with it.
+    static func text(_ content: JSONValue?, serverURL: URL?, underlinesLinks: Bool = true) -> AttributedString {
         let paragraphs = (content?["content"]?.arrayValue ?? []).map { paragraph in
             (paragraph["content"]?.arrayValue ?? []).reduce(into: AttributedString()) { line, node in
                 guard let text = node["text"]?.stringValue else { return }
@@ -171,7 +173,7 @@ enum AnnouncementStyle {
                     }
                 }
                 if !intent.isEmpty { run.inlinePresentationIntent = intent }
-                if run.link != nil { run.underlineStyle = .single }
+                if underlinesLinks, run.link != nil { run.underlineStyle = .single }
                 line += run
             }
         }
@@ -181,6 +183,32 @@ enum AnnouncementStyle {
             joined += paragraph
         }
         return joined
+    }
+
+    /// An edited text as Docmost keeps it: one paragraph, so a line break becomes a space. A link on the server itself is
+    /// kept as a path, which also leads there for people who reach the server at another address.
+    static func content(of text: AttributedString, serverURL: URL?) -> JSONValue {
+        let text = EditorText.normalized(text)
+        let nodes: [JSONValue] = text.runs.map { run in
+            var marks: [JSONValue] = []
+            if run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true { marks.append(.object(["type": .string("bold")])) }
+            if run.inlinePresentationIntent?.contains(.emphasized) == true { marks.append(.object(["type": .string("italic")])) }
+            if run.underlineStyle != nil { marks.append(.object(["type": .string("underline")])) }
+            if let link = run.link {
+                marks.append(.object(["type": .string("link"), "attrs": .object(["href": .string(path(of: link, on: serverURL) ?? link.absoluteString)])]))
+            }
+            var node: [String: JSONValue] = ["type": .string("text"),
+                                             "text": .string(String(text[run.range].characters.map { $0.isNewline ? " " : $0 }))]
+            if !marks.isEmpty { node["marks"] = .array(marks) }
+            return .object(node)
+        }
+        return .object(["type": .string("doc"), "content": .array([.object(["type": .string("paragraph"), "content": .array(nodes)])])])
+    }
+
+    private static func path(of link: URL, on serverURL: URL?) -> String? {
+        guard let root = Self.link("/", serverURL: serverURL)?.absoluteString, link.absoluteString.hasPrefix(root) else { return nil }
+        let path = "/" + link.absoluteString.dropFirst(root.count)
+        return Self.link(path, serverURL: serverURL) == link ? path : nil
     }
 
     static func link(_ href: String?, serverURL: URL?) -> URL? {

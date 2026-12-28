@@ -53,6 +53,18 @@ PY
     mkdir -p "$out"
     xcrun simctl boot "$udid" 2>/dev/null || true
     xcrun simctl bootstatus "$udid" -b >/dev/null
+    # The keyboard, and the date in the iPad's status bar, are in the simulator's language, not the app's; it takes a
+    # restart. The last language stays, with the emoji keyboard the UI tests need.
+    if [ "$language" = de ]; then locale=de_DE keyboard="de_DE@sw=QWERTZ-German;hw=Automatic"
+    else locale=en_US keyboard="en_US@sw=QWERTY;hw=Automatic"; fi
+    if [ "$(xcrun simctl spawn "$udid" defaults read -g AppleLocale)" != "$locale" ] ||
+      ! grep -q "$locale" <<< "$(xcrun simctl spawn "$udid" defaults read -g AppleKeyboards | sed -n 2p)"; then
+      xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array "${locale/_/-}"
+      xcrun simctl spawn "$udid" defaults write -g AppleLocale "$locale"
+      xcrun simctl spawn "$udid" defaults write -g AppleKeyboards -array "$keyboard" "emoji@sw=Emoji"
+      xcrun simctl shutdown "$udid"
+      xcrun simctl bootstatus "$udid" -b >/dev/null
+    fi
     # Alex signs in on a simulator without a saved session, and leaves none to the UI tests.
     xcrun simctl terminate "$udid" io.github.f1n3d.diderot 2>/dev/null || true
     xcrun simctl keychain "$udid" reset
