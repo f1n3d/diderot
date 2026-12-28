@@ -66,6 +66,17 @@ final class PageSharing {
         return ContentLinkRouter.publicPageURL(server: owner.server.url, shareKey: share.key, slugId: slugId)
     }
 
+    /// Why the page is public without a share of its own, or its share opens nothing; nil otherwise.
+    var notice: String? {
+        if let above = sharedAbove {
+            return String(localized: "Public because “\(above.sharedPage?.displayTitle ?? "")” is shared with its subpages.")
+        }
+        if state.value?.opens == false {
+            return String(localized: "The public link doesn't open now: access to this page is restricted, or public sharing is turned off.")
+        }
+        return nil
+    }
+
     func load() async {
         guard let owner else { return }
         if state.value == nil { state = .loading }
@@ -112,7 +123,7 @@ final class PageSharing {
                 } else {
                     _ = try await session.send(Endpoints.Shares.delete(shareId: share.id), on: owner)
                 }
-            } else {
+            } else if wanted.isPublic {
                 _ = try await session.send(Endpoints.Shares.create(
                     pageId: page.id, includeSubPages: wanted.includeSubPages, searchIndexing: wanted.searchIndexing), on: owner)
             }

@@ -11,4 +11,10 @@ public struct PageShare: Decodable, Sendable, Hashable, Identifiable {
     public let searchIndexing: Bool?
     /// The page `pageId` names; `shares/for-page` only.
     public let sharedPage: PageRef?
+    public let spaceId: String?
+    public let createdAt: Date?
+    /// The page, its space and who shared it; `shares` (the list) only.
+    public let page: PageRef?
+    public let space: SpaceRef?
+    public let creator: UserRef?
 }

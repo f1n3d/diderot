@@ -34,4 +34,13 @@ struct ShareEndpointTests {
         let created = #"{"id": "s2", "key": "4d982l3v2s", "pageId": "p1", "includeSubPages": false, "searchIndexing": false, "deletedAt": null}"#
         #expect(try JSONDecoding.makeDecoder().decode(PageShare.self, from: Data(created.utf8)).sharedPage == nil)
     }
+
+    /// `shares` names the page, its space and who shared it beside each share (0.98.2).
+    @Test func theListDecodes() throws {
+        #expect(Endpoints.Shares.list().path == "shares")
+        let answer = #"{"items": [{"id": "s1", "key": "6hwu4mo0cb", "pageId": "p1", "includeSubPages": false, "searchIndexing": true, "creatorId": "u1", "spaceId": "sp1", "workspaceId": "w1", "createdAt": "2026-12-28T09:57:08.477Z", "updatedAt": "2026-12-28T09:57:08.477Z", "deletedAt": null, "page": {"id": "p1", "title": "Handbook", "slugId": "OA4uahxgzP", "icon": null}, "space": {"id": "sp1", "name": "Demo", "slug": "demo", "userRole": "admin"}, "creator": {"id": "u1", "name": "Dev Admin", "avatarUrl": null}}], "meta": {"limit": 1, "hasNextPage": false, "hasPrevPage": false, "nextCursor": null, "prevCursor": null}}"#
+        let share = try #require(try JSONDecoding.makeDecoder().decode(Paginated<PageShare>.self, from: Data(answer.utf8)).items.first)
+        #expect(share.page?.slugId == "OA4uahxgzP" && share.space?.name == "Demo" && share.creator?.name == "Dev Admin")
+        #expect(share.spaceId == "sp1" && share.createdAt != nil)
+    }
 }

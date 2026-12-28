@@ -3,6 +3,12 @@ import Foundation
 extension Endpoints {
     /// Pages public on the web (observed on Docmost 0.96 to 0.98.2). `pageId` is the page's UUID.
     public enum Shares {
+        /// The shared pages the person may read in their spaces, the last changed first. A restricted page is among
+        /// them, though its link doesn't open.
+        public static func list(_ options: PaginationOptions = .init()) -> Endpoint<Paginated<PageShare>> {
+            .post("shares", body: options)
+        }
+
         /// The page's own share, or that of a page above it shared with its subpages. The answer has no data where there
         /// is none (`APIError.unexpectedPayload`). It also names a share the page doesn't show through, as a restricted
         /// page or one below it: `publicPage` tells.

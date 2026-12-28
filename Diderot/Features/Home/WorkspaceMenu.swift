@@ -40,6 +40,9 @@ struct WorkspaceMenu: View {
                     NavigationLink(value: HomeRoute.members) {
                         Label("Members", systemImage: "person.2")
                     }
+                    NavigationLink(value: HomeRoute.shared) {
+                        Label("Shared Pages", systemImage: "globe")
+                    }
                     Button("Workspace Settings", systemImage: "gearshape") {
                         openURL(ready.server.url.appending(path: "settings/workspace"))
                     }

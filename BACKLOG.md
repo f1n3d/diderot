@@ -168,7 +168,6 @@ Supported since December 3, 2026: the engine knows its format (link previews, se
 
 "Share…" makes a page public since December 28, 2026 (seen alike on Docmost 0.96, 0.97 and 0.98.2). Left out:
 
-- A list of every shared page (`shares`), and a mark on a page that is public: `pages/info` doesn't say it, so each page opened would take another request.
 - Databases: the server shares them, but their public page shows only the title (0.98.2), so they keep "Share Link" with the members' link.
 
 ## Presentation mode
