@@ -36,8 +36,8 @@ public struct Space: Codable, Sendable, Hashable, Identifiable {
     public let description: String?
     public let logo: String?
     public let settings: JSONValue?
-    public let memberCount: Int?
-    public let membership: SpaceMembership?
+    public var memberCount: Int?
+    public var membership: SpaceMembership?
     /// Someone's own space (license feature `spaces:personal`): the one of the person who made it (`creatorId`).
     public let isPersonal: Bool?
     public let creatorId: String?
@@ -45,9 +45,12 @@ public struct Space: Codable, Sendable, Hashable, Identifiable {
     public let archivedAt: Date?
     /// Who archived it; `spaces/info` only.
     public let archivedBy: UserRef?
+    /// When it was deleted; `spaces/trash` only.
+    public let deletedAt: Date?
     /// The page the web opens the space on (Docmost 0.98); `spaces/info` only, and nil where none is set or the page is
     /// gone or out of the person's reach.
-    public let homePage: SpaceHomePage?
+    public var homePage: SpaceHomePage?
+    public let homePageId: String?
 
     public var role: SpaceRole? { membership?.spaceRole }
     public var isArchived: Bool { archivedAt != nil }

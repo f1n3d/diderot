@@ -45,6 +45,11 @@ struct WorkspaceSettingsView: View {
                         }
                     }
                 }
+                if ready.hasDocmost098Features {
+                    Section {
+                        NavigationLink(value: HomeRoute.deletedSpaces) { Label("Deleted Spaces", systemImage: "trash") }
+                    }
+                }
                 Section {
                     Button("More Settings on the Web", systemImage: "safari") {
                         openURL(ready.server.url.appending(path: "settings/workspace"))

@@ -195,36 +195,78 @@ private struct AddToGroupSheet: View {
     /// Ids of those in it already.
     let present: Set<String>
     @Environment(AppSession.self) private var session
-    @State private var people = RemoteValue<[WorkspaceMember]>()
-    @State private var query = ""
     @State private var chosen: Set<String> = []
 
     var body: some View {
         ChangeSheet(title: "Members", save: "Add", isComplete: !chosen.isEmpty) {
             guard let ready = session.ready else { throw SwitchedServer() }
-            _ = try await session.send(Endpoints.Groups.add(userIds: Array(chosen), to: group.id), on: ready)
+            // The server takes 50 at a time.
+            for start in stride(from: 0, to: chosen.count, by: 50) {
+                _ = try await session.send(Endpoints.Groups.add(userIds: Array(chosen.sorted().dropFirst(start).prefix(50)), to: group.id), on: ready)
+            }
         } fields: {
-            Section { TextField("Search members", text: $query).autocorrectionDisabled() }
-            Section {
-                AsyncContentView(state: people.state, retry: load) { people in
-                    ForEach(people.filter { !present.contains($0.id) && $0.matches(query) }) { member in
-                        ChoiceRow(isChosen: chosen.contains(member.id)) { chosen.formSymmetricDifference([member.id]) } label: {
-                            MemberRow(member: member) {}
-                        }
-                        .accessibilityIdentifier("choose-\(member.id)")
+            MemberChoices(present: present, people: $chosen)
+        }
+    }
+}
+
+/// The workspace's people, and its groups where `groups` takes them, to choose from; those in `present` are left out.
+struct MemberChoices: View {
+    let present: Set<String>
+    @Binding var people: Set<String>
+    /// Set where groups can be chosen too.
+    var groups: Binding<Set<String>>?
+    @Environment(AppSession.self) private var session
+    @State private var allPeople = RemoteValue<[WorkspaceMember]>()
+    @State private var allGroups = RemoteValue<[MemberGroup]>()
+    @State private var query = ""
+
+    var body: some View {
+        Section { TextField(groups == nil ? "Search members" : "Search members and groups", text: $query).autocorrectionDisabled() }
+        if let groups {
+            Section("Groups") {
+                AsyncContentView(state: allGroups.state, layout: .inline(padding: 8), retry: loadGroups) { all in
+                    ForEach(all.filter { !present.contains($0.id) && $0.matches(query) }) { group in
+                        ChoiceRow(isChosen: groups.wrappedValue.contains(group.id)) { groups.wrappedValue.formSymmetricDifference([group.id]) } label: { Text(group.name) }
+                            .accessibilityIdentifier("choose-group-\(group.id)")
                     }
                 }
             }
+            .task { await loadGroups() }
         }
-        .task { await load() }
+        Section("Members") {
+            AsyncContentView(state: allPeople.state, layout: .inline(padding: 8), retry: loadPeople) { all in
+                ForEach(all.filter { !present.contains($0.id) && $0.matches(query) }) { member in
+                    ChoiceRow(isChosen: people.contains(member.id)) { people.formSymmetricDifference([member.id]) } label: {
+                        MemberRow(member: member) {}
+                    }
+                    .accessibilityIdentifier("choose-\(member.id)")
+                }
+            }
+        }
+        .task { await loadPeople() }
     }
 
-    private func load() async {
+    private func loadGroups() async {
         guard let ready = session.ready else { return }
-        await people.load {
+        await allGroups.load {
+            try await Paginated.all { try await session.load(Endpoints.Groups.list(cursor: $0), of: ready) }
+        }
+    }
+
+    private func loadPeople() async {
+        guard let ready = session.ready else { return }
+        await allPeople.load {
             try await Paginated.all { cursor in
                 try await session.load(Endpoints.Workspace.members(PaginationOptions(limit: 100, cursor: cursor)), of: ready)
             }
         }
+    }
+}
+
+private extension MemberGroup {
+    func matches(_ query: String) -> Bool {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        return needle.isEmpty || name.localizedCaseInsensitiveContains(needle)
     }
 }

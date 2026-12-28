@@ -20,6 +20,7 @@ final class PageActionRunner {
     enum Pending: Identifiable {
         case share(PageRef, canEdit: Bool)
         case export(PageRef)
+        case exportSpace(Space)
         case moveToSpace(PageRef)
         case copyToSpace(PageRef)
 
@@ -27,6 +28,7 @@ final class PageActionRunner {
             switch self {
             case .share(let page, _): "share-\(page.id)"
             case .export(let page): "export-\(page.id)"
+            case .exportSpace(let space): "export-\(space.id)"
             case .moveToSpace(let page): "move-\(page.id)"
             case .copyToSpace(let page): "copy-\(page.id)"
             }
@@ -88,18 +90,25 @@ final class PageActionRunner {
     }
 
     func export(_ page: PageRef, format: Endpoints.Pages.ExportFormat, includeChildren: Bool, includeAttachments: Bool) async {
+        await export(Endpoints.Pages.export(pageId: page.id, format: format, includeChildren: includeChildren, includeAttachments: includeAttachments),
+                     fallback: "\(page.displayTitle).\(includeChildren || includeAttachments ? "zip" : format.fileExtension)")
+    }
+
+    func export(_ space: Space, format: Endpoints.Pages.ExportFormat, includeAttachments: Bool) async {
+        await export(Endpoints.Spaces.export(spaceId: space.id, format: format, includeAttachments: includeAttachments), fallback: "\(space.name).zip")
+    }
+
+    /// `fallback`: the file's name where the server's answer has none.
+    private func export(_ endpoint: Endpoint<NoContent>, fallback: String) async {
         guard let server = session.server?.url else { return }
         await run { client in
             // Into a file as it arrives: an export with subpages and attachments can be large.
-            let (file, response) = try await client.download(
-                Endpoints.Pages.export(pageId: page.id, format: format, includeChildren: includeChildren, includeAttachments: includeAttachments)
-            )
+            let (file, response) = try await client.download(endpoint)
             // The sheet was closed as the last byte came: nobody waits for the share sheet any more.
             guard !Task.isCancelled else {
                 try? FileManager.default.removeItem(at: file)
                 throw CancellationError()
             }
-            let fallback = "\(page.displayTitle).\(includeChildren || includeAttachments ? "zip" : format.fileExtension)"
             let name = ContentDisposition.filename(from: response) ?? fallback
             self.shareFile = try TempFile.take(file, server: server, folder: ["exports"], name: name)
         }
@@ -175,7 +184,13 @@ struct PageActionSheets: ViewModifier {
                 case .share(let page, let canEdit):
                     SharePageSheet(page: page, canEdit: canEdit, session: session)
                 case .export(let page):
-                    ExportOptionsSheet(page: page, runner: runner)
+                    ExportOptionsSheet(title: page.displayTitle) {
+                        await runner.export(page, format: $0, includeChildren: $1, includeAttachments: $2)
+                    }
+                case .exportSpace(let space):
+                    ExportOptionsSheet(title: space.name, isSpace: true) { format, _, includeAttachments in
+                        await runner.export(space, format: format, includeAttachments: includeAttachments)
+                    }
                 case .moveToSpace(let page):
                     SpacePickerSheet(title: "Move to Space", excludedSpaceId: page.spaceId) { space in
                         Task { await runner.moveToSpace(page, spaceId: space.id) }
@@ -213,8 +228,10 @@ extension View {
 /// Asks for export format and scope, then shares the file.
 struct ExportOptionsSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let page: PageRef
-    let runner: PageActionRunner
+    let title: String
+    /// A space comes whole, always as a ZIP.
+    var isSpace = false
+    let export: (_ format: Endpoints.Pages.ExportFormat, _ includeChildren: Bool, _ includeAttachments: Bool) async -> Void
     @State private var format: Endpoints.Pages.ExportFormat = .markdown
     @State private var includeChildren = false
     @State private var includeAttachments = false
@@ -230,12 +247,12 @@ struct ExportOptionsSheet: View {
                         Text("Markdown").tag(Endpoints.Pages.ExportFormat.markdown)
                         Text("HTML").tag(Endpoints.Pages.ExportFormat.html)
                     }
-                    Toggle("Include subpages", isOn: $includeChildren)
+                    if !isSpace { Toggle("Include subpages", isOn: $includeChildren) }
                     Toggle("Include attachments", isOn: $includeAttachments)
                 } header: {
-                    Text(page.displayTitle)
+                    Text(title)
                 } footer: {
-                    Text("Subpages and attachments are exported as a ZIP archive.")
+                    Text(isSpace ? "All pages are exported as a ZIP archive." : "Subpages and attachments are exported as a ZIP archive.")
                 }
             }
             .navigationTitle("Export")
@@ -254,7 +271,7 @@ struct ExportOptionsSheet: View {
                     } else {
                         Button("Export") {
                             exporting = Task {
-                                await runner.export(page, format: format, includeChildren: includeChildren, includeAttachments: includeAttachments)
+                                await export(format, includeChildren, includeAttachments)
                                 // A stopped export's sheet is closing already.
                                 if !Task.isCancelled { dismiss() }
                             }

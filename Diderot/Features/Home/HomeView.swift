@@ -13,6 +13,7 @@ struct HomeView: View {
     var search: SearchModel?
     @State private var toast: String?
     @State private var showsNotifications = false
+    @State private var createsSpace = false
     @AppStorage("home.spacesGrid") private var showsGrid = false
 
     var body: some View {
@@ -59,6 +60,12 @@ struct HomeView: View {
             await notifications.refreshUnreadCount()
         }
         .toast($toast)
+        .linkSheet(isPresented: $createsSpace) {
+            SpaceSheet(space: nil) { created in
+                Task { await spaces.load() }
+                navigation.path.append(SpaceRoute(spaceId: created.id))
+            }
+        }
         // MainTabView starts the first load; a failed one retries when Home reappears.
         .task { if case .failed = spaces.state { await spaces.load() } }
         #if DEBUG
@@ -110,6 +117,12 @@ struct HomeView: View {
                         .background(.themeFill, in: Capsule())
                 }
                 Spacer()
+                if session.ready?.managesWorkspace == true {
+                    Button("New Space", systemImage: "plus") { createsSpace = true }
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: 32, minHeight: 32)
+                        .accessibilityIdentifier("space-create")
+                }
                 Picker("Layout", selection: $showsGrid) {
                     Image(systemName: "rectangle.grid.1x2").tag(false)
                     Image(systemName: "square.grid.2x2").tag(true)
@@ -157,6 +170,9 @@ private struct SpaceActions: View {
 
     var body: some View {
         let isFavorite = favorites.isFavorite(spaceId: space.id)
+        NavigationLink(value: SpaceSettingsRoute(spaceId: space.id)) {
+            Label("Space Settings", systemImage: "gearshape")
+        }
         Button(isFavorite ? "Remove from Favorites" : "Add to Favorites", systemImage: isFavorite ? "star.fill" : "star") {
             Task { await favorites.toggleSpace(space.id) }
         }

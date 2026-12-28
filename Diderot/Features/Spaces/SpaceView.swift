@@ -28,15 +28,16 @@ struct SpaceView: View {
         self._search = State(initialValue: SearchModel(spaceId: space.id))
     }
 
+    /// The settings may have changed it since the list was loaded.
+    private var shown: Space { info ?? space }
     private var canEdit: Bool { space.membership?.canEditPages ?? false }
-    private var exportOffReason: String? { ExportPolicy.offReason(workspace: session.ready?.currentUser.workspace, space: space) }
+    private var exportOffReason: String? { ExportPolicy.offReason(workspace: session.ready?.currentUser.workspace, space: shown) }
     /// Templates need the Enterprise feature; without it the web shows them disabled, the app not at all.
     private var offersTemplates: Bool { session.ready?.entitlements.has("templates") == true }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                let shown = info ?? space
                 if shown.isArchived {
                     ArchivedSpaceNotice(space: shown, restore: shown.role == .admin ? { await restore() } : nil)
                 }
@@ -68,7 +69,7 @@ struct SpaceView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(.themeGround)
-        .navigationTitle(space.name)
+        .navigationTitle(shown.name)
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -78,6 +79,10 @@ struct SpaceView: View {
                     }
                     .accessibilityIdentifier("space-trash")
                 }
+                NavigationLink(value: SpaceSettingsRoute(spaceId: space.id)) {
+                    Label("Space Settings", systemImage: "gearshape")
+                }
+                .accessibilityIdentifier("space-settings")
                 WorkspaceMenu()
             }
         }
@@ -145,12 +150,12 @@ struct SpaceView: View {
         @Bindable var search = search
         return VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
-                SpaceLogoView(space: space, baseURL: session.server?.url, size: 60)
+                SpaceLogoView(space: shown, baseURL: session.server?.url, size: 60)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(space.name)
+                    Text(shown.name)
                         .font(.title2.weight(.bold))
                         .lineLimit(2)
-                    if let description = space.description, !description.isEmpty {
+                    if let description = shown.description, !description.isEmpty {
                         Text(description)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -160,7 +165,7 @@ struct SpaceView: View {
                         if let role = space.role {
                             Chip(text: String(localized: role.title), symbol: "person.badge.key")
                         }
-                        if let count = space.memberCount {
+                        if let count = shown.memberCount ?? space.memberCount {
                             Chip(text: String(localized: "\(count) members"), symbol: "person.2")
                         }
                     }
@@ -496,7 +501,7 @@ private struct TreeRow: View {
 }
 
 /// Attaches the action dialogs only once the runner exists.
-private struct OptionalPageActionSheets: ViewModifier {
+struct OptionalPageActionSheets: ViewModifier {
     let runner: PageActionRunner?
 
     func body(content: Content) -> some View {

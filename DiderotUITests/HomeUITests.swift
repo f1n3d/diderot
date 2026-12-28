@@ -547,6 +547,77 @@ import XCTest
         XCTAssertEqual(sharing.value as? String, "1", "Public sharing went off unasked")
     }
 
+    /// An admin makes a space, gives someone access and turns its export off, then deletes it: first to the deleted spaces,
+    /// then for good, which asks for its name.
+    func test139_SpaceFromStartToEnd() throws {
+        let stamp = try XCTUnwrap(environment["DOCMOST_STAMP"])
+        let app = launchHome()
+        let create = app.buttons["space-create"]
+        XCTAssertTrue(create.appears(within: 20), "An admin can't make a space")
+        create.tap()
+        let name = app.textFields["space-name-field"]
+        XCTAssertTrue(name.appears(within: 5), "The new space asks for no name")
+        name.tap()
+        name.typeText("Bereich \(stamp)")
+        XCTAssertEqual(app.textFields["space-slug"].value as? String, "bereich-\(stamp)", "The address doesn't follow the name")
+        app.buttons["change-save"].tap()
+        let settings = app.buttons["space-settings"]
+        XCTAssertTrue(settings.appears(within: 15), "The new space doesn't open")
+        settings.tap()
+
+        let members = app.buttons["space-members"]
+        XCTAssertTrue(members.appears(within: 10), "The settings don't open")
+        members.tap()
+        let add = app.buttons["space-members-add"]
+        XCTAssertTrue(add.appears(within: 10), "The space's admin can't add anyone")
+        add.tap()
+        let person = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'choose-' AND NOT identifier BEGINSWITH 'choose-group-'")).firstMatch
+        XCTAssertTrue(person.appears(within: 10), "Nobody to add")
+        person.tap()
+        snapshot(app, "139-add")
+        app.buttons["change-save"].tap()
+        let more = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'space-member-more-'"))
+        XCTAssertTrue(more.element(boundBy: 1).appears(within: 10), "The added person isn't listed")
+        snapshot(app, "139-members")
+        backButton(app).tap()
+
+        // A server without the license feature has no such switch.
+        let export = app.switches["space-disableExport"]
+        XCTAssertTrue(app.buttons["space-home"].appears(within: 5))
+        if export.exists {
+            flip(export)
+            XCTAssertTrue(app.buttons["space-export"].goes(within: 10), "Export stays although it is off")
+        }
+        snapshot(app, "139-settings")
+        app.swipeUp()
+        app.buttons["space-delete"].tap()
+        let delete = button(app, labels: ["Delete", "Löschen"])
+        XCTAssertTrue(delete.appears(within: 5), "The space goes without a question")
+        snapshot(app, "139-question")
+        delete.tap()
+        XCTAssertTrue(create.appears(within: 10), "Deleting doesn't lead back to the spaces")
+
+        openFromWorkspaceMenu(app, ["Workspace Settings", "Workspace-Einstellungen"])
+        let deleted = button(app, labels: ["Deleted Spaces", "Gelöschte Bereiche"])
+        for _ in 0..<3 where !(deleted.appears(within: 3) && deleted.isHittable) { app.swipeUp() }
+        deleted.tap()
+        let entry = app.buttons["deleted-space-more-bereich-\(stamp)"]
+        XCTAssertTrue(entry.appears(within: 10), "The space isn't among the deleted ones")
+        entry.tap()
+        button(app, labels: ["Delete Permanently…", "Endgültig löschen …"]).tap()
+        let typed = app.alerts.textFields.firstMatch
+        XCTAssertTrue(typed.appears(within: 5), "Deleting for good doesn't ask for the name")
+        let forGood = button(app, labels: ["Delete Permanently", "Endgültig löschen"])
+        XCTAssertFalse(forGood.isEnabled, "It goes for good without its name")
+        typed.tap()
+        typed.typeText("Bereich \(stamp)")
+        snapshot(app, "139-for-good")
+        forGood.tap()
+        // The alert moves up as the keyboard comes; a tap during that move misses the button.
+        if !typed.goes(within: 3) { forGood.tap() }
+        XCTAssertTrue(entry.goes(within: 10), "The space stays")
+    }
+
     /// The workspace menu's item; the menu may still be animating at the first tap.
     private func openFromWorkspaceMenu(_ app: XCUIApplication, _ labels: [String]) {
         let menu = app.buttons["workspace-menu"]

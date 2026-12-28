@@ -1738,6 +1738,40 @@
         }
       }
     },
+    "Access given another way, through a group or directly, stays.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriff auf anderem Weg, über eine Gruppe oder direkt, bleibt bestehen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El acceso concedido de otra forma, por un grupo o directamente, se mantiene."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’accès accordé autrement, par un groupe ou directement, reste."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’accesso concesso in altro modo, tramite un gruppo o direttamente, resta."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp przyznany inaczej, przez grupę lub bezpośrednio, pozostaje."
+          }
+        }
+      }
+    },
     "Account": {
       "localizations": {
         "de": {
@@ -2452,6 +2486,40 @@
         }
       }
     },
+    "Address": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dirección"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indirizzo"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adres"
+          }
+        }
+      }
+    },
     "Admin": {
       "localizations": {
         "de": {
@@ -2792,6 +2860,40 @@
         }
       }
     },
+    "All pages are exported as a ZIP archive.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Seiten werden als ZIP-Archiv exportiert."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todas las páginas se exportan en un archivo ZIP."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toutes les pages sont exportées dans une archive ZIP."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutte le pagine vengono esportate in un archivio ZIP."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wszystkie strony są eksportowane jako archiwum ZIP."
+          }
+        }
+      }
+    },
     "All Templates": {
       "localizations": {
         "de": {
@@ -3128,6 +3230,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zatwierdzona"
+          }
+        }
+      }
+    },
+    "Archive Space": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich archivieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivar espacio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archiver l’espace"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivia spazio"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zarchiwizuj przestrzeń"
           }
         }
       }
@@ -7322,6 +7458,40 @@
         }
       }
     },
+    "Delete Permanently…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endgültig löschen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar definitivamente…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer définitivement…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina definitivamente…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń trwale…"
+          }
+        }
+      }
+    },
     "Delete quote": {
       "localizations": {
         "de": {
@@ -7352,6 +7522,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usuń cytat"
+          }
+        }
+      }
+    },
+    "Delete Space…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich löschen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar espacio…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Supprimer l’espace…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elimina spazio…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń przestrzeń…"
           }
         }
       }
@@ -8208,6 +8412,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usunięto %2$@ przez: %1$@"
+          }
+        }
+      }
+    },
+    "Deleted Spaces": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelöschte Bereiche"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espacios eliminados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espaces supprimés"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spazi eliminati"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunięte przestrzenie"
           }
         }
       }
@@ -10800,6 +11038,40 @@
         }
       }
     },
+    "Every public link in this space stops working for good. Turning it on again doesn't bring them back.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle öffentlichen Links in diesem Bereich funktionieren dann endgültig nicht mehr. Erneutes Einschalten bringt sie nicht zurück."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos los enlaces públicos de este espacio dejarán de funcionar definitivamente. Volver a activarlo no los recupera."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les liens publics de cet espace cesseront définitivement de fonctionner. Réactiver le partage ne les rétablit pas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tutti i link pubblici di questo spazio smetteranno di funzionare per sempre. Riattivando la condivisione non tornano."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wszystkie publiczne linki w tej przestrzeni przestaną działać na stałe. Ponowne włączenie ich nie przywróci."
+          }
+        }
+      }
+    },
     "Excalidraw (Whiteboard)": {
       "localizations": {
         "de": {
@@ -11174,6 +11446,40 @@
         }
       }
     },
+    "Export Pages": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seiten exportieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar páginas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporter des pages"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esporta pagine"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eksport stron"
+          }
+        }
+      }
+    },
     "Export Pages and Spaces": {
       "localizations": {
         "de": {
@@ -11204,6 +11510,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eksport stron i przestrzeni"
+          }
+        }
+      }
+    },
+    "Export Space…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich exportieren …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exportar espacio…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exporter l’espace…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esporta spazio…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eksportuj przestrzeń…"
           }
         }
       }
@@ -14216,6 +14556,74 @@
         }
       }
     },
+    "Letters, digits, hyphens and underscores.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buchstaben, Ziffern, Binde- und Unterstriche."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letras, cifras, guiones y guiones bajos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lettres, chiffres, tirets et tirets bas."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lettere, cifre, trattini e trattini bassi."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Litery, cyfry, łączniki i podkreślenia."
+          }
+        }
+      }
+    },
+    "Letters, digits, hyphens and underscores. Links to the space with the old address stop working.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buchstaben, Ziffern, Binde- und Unterstriche. Links zum Bereich mit der alten Adresse funktionieren dann nicht mehr."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letras, cifras, guiones y guiones bajos. Los enlaces al espacio con la dirección anterior dejarán de funcionar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lettres, chiffres, tirets et tirets bas. Les liens vers l’espace avec l’ancienne adresse cesseront de fonctionner."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lettere, cifre, trattini e trattini bassi. I link allo spazio con il vecchio indirizzo smetteranno di funzionare."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Litery, cyfry, łączniki i podkreślenia. Linki do przestrzeni ze starym adresem przestaną działać."
+          }
+        }
+      }
+    },
     "Licenses": {
       "localizations": {
         "de": {
@@ -16233,6 +16641,40 @@
         }
       }
     },
+    "Name of the space": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des Bereichs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre del espacio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nom de l’espace"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nome dello spazio"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa przestrzeni"
+          }
+        }
+      }
+    },
     "Nested too deeply to show": {
       "localizations": {
         "de": {
@@ -16539,6 +16981,40 @@
         }
       }
     },
+    "New Space": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Bereich"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo espacio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvel espace"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuovo spazio"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nowa przestrzeń"
+          }
+        }
+      }
+    },
     "New Subpage": {
       "localizations": {
         "de": {
@@ -16807,6 +17283,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Na tej stronie nie ma jeszcze załączników."
+          }
+        }
+      }
+    },
+    "No deleted spaces": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine gelöschten Bereiche"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay espacios eliminados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun espace supprimé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuno spazio eliminato"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak usuniętych przestrzeni"
           }
         }
       }
@@ -17657,6 +18167,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Brak widoków"
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ninguna"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessuna"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brak"
           }
         }
       }
@@ -21845,6 +22389,74 @@
         }
       }
     },
+    "Remove from Space…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus dem Bereich entfernen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar del espacio…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer de l’espace…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi dallo spazio…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń z przestrzeni…"
+          }
+        }
+      }
+    },
+    "Remove Home Page": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startseite entfernen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar página de inicio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer la page d’accueil"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimuovi pagina iniziale"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń stronę główną"
+          }
+        }
+      }
+    },
     "Remove Link": {
       "localizations": {
         "de": {
@@ -23065,6 +23677,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zapisano. Aplikacja pokaże to, gdy znów połączy się z serwerem."
+          }
+        }
+      }
+    },
+    "Search members and groups": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitglieder und Gruppen suchen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar miembros y grupos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher des membres et des groupes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca membri e gruppi"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szukaj członków i grup"
           }
         }
       }
@@ -25660,6 +26306,74 @@
         }
       }
     },
+    "Space archived": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich archiviert"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espacio archivado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espace archivé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spazio archiviato"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zarchiwizowano przestrzeń"
+          }
+        }
+      }
+    },
+    "Space deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich gelöscht"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espacio eliminado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espace supprimé"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spazio eliminato"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usunięto przestrzeń"
+          }
+        }
+      }
+    },
     "Space restored": {
       "localizations": {
         "de": {
@@ -25690,6 +26404,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Przywrócono przestrzeń"
+          }
+        }
+      }
+    },
+    "Space Settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereichseinstellungen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes del espacio"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réglages de l’espace"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni dello spazio"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ustawienia przestrzeni"
           }
         }
       }
@@ -27768,6 +28516,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sesja logowania wygasła. Zaloguj się ponownie."
+          }
+        }
+      }
+    },
+    "The space and its pages disappear for everyone. The workspace's admins can restore it from the deleted spaces.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Bereich und seine Seiten verschwinden für alle. Die Admins des Workspace können ihn aus den gelöschten Bereichen wiederherstellen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El espacio y sus páginas desaparecen para todos. Los administradores del espacio de trabajo pueden restaurarlo desde los espacios eliminados."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’espace et ses pages disparaissent pour tout le monde. Les administrateurs de l’espace de travail peuvent le restaurer depuis les espaces supprimés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo spazio e le sue pagine spariscono per tutti. Gli amministratori dell’area di lavoro possono ripristinarlo dagli spazi eliminati."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeń i jej strony znikną dla wszystkich. Administratorzy obszaru roboczego mogą ją przywrócić z usuniętych przestrzeni."
+          }
+        }
+      }
+    },
+    "The space, its pages and its files are deleted for good. Type its name to go on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Bereich, seine Seiten und Dateien werden endgültig gelöscht. Gib zum Fortfahren den Namen ein."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El espacio, sus páginas y sus archivos se eliminan definitivamente. Escribe su nombre para continuar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’espace, ses pages et ses fichiers sont supprimés définitivement. Saisissez son nom pour continuer."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo spazio, le sue pagine e i suoi file vengono eliminati per sempre. Scrivi il nome per continuare."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Przestrzeń, jej strony i pliki zostaną trwale usunięte. Wpisz jej nazwę, aby kontynuować."
           }
         }
       }
@@ -31074,6 +31890,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Widok"
+          }
+        }
+      }
+    },
+    "Viewers May Comment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lesende dürfen kommentieren"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los lectores pueden comentar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les lecteurs peuvent commenter"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chi legge può commentare"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Czytelnicy mogą komentować"
           }
         }
       }
