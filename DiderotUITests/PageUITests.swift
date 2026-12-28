@@ -1074,6 +1074,50 @@ import XCTest
         XCTAssertTrue(element(app, "page-title").isHittable, "The page isn't back after the presentation")
     }
 
+    /// "Share…" makes the page public on the web: the switch shows its link, off asks first and takes the link away, and on
+    /// again it includes the subpages. The server check expects that share, reads the page signed out and ends the share.
+    func test134_SharePublicly() {
+        let app = launchPage()
+        app.buttons["page-more"].tap()
+        let item = button(app, labels: ["Share…", "Teilen …"])
+        XCTAssertTrue(item.appears(within: 5), "“Share…” missing from the menu")
+        item.tap()
+        let isPublic = app.switches["share-public"], subpages = app.switches["share-subpages"], copy = app.buttons["share-copy"]
+        XCTAssertTrue(isPublic.appears(within: 15), "The sheet doesn't say whether the page is public")
+        XCTAssertTrue(app.buttons["share-members"].exists, "The members' link is missing")
+        XCTAssertEqual(isPublic.value as? String, "0", "The new page is public")
+        XCTAssertFalse(copy.exists, "A page that isn't public has a public link")
+
+        flip(isPublic)
+        XCTAssertTrue(copy.appears(within: 15), "The public page shows no link")
+        XCTAssertEqual(subpages.value as? String, "0", "Subpages are public unasked")
+        snapshot(app, "134-public")
+
+        flip(isPublic)
+        let stop = button(app, labels: ["Stop Sharing", "Nicht mehr teilen"])
+        XCTAssertTrue(stop.appears(within: 5), "Turning it off doesn't ask")
+        snapshot(app, "134-stop")
+        stop.tap()
+        XCTAssertTrue(copy.goes(within: 15), "The link stays after sharing stopped")
+        XCTAssertEqual(isPublic.value as? String, "0", "The page is still public")
+
+        flip(isPublic)
+        XCTAssertTrue(copy.appears(within: 15), "The page can't be shared again")
+        flip(subpages)
+        wait(for: [expectation(for: NSPredicate(format: "value == '1' AND enabled == true"), evaluatedWith: subpages)], timeout: 15)
+        copy.tap()
+        // The toast is a button: with VoiceOver it stays until a double-tap dismisses it.
+        XCTAssertTrue(button(app, labels: ["Link copied", "Link kopiert"]).appears(within: 5), "“Copy Link” says nothing")
+        button(app, labels: ["Done", "Fertig"]).tap()
+        XCTAssertTrue(copy.goes(within: 5), "The sheet doesn't close")
+    }
+
+    /// Taps a form's switch: its element is the whole row, whose middle turns nothing.
+    private func flip(_ toggle: XCUIElement) {
+        let knob = toggle.switches.firstMatch
+        (knob.exists ? knob : toggle).tap()
+    }
+
     /// The page's files, as the web lists them (Docmost 0.96): the script uploads "Anhang<stamp>.txt" to the test page;
     /// the list finds it by name and opens it in Quick Look. From Docmost 0.97 on a space admin deletes it with a swipe
     /// and the server check expects it gone; 0.96 can't delete files, so the swipe offers nothing.

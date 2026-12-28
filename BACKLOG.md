@@ -164,6 +164,13 @@ Supported since December 3, 2026: the engine knows its format (link previews, se
 - An embed's `widthPercent` changes nothing: the app shows embeds as cards that open in the browser.
 - Where the app doesn't know the server's version, a page is read by its child order only if it holds one when it opens (`holdsChildOrder`): a first column moved on the web while the page is open shows once it opens again. Such a page also keeps the editor extensions of an older server (`pageExtensions`: an empty last paragraph, no ids for diagrams). Both need an unknown version, which is rare (code review, December 15, 2026).
 
+## Public sharing
+
+"Share…" makes a page public since December 28, 2026 (seen alike on Docmost 0.96, 0.97 and 0.98.2). Left out:
+
+- A list of every shared page (`shares`), and a mark on a page that is public: `pages/info` doesn't say it, so each page opened would take another request.
+- Databases: the server shares them, but their public page shows only the title (0.98.2), so they keep "Share Link" with the members' link.
+
 ## Presentation mode
 
 - A presenter view for an external display: the slides on the TV, controls and the next slide on the iPhone (decided on October 26, 2026, for later). Today iOS mirrors the screen.

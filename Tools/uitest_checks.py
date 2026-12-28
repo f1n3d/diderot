@@ -16,7 +16,7 @@ import re
 import sys
 import traceback
 
-from dev_api import session
+from dev_api import Api, ApiError, session
 
 # The tests the run selected (ONLY, also set by AREA): a class ("HomeUITests") or one of its tests
 # ("TypingUITests/test16_ExitListKeepsKeyboard"). None selected: the whole suite ran.
@@ -395,6 +395,25 @@ def attachments(run):
     if at_least(run.version, 0, 97):
         left = run.call("pages/attachments", {"pageId": run.page, "query": "Anhang" + run.stamp, "limit": 10})["items"]
         yield "PageUITests/test77_PageAttachments", f"Attachments: Anhang{run.stamp}.txt deleted from the list", not left
+
+
+@check
+def shared(run):
+    """Public sharing (PageUITests test134): the test page's share, with subpages and not for search engines, and the page read
+    signed out. Ends the share."""
+    test = "PageUITests/test134_SharePublicly"
+    if not ran(test):
+        return
+    share = run.call("shares/for-page", {"pageId": run.page}) or {}
+    yield (test, "Sharing: the test page is public with its subpages, not for search engines",
+           share.get("pageId") == run.page and share.get("includeSubPages") is True and share.get("searchIndexing") is False)
+    try:
+        public = Api().call("shares/page-info", {"pageId": run.page})["page"]["id"] == run.page
+    except ApiError:
+        public = False
+    yield test, "Sharing: the page opens signed out", public
+    if share.get("id"):
+        run.call("shares/delete", {"shareId": share["id"]})
 
 
 @check
