@@ -69,11 +69,11 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > SHARE PAGES PUBLICLY
 > • "Share…" in a page's menu makes it public on the web: anyone with the link can read it without signing in
 > • You choose whether its subpages are included and whether search engines may list it
-> • A "Public" badge shows which pages are public, and "Shared Pages" in the workspace menu lists them all
+> • A "Public" badge shows which pages are public, and "Shared Pages" in the workspace menu lists everything that was shared
 > • Stop sharing whenever you like: the link stops working at once
 >
 > FRENCH, ITALIAN, POLISH AND SPANISH
-> • The app follows your device's language; to pick another, open iOS Settings > Apps > Diderot > Language
+> • The app follows your device's language; with several languages set up on the device, pick another in iOS Settings > Apps > Diderot > Language
 >
 > THE "/" MENU
 > • Type a block's name in full, and that block comes first; accents can be left out
@@ -151,11 +151,11 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > SEITEN ÖFFENTLICH TEILEN
 > • „Teilen …“ im Menü einer Seite macht sie öffentlich im Web: Jeder mit dem Link kann sie ohne Anmeldung lesen
 > • Du wählst, ob Unterseiten dazugehören und ob Suchmaschinen sie finden dürfen
-> • Das Schild „Öffentlich“ zeigt, welche Seiten öffentlich sind, und „Geteilte Seiten“ im Workspace-Menü listet sie alle auf
+> • Das Schild „Öffentlich“ zeigt, welche Seiten öffentlich sind, und „Geteilte Seiten“ im Workspace-Menü listet alle Freigaben auf
 > • Du kannst das Teilen jederzeit beenden: Der Link funktioniert dann sofort nicht mehr
 >
 > FRANZÖSISCH, ITALIENISCH, POLNISCH UND SPANISCH
-> • Die App richtet sich nach der Sprache deines Geräts; eine andere wählst du unter iOS-Einstellungen > Apps > Diderot > Sprache
+> • Die App richtet sich nach der Sprache deines Geräts; sind dort mehrere Sprachen eingerichtet, wählst du eine andere unter iOS-Einstellungen > Apps > Diderot > Sprache
 >
 > DAS „/“-MENÜ
 > • Tippe den ganzen Namen eines Blocks, und dieser Block steht zuerst; Akzente kannst du weglassen
