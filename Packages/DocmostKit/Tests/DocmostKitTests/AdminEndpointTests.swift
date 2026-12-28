@@ -50,6 +50,9 @@ struct AdminEndpointTests {
             {"id": "w1", "name": "Docs", "enforceMfa": true, "trashRetentionDays": 60, "settings": {"ai": {"chat": true, "mcp": false}, "api": {"restrictToAdmins": true}}}
             """#)
         #expect(WorkspaceSwitch.allCases.filter(workspace.isOn) == [.enforceMfa, .restrictApiToAdmins, .aiChat] && workspace.trashRetentionDays == 60)
+        #expect(try body(of: Endpoints.Workspace.update(.enforceMfa, isOn: true)) == ["enforceMfa": true])
+        #expect(try body(of: Endpoints.Workspace.update(.mcpEnabled, isOn: false)) == ["mcpEnabled": false])
+        #expect(try body(of: Endpoints.Workspace.update(trashRetentionDays: 60)) == ["trashRetentionDays": 60])
     }
 
     private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws -> Value {
