@@ -89,6 +89,8 @@ struct PageView: View {
     @State private var presentation: Presentation?
     @State private var showsAttachments = false
     @State private var showsShare = false
+    /// Whether the page's public link opens, its own or that of a page above it (`PageSharing`); false until known.
+    @State private var isPublic = false
     @State private var confirmsTrash = false
     @State private var showsPhotoPicker = false
     @State private var photoItems: [PhotosPickerItem] = []
@@ -280,7 +282,7 @@ struct PageView: View {
         .linkSheet(isPresented: $showsArrange) {
             if let model { ArrangeSheet(model: model) }
         }
-        .linkSheet(isPresented: $showsShare) {
+        .linkSheet(isPresented: $showsShare, onDismiss: { Task { await checkPublic() } }) {
             if let page = state.value { SharePageSheet(page: PageRef(page), canEdit: page.canEdit, session: session) }
         }
         .linkSheet(isPresented: $showsAttachments) {
@@ -720,6 +722,12 @@ struct PageView: View {
                         .accessibilityHint("The page people see when they open this space.")
                         .accessibilityIdentifier("page-home-badge")
                 }
+                if isPublic {
+                    Button { showsShare = true } label: { Chip(text: String(localized: "Public"), symbol: "globe") }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Anyone with the link can read a public page without signing in.")
+                        .accessibilityIdentifier("page-public-badge")
+                }
                 if let editor = page.lastUpdatedBy?.name ?? page.creator?.name {
                     Text(editor)
                 }
@@ -876,6 +884,15 @@ struct PageView: View {
         verification = new
     }
 
+    /// Asks whether the page is public, as the web does for each page it opens: `pages/info` doesn't say it.
+    private func checkPublic() async {
+        guard let page = state.value, page.isBase != true, !page.isInTrash else { return isPublic = false }
+        let sharing = PageSharing(page: PageRef(page), session: session)
+        await sharing.load()
+        // Without an answer the badge stays as it was.
+        if sharing.state.value != nil { isPublic = sharing.publicURL != nil }
+    }
+
     /// Asks the server for the page's verification. Only the first answer since the page opened can pause editing: one
     /// that doesn't come later keeps the last, as on the web.
     private func checkVerification(of page: Page, with loader: PageLoader) async {
@@ -1018,6 +1035,7 @@ struct PageView: View {
             space = info
             if let page = state.value { model?.canComment = canComment(on: page) }
         }
+        await checkPublic()
     }
 
     /// Applies page data; builds a new model unless the current one has an engine and the page stays editable.

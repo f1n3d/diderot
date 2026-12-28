@@ -417,6 +417,15 @@ def shared(run):
 
 
 @check
+def share_ended(run):
+    """The list of shared pages (HomeUITests test135): the share of "Geteilt<stamp>" ended there."""
+    test = "HomeUITests/test135_SharedPages"
+    if ran(test):
+        left = [share["page"]["title"] for share in run.call("shares", {"limit": 100})["items"]]
+        yield test, f"Sharing: Geteilt{run.stamp} isn't public any more", "Geteilt" + run.stamp not in left
+
+
+@check
 def inserted(run):
     """Inserting via "/" and "+" (SlashMenuUITests test34–39): expects the nodes the web editor creates. Afterwards
     deletes the databases the tests created."""

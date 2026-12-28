@@ -164,6 +164,7 @@ struct MainTabView: View {
                     switch route {
                     case .recent: RecentPagesView()
                     case .members: WorkspaceMembersView()
+                    case .shared: SharedPagesView()
                     case .profile: ProfileView()
                     }
                 }
@@ -202,7 +203,7 @@ struct MainTabView: View {
 
 /// Destinations of every tab's stack that have no model of their own.
 enum HomeRoute: Hashable {
-    case recent, members, profile
+    case recent, members, shared, profile
 }
 
 /// Offline notice in the tab bar accessory; short while the scrolled-down tab bar shows it beside its button.

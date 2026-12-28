@@ -406,6 +406,37 @@ import XCTest
         XCTAssertTrue(app.textFields["space-search"].appears(within: 20), "A space on the profile doesn't open")
     }
 
+    /// Every public page in one list, as in the web's settings: "Geteilt<stamp>", which the script shares, opens from
+    /// there with its "Public" badge, and its share ends from there.
+    func test135_SharedPages() {
+        let app = launchHome()
+        let menu = app.buttons["workspace-menu"]
+        XCTAssertTrue(menu.appears(within: 20), "Workspace menu missing")
+        let item = button(app, labels: ["Shared Pages", "Geteilte Seiten"])
+        for _ in 0..<3 where !item.exists {
+            menu.tap()
+            _ = item.appears(within: 3)
+        }
+        item.tap()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'shared-' AND label CONTAINS %@", "Geteilt\(stamp)")).firstMatch
+        XCTAssertTrue(row.appears(within: 15), "The shared page is missing from the list")
+        let more = app.buttons["shared-more-" + row.identifier.dropFirst("shared-".count)]
+        snapshot(app, "135-list")
+        row.tap()
+        XCTAssertTrue(app.buttons["page-public-badge"].appears(within: 20), "The public page has no “Public” badge")
+        snapshot(app, "135-badge")
+        backButton(app).tap()
+        XCTAssertTrue(more.appears(within: 10), "“Back” from the page doesn't return to the list")
+        more.tap()
+        let stop = button(app, labels: ["Stop Sharing", "Nicht mehr teilen"])
+        XCTAssertTrue(stop.appears(within: 5), "The list can't end a share")
+        stop.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label IN %@", ["Stop sharing this page publicly?", "Diese Seite nicht mehr öffentlich teilen?"])).firstMatch.appears(within: 5),
+                      "Ending a share doesn't ask")
+        stop.tap()
+        XCTAssertTrue(row.goes(within: 15), "The page stays in the list after its share ended")
+    }
+
     /// Members open their profile: the admin's own lists the test page, which opens from there and leads back to the
     /// profile; Test-Kollegin's shows her email and the test space, which both share (the script adds her to it).
     func test112_MemberOpensProfile() throws {
