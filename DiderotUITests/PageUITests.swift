@@ -440,7 +440,9 @@ import XCTest
     /// Comments button at the top: write, edit, resolve, reopen and delete a page comment. Then comment on a selected
     /// word via the selection menu (the script checks it and its mark); tapping the marked text opens the comment.
     func test33_Comments() {
-        let app = launchPage()
+        // "Show on Page" keeps the passage in sight for a while; the paragraph tapped below comes while it does.
+        let app = launch(openPage: true, extraEnvironment: ["DOCMOST_DEBUG_PASSAGE_SECONDS": "20"])
+        waitForSync(app)
         let commentsButton = app.buttons["page-comments"]
         XCTAssertTrue(commentsButton.appears(within: 10), "Comments button missing")
         commentsButton.tap()

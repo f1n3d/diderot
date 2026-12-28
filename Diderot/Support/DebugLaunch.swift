@@ -17,6 +17,9 @@ nonisolated enum DebugLaunch {
     /// Find's first jump to a block not yet built isn't made, as when the page loses it (`KeyboardCentering.jump`): a UI
     /// test then sees whether the page asks again (test108).
     static var losesFindJump: Bool { value("DOCMOST_DEBUG_LOSE_FIND_JUMP") == "1" }
+    /// A comment's passage is shown for this long instead of `PageFind.passageDuration`: a UI test then taps a block
+    /// while it surely still is (test33).
+    static var passageSeconds: Double? { value("DOCMOST_DEBUG_PASSAGE_SECONDS").flatMap(Double.init) }
     /// Text edited in its block, as with VoiceOver (which doesn't run in the simulator), for UI tests.
     static var editsInBlock: Bool { value("DOCMOST_DEBUG_IN_BLOCK") == "1" }
     /// Start route: `search`, `favorites`, `recent` (MainTabView), `notifications` (HomeView); together with

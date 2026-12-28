@@ -75,6 +75,10 @@ struct TreeDragModifier: ViewModifier {
                     pageId: page.id, spaceId: spaceId, height: { height }, showsSubpages: { showsSubpages },
                     accepts: accepts, zone: { zone = $0 }, hovering: hovering, perform: onDrop
                 ))
+                .onDropCancelled {
+                    zone = nil
+                    hovering(false)
+                }
         } else {
             content
         }
