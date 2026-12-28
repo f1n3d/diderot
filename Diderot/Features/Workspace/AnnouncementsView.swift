@@ -134,23 +134,39 @@ private struct AnnouncementOverlap: LocalizedError {
     }
 }
 
+extension AnnouncementDraft {
+    /// An end comes after the start, and a new one after now: an announcement that has run for days would end at once.
+    /// `before`: the end it had, which may have passed.
+    nonisolated func hasValidEnd(before: Date?, now: Date = .now) -> Bool {
+        guard let endsAt else { return true }
+        return endsAt > (startsAt ?? now) && (endsAt == before || endsAt > now)
+    }
+}
+
 /// Writes an announcement, or changes one.
 private struct AnnouncementSheet: View {
     let announcement: Announcement?
+    /// What a link to a path leads to.
+    let serverURL: URL?
     @Environment(AppSession.self) private var session
     @State private var draft: AnnouncementDraft
     @State private var text: AttributedString
+    /// The message as it was. Saved without an edit it stays as the server has it: another one would show again to those
+    /// who dismissed it.
+    private let unchanged: JSONValue
     @State private var overlaps = false
 
     /// The type's color on the web.
     private static let colors = ["info": "blue", "success": "green", "warning": "yellow", "critical": "red", "neutral": "gray"]
     private static let textLimit = 500
 
-    /// `serverURL`: what a link to a path leads to.
     init(announcement: Announcement?, serverURL: URL?) {
         self.announcement = announcement
+        self.serverURL = serverURL
+        let text = AnnouncementStyle.text(announcement?.content, serverURL: serverURL, underlinesLinks: false)
+        unchanged = AnnouncementStyle.content(of: text, serverURL: serverURL)
         _draft = State(initialValue: announcement.map(AnnouncementDraft.init) ?? AnnouncementDraft())
-        _text = State(initialValue: AnnouncementStyle.text(announcement?.content, serverURL: serverURL, underlinesLinks: false))
+        _text = State(initialValue: text)
     }
 
     private var message: String { String(text.characters).trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -158,7 +174,7 @@ private struct AnnouncementSheet: View {
     private var isComplete: Bool {
         !draft.title.trimmingCharacters(in: .whitespaces).isEmpty && draft.title.count <= 100
             && !message.isEmpty && message.count <= Self.textLimit
-            && (draft.endsAt.map { $0 > (draft.startsAt ?? .now) } ?? true)
+            && draft.hasValidEnd(before: announcement?.endsAt)
     }
 
     var body: some View {
@@ -170,7 +186,7 @@ private struct AnnouncementSheet: View {
                 Text("The title shows only in the list of announcements.")
             }
             Section("Message") {
-                AnnouncementTextField(text: $text)
+                AnnouncementTextField(text: $text, serverURL: serverURL)
                 if message.count > Self.textLimit {
                     Text("At most \(Self.textLimit) characters.").font(.caption).foregroundStyle(.red)
                 }
@@ -203,13 +219,18 @@ private struct AnnouncementSheet: View {
             } footer: {
                 if overlaps { Text("The announcement that starts later then ends the other one.") }
             }
+            // Agreed to for one announcement, at other times it may be another's place.
+            .onChange(of: [draft.startsAt, draft.endsAt]) {
+                overlaps = false
+                draft.replace = false
+            }
         }
     }
 
     @ViewBuilder
     private func time(_ title: LocalizedStringKey, _ date: Binding<Date?>, after seconds: TimeInterval) -> some View {
         Toggle(title, isOn: Binding { date.wrappedValue != nil } set: { isOn in
-            date.wrappedValue = isOn ? (draft.startsAt ?? .now).addingTimeInterval(max(seconds, 3600)) : nil
+            date.wrappedValue = isOn ? max(draft.startsAt ?? .now, .now).addingTimeInterval(max(seconds, 3600)) : nil
         })
         if let shown = date.wrappedValue {
             DatePicker("Time", selection: Binding { shown } set: { date.wrappedValue = $0 })
@@ -220,7 +241,8 @@ private struct AnnouncementSheet: View {
         guard let ready = session.ready else { throw SwitchedServer() }
         var draft = draft
         draft.title = draft.title.trimmingCharacters(in: .whitespaces)
-        draft.content = AnnouncementStyle.content(of: text)
+        let content = AnnouncementStyle.content(of: text, serverURL: serverURL)
+        if content != unchanged { draft.content = content }
         do {
             _ = try await session.send(announcement.map { Endpoints.Announcements.update(id: $0.id, to: draft) } ?? Endpoints.Announcements.create(draft), on: ready)
         } catch APIError.server(status: 409, _) {
@@ -234,6 +256,7 @@ private struct AnnouncementSheet: View {
 /// The message with the formats an announcement may have.
 private struct AnnouncementTextField: View {
     @Binding var text: AttributedString
+    let serverURL: URL?
     @State private var selection = AttributedTextSelection()
     /// The passage that gets a link: the question for its address takes the selection away.
     @State private var linked: AttributedTextSelection?
@@ -273,7 +296,7 @@ private struct AnnouncementTextField: View {
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            Button("Save", action: addLink)
+            Button("Save", action: addLink).disabled(link == nil)
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -304,9 +327,15 @@ private struct AnnouncementTextField: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
+    /// The address typed, once it is one an announcement may have: the web's, an email's or a path on the server.
+    private var link: URL? {
+        let address = address.trimmingCharacters(in: .whitespaces)
+        return AnnouncementStyle.link(address.hasPrefix("/") ? address : ContentLinkRouter.normalizedLink(address)?.absoluteString, serverURL: serverURL)
+    }
+
     private func addLink() {
-        guard var passage = linked, let url = AnnouncementStyle.link(ContentLinkRouter.normalizedLink(address)?.absoluteString, serverURL: nil) else { return }
-        EditorText.transformRuns(of: &text, in: &passage) { $0.link = url }
+        guard var passage = linked, let link else { return }
+        EditorText.transformRuns(of: &text, in: &passage) { $0.link = link }
         selection = passage
     }
 }

@@ -185,8 +185,9 @@ enum AnnouncementStyle {
         return joined
     }
 
-    /// An edited text as Docmost keeps it: one paragraph, so a line break becomes a space.
-    static func content(of text: AttributedString) -> JSONValue {
+    /// An edited text as Docmost keeps it: one paragraph, so a line break becomes a space. A link on the server itself is
+    /// kept as a path, which also leads there for people who reach the server at another address.
+    static func content(of text: AttributedString, serverURL: URL?) -> JSONValue {
         let text = EditorText.normalized(text)
         let nodes: [JSONValue] = text.runs.map { run in
             var marks: [JSONValue] = []
@@ -194,7 +195,7 @@ enum AnnouncementStyle {
             if run.inlinePresentationIntent?.contains(.emphasized) == true { marks.append(.object(["type": .string("italic")])) }
             if run.underlineStyle != nil { marks.append(.object(["type": .string("underline")])) }
             if let link = run.link {
-                marks.append(.object(["type": .string("link"), "attrs": .object(["href": .string(link.absoluteString)])]))
+                marks.append(.object(["type": .string("link"), "attrs": .object(["href": .string(path(of: link, on: serverURL) ?? link.absoluteString)])]))
             }
             var node: [String: JSONValue] = ["type": .string("text"),
                                              "text": .string(String(text[run.range].characters.map { $0.isNewline ? " " : $0 }))]
@@ -202,6 +203,12 @@ enum AnnouncementStyle {
             return .object(node)
         }
         return .object(["type": .string("doc"), "content": .array([.object(["type": .string("paragraph"), "content": .array(nodes)])])])
+    }
+
+    private static func path(of link: URL, on serverURL: URL?) -> String? {
+        guard let root = Self.link("/", serverURL: serverURL)?.absoluteString, link.absoluteString.hasPrefix(root) else { return nil }
+        let path = "/" + link.absoluteString.dropFirst(root.count)
+        return Self.link(path, serverURL: serverURL) == link ? path : nil
     }
 
     static func link(_ href: String?, serverURL: URL?) -> URL? {
