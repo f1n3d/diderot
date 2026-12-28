@@ -173,7 +173,10 @@ private struct GroupSheet: View {
             } else {
                 Endpoints.Groups.create(name: name, description: description)
             }
-            saved(try await session.send(endpoint, on: ready))
+            var answer = try await session.send(endpoint, on: ready)
+            // Docmost keeps an emptied description but answers with the old one.
+            answer.description = description
+            saved(answer)
         } fields: {
             Section {
                 TextField("Name", text: $name).accessibilityIdentifier("group-name")

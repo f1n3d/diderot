@@ -37,6 +37,7 @@ extension AppSessionRaceTests {
             #expect(sentMeanwhile.withLock { $0 } == 1)
             #expect(StubURLProtocol.requests.withLock(\.count) == 2)
             #expect(session.ready?.currentUser.workspace.name == "First" && session.ready?.currentUser.user.id == "u1")
+            #expect(session.accounts.first { $0.serverURL == a }?.workspaceName == "First", "the menu's server list")
         }
     }
 }

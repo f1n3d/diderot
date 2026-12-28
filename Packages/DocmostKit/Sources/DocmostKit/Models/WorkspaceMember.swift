@@ -34,7 +34,7 @@ public struct InviteLink: Decodable, Sendable {
 public struct MemberGroup: Codable, Sendable, Hashable, Identifiable {
     public let id: String
     public let name: String
-    public let description: String?
+    public var description: String?
     public let isDefault: Bool?
     public let memberCount: Int?
 }

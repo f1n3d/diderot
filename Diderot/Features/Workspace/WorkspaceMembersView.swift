@@ -25,6 +25,11 @@ struct WorkspaceMembersView: View {
             let shown = members.filter { $0.matches(query) }
             let invited = (invitations.value ?? []).filter { query.isEmpty || $0.email.localizedCaseInsensitiveContains(query) }
             ThemedList {
+                if case .failed = invitations.state {
+                    Section("Pending Invitations") {
+                        AsyncContentView(state: invitations.state, retry: load) { _ in }
+                    }
+                }
                 if !invited.isEmpty {
                     Section("Pending Invitations") {
                         ForEach(invited) { invitation in
@@ -64,11 +69,14 @@ struct WorkspaceMembersView: View {
         .toolbar {
             if manages {
                 Button("Invite Members", systemImage: "person.badge.plus") { invites = true }
+                    .disabled(members.value == nil || invitations.value == nil)
                     .accessibilityIdentifier("members-invite")
             }
         }
         .linkSheet(isPresented: $invites, onDismiss: { Task { await load() } }) {
-            InviteSheet(known: Set(((members.value ?? []).compactMap(\.email) + (invitations.value ?? []).map(\.email)).map { $0.lowercased() }))
+            // The server renews an expired invitation, so that address may be invited again.
+            let invited = (invitations.value ?? []).filter { ($0.expiresAt ?? .distantFuture) > .now }
+            InviteSheet(known: Set(((members.value ?? []).compactMap(\.email) + invited.map(\.email)).map { $0.lowercased() }))
         }
         .toast($toast)
         .task { if members.value == nil { await load() } }
