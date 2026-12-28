@@ -12,9 +12,9 @@ struct ShareEndpointTests {
         #expect(create.path == "shares/create")
         #expect(try body(of: create) == ["pageId": "p1", "includeSubPages": false, "searchIndexing": false])
 
-        let update = Endpoints.Shares.update(shareId: "s1", includeSubPages: true, searchIndexing: false)
+        let update = Endpoints.Shares.update(shareId: "s1", includeSubPages: true)
         #expect(update.path == "shares/update")
-        #expect(try body(of: update) == ["shareId": "s1", "includeSubPages": true, "searchIndexing": false])
+        #expect(try body(of: update) == ["shareId": "s1", "includeSubPages": true], "the other switch stays as the server has it")
 
         #expect(Endpoints.Shares.delete(shareId: "s1").path == "shares/delete")
         #expect(try body(of: Endpoints.Shares.delete(shareId: "s1")) == ["shareId": "s1"])

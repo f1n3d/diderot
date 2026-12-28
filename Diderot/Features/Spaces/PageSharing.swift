@@ -23,7 +23,7 @@ final class PageSharing {
     struct Status: Equatable {
         /// The page's own share, or that of a page above it shared with its subpages; nil where the page isn't public.
         var share: PageShare?
-        /// Whether the link opens: an own share stays, without opening, while the page is restricted.
+        /// Whether the link opens: an own share stays, without opening, while the page is restricted or sharing turned off.
         var opens = true
     }
 
@@ -97,14 +97,18 @@ final class PageSharing {
     /// be public through one above it.
     func change(to wanted: Settings) async {
         guard pending == nil, sharedAbove == nil, let owner, let status = state.value else { return }
+        let shown = settings
         pending = wanted
         defer { pending = nil }
         errorMessage = nil
         do {
             if let share = status.share {
                 if wanted.isPublic {
+                    // Only what the person changed: the rest could bring back what someone else turned off meanwhile.
                     _ = try await session.send(Endpoints.Shares.update(
-                        shareId: share.id, includeSubPages: wanted.includeSubPages, searchIndexing: wanted.searchIndexing), on: owner)
+                        shareId: share.id,
+                        includeSubPages: wanted.includeSubPages == shown.includeSubPages ? nil : wanted.includeSubPages,
+                        searchIndexing: wanted.searchIndexing == shown.searchIndexing ? nil : wanted.searchIndexing), on: owner)
                 } else {
                     _ = try await session.send(Endpoints.Shares.delete(shareId: share.id), on: owner)
                 }

@@ -52,10 +52,14 @@ struct SharePageSheet: View {
             .navigationTitle("Share")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(sharing.pending != nil) }
             }
         }
+        // Closed meanwhile, a failed "Stop Sharing" would leave the page public without a word.
+        .interactiveDismissDisabled(sharing.pending != nil)
         .task { await sharing.load() }
+        // An admin may have turned sharing off or on for the space since the app loaded it.
+        .task { await spaces.load() }
         .toast($toast)
     }
 
@@ -104,7 +108,7 @@ struct SharePageSheet: View {
             return String(localized: "Public because “\(above.sharedPage?.displayTitle ?? "")” is shared with its subpages.")
         }
         if !status.opens {
-            return String(localized: "The public link doesn't open now: access to this page is restricted.")
+            return String(localized: "The public link doesn't open now: access to this page is restricted, or public sharing is turned off.")
         }
         return canEdit ? String(localized: "Anyone with the link can read a public page without signing in.")
             : String(localized: "Only people who may edit this page can change this.")

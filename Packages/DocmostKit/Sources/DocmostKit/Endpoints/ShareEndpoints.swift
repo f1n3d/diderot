@@ -28,11 +28,12 @@ extension Endpoints {
 
         public struct UpdateBody: Encodable, Sendable {
             public let shareId: String
-            public let includeSubPages: Bool
-            public let searchIndexing: Bool
+            public let includeSubPages: Bool?
+            public let searchIndexing: Bool?
         }
 
-        public static func update(shareId: String, includeSubPages: Bool, searchIndexing: Bool) -> Endpoint<PageShare> {
+        /// What is nil stays as it is on the server, where someone else may have changed it meanwhile.
+        public static func update(shareId: String, includeSubPages: Bool? = nil, searchIndexing: Bool? = nil) -> Endpoint<PageShare> {
             .post("shares/update", body: UpdateBody(shareId: shareId, includeSubPages: includeSubPages, searchIndexing: searchIndexing))
         }
 

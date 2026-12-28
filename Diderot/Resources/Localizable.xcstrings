@@ -24880,36 +24880,36 @@
         }
       }
     },
-    "The public link doesn't open now: access to this page is restricted.": {
+    "The public link doesn't open now: access to this page is restricted, or public sharing is turned off.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der öffentliche Link öffnet sich gerade nicht: Der Zugriff auf diese Seite ist eingeschränkt."
+            "value": "Der öffentliche Link öffnet sich gerade nicht: Der Zugriff auf diese Seite ist eingeschränkt oder öffentliches Teilen ausgeschaltet."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El enlace público no se abre ahora: el acceso a esta página está restringido."
+            "value": "El enlace público no se abre ahora: el acceso a esta página está restringido o el uso compartido público está desactivado."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le lien public ne s’ouvre pas pour le moment : l’accès à cette page est restreint."
+            "value": "Le lien public ne s’ouvre pas pour le moment : l’accès à cette page est restreint ou le partage public est désactivé."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Il link pubblico al momento non si apre: l’accesso a questa pagina è limitato."
+            "value": "Il link pubblico al momento non si apre: l’accesso a questa pagina è limitato o la condivisione pubblica è disattivata."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link publiczny teraz się nie otwiera: dostęp do tej strony jest ograniczony."
+            "value": "Link publiczny teraz się nie otwiera: dostęp do tej strony jest ograniczony lub publiczne udostępnianie jest wyłączone."
           }
         }
       }

@@ -78,7 +78,8 @@ extension AppSessionRaceTests {
             #expect(sharing.publicURL?.absoluteString == "https://a.example.com/share/k1/p/plan")
         }
 
-        /// The switches go out together, and turning it off deletes the share: the server is asked what holds then.
+        /// Only the switch that changed goes out: the other could bring back what someone else turned off since the sheet
+        /// opened. Turning it off deletes the share, and the server is asked what holds then.
         @Test func changesAndTheEndGoToTheShare() async throws {
             let sharing = try await sharing(answering: Self.share(of: "p1"))
             await sharing.load()
@@ -86,7 +87,7 @@ extension AppSessionRaceTests {
             var wanted = sharing.settings
             wanted.includeSubPages = true
             await sharing.change(to: wanted)
-            #expect(try sent("update") == ["shareId": "s1", "includeSubPages": true, "searchIndexing": false])
+            #expect(try sent("update") == ["shareId": "s1", "includeSubPages": true])
             #expect(sharing.settings.includeSubPages)
 
             Self.answer(Self.notShared, from: "delete")
