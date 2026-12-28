@@ -103,13 +103,8 @@ struct SharePageSheet: View {
     }
 
     private var footer: String? {
-        guard let status = sharing.state.value else { return nil }
-        if let above = sharing.sharedAbove {
-            return String(localized: "Public because “\(above.sharedPage?.displayTitle ?? "")” is shared with its subpages.")
-        }
-        if !status.opens {
-            return String(localized: "The public link doesn't open now: access to this page is restricted, or public sharing is turned off.")
-        }
+        guard sharing.state.value != nil else { return nil }
+        if let notice = sharing.notice { return notice }
         return canEdit ? String(localized: "Anyone with the link can read a public page without signing in.")
             : String(localized: "Only people who may edit this page can change this.")
     }

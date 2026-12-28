@@ -106,6 +106,25 @@ extension AppSessionRaceTests {
             #expect(!isRequested("delete") && sharing.settings.isPublic)
         }
 
+        /// Ended from the list of shared pages, a page can still be public through one above it: that is said.
+        @Test func aPageCanStayPublicThroughOneAbove() async throws {
+            let sharing = try await sharing(answering: Self.share(of: "p1"))
+            await sharing.load()
+            #expect(sharing.notice == nil)
+            Self.answer(Self.share(of: "p0", subpages: true), from: "delete")
+            await sharing.change(to: PageSharing.Settings())
+            #expect(try sent("delete") == ["shareId": "s1"])
+            #expect(sharing.notice?.contains("Top") == true && sharing.errorMessage == nil)
+        }
+
+        /// The list still names a share that ended elsewhere: ending it again shares nothing anew.
+        @Test func endingAShareThatIsGoneSharesNothing() async throws {
+            let sharing = try await sharing(answering: Self.notShared)
+            await sharing.load()
+            await sharing.change(to: PageSharing.Settings())
+            #expect(!isRequested("create") && !isRequested("delete") && !sharing.settings.isPublic)
+        }
+
         /// A restricted page isn't public, though `shares/for-page` names a share: one from above counts as none, its
         /// own stays, without a link that opens nothing.
         @Test(arguments: ["p0", "p1"]) func aRestrictedPageShowsNoLink(sharedPage: String) async throws {
@@ -113,7 +132,7 @@ extension AppSessionRaceTests {
             Self.answer(#"{"message": "Shared page not found", "error": "Not Found", "statusCode": 404}"#, status: 404, from: "page-info")
             await sharing.load()
             #expect(sharing.publicURL == nil && sharing.sharedAbove == nil)
-            #expect(sharing.settings.isPublic == (sharedPage == "p1"))
+            #expect(sharing.settings.isPublic == (sharedPage == "p1") && (sharing.notice != nil) == (sharedPage == "p1"))
         }
 
         /// A change the server refuses says why, and the switch goes back.

@@ -53,7 +53,7 @@ struct SharedPagesView: View {
 
     private func menu(_ share: PageShare) -> some View {
         Menu {
-            Button("Copy Link", systemImage: "link") { copyLink(share) }
+            Button("Copy Link", systemImage: "link") { Task { await copyLink(share) } }
             Button("Share…", systemImage: "square.and.arrow.up") { managed = share }
             if canEdit(share) {
                 Button("Stop Sharing", systemImage: "trash", role: .destructive) { stopCandidate = share }
@@ -80,10 +80,20 @@ struct SharedPagesView: View {
         spaces.state.value?.first { $0.id == share.spaceId }.map { $0.role != .reader } ?? false
     }
 
-    private func copyLink(_ share: PageShare) {
-        guard let server = session.server?.url, let slugId = share.page?.slugId else { return }
-        UIPasteboard.general.url = ContentLinkRouter.publicPageURL(server: server, shareKey: share.key, slugId: slugId)
-        toast = String(localized: "Link copied")
+    /// The list also names restricted pages, whose link opens nothing: that is said rather than copied.
+    private func copyLink(_ share: PageShare) async {
+        let sharing = PageSharing(page: share.listedPage, session: session)
+        await sharing.load()
+        if let url = sharing.publicURL {
+            UIPasteboard.general.url = url
+            toast = String(localized: "Link copied")
+        } else if case .failed(let error) = sharing.state {
+            toast = error.userMessage
+        } else {
+            toast = sharing.notice
+            // Its share may have ended meanwhile.
+            await load()
+        }
     }
 
     private func load() async {
@@ -96,13 +106,16 @@ struct SharedPagesView: View {
         if let failed { toast = failed.userMessage }
     }
 
+    /// The page can stay public through one above it: the list then says so, as the page leaves it all the same.
     private func stop(_ share: PageShare) async {
-        do {
-            _ = try await session.send(Endpoints.Shares.delete(shareId: share.id))
-        } catch {
+        let sharing = PageSharing(page: share.listedPage, session: session)
+        await sharing.load()
+        await sharing.change(to: PageSharing.Settings())
+        if case .failed(let error) = sharing.state {
             toast = error.userMessage
+        } else {
+            toast = sharing.errorMessage ?? sharing.notice
         }
-        // Also after an error: the server may have taken it.
         await load()
     }
 }
