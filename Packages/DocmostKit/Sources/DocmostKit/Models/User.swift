@@ -45,6 +45,6 @@ public struct UserRef: Codable, Sendable, Hashable, Identifiable {
 
 /// Response of `POST /api/users/me`.
 public struct CurrentUser: Codable, Sendable, Hashable {
-    public let user: User
-    public let workspace: Workspace
+    public var user: User
+    public var workspace: Workspace
 }

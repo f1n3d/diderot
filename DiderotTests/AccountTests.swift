@@ -30,26 +30,33 @@ extension AppSessionRaceTests {
     @Suite struct Account: SessionStubbing {
         let store = SessionStore(keychain: MemorySecretStore())
 
-        /// The app shows the person's new name as soon as the server has it.
+        /// The server's answer to a change shows, without another request that could fail.
         @Test func aChangeShowsAtOnce() async throws {
             let session = try await sessionOnA()
-            StubURLProtocol.body.withLock {
-                $0 = #"{"data": {"user": {"id": "u1", "name": "New Name", "email": "me@example.com"}, "workspace": {"id": "w1", "name": "W"}}}"#
-            }
-            try await session.change(Endpoints.Auth.changePassword(from: "old", to: "new password"))
+            StubURLProtocol.requests.withLock { $0 = [] }
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "u1", "name": "New Name", "email": "me@example.com"}}"# }
+            try await session.change(Endpoints.Users.update(name: "New Name"))
             #expect(session.ready?.currentUser.user.name == "New Name")
+            #expect(session.ready?.currentUser.workspace.name == "Docs")
+            #expect(StubURLProtocol.requests.withLock { $0 } == ["a.example.com/api/users/update"])
         }
 
-        /// A refused change says why, and nothing is asked again.
         @Test func aRefusedChangeThrows() async throws {
             let session = try await sessionOnA()
-            StubURLProtocol.requests.withLock { $0 = [] }
             StubURLProtocol.status.withLock { $0 = 400 }
-            StubURLProtocol.body.withLock { $0 = #"{"message": "Current password is incorrect", "statusCode": 400}"# }
-            await #expect { try await session.change(Endpoints.Auth.changePassword(from: "wrong", to: "new password")) } throws: {
-                $0.userMessage.contains("Current password is incorrect")
+            StubURLProtocol.body.withLock { $0 = #"{"message": "Name is too long", "statusCode": 400}"# }
+            await #expect { try await session.change(Endpoints.Users.update(name: "New Name")) } throws: {
+                $0.userMessage.contains("Name is too long")
             }
-            #expect(StubURLProtocol.requests.withLock { $0 } == ["a.example.com/api/auth/change-password"])
+            #expect(session.ready?.currentUser.user.name != "New Name")
+        }
+
+        /// A new picture the server took but doesn't name again: the message says it is saved.
+        @Test func aPictureSavedUnseenSaysSo() async throws {
+            let session = try await sessionOnA()
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/users/me" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { StubURLProtocol.status.withLock { $0 = 500 } } }
+            await #expect(throws: SavedUnseen.self) { try await session.changeIcon(.avatar, to: nil) }
         }
     }
 }

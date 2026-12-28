@@ -100,7 +100,7 @@ private struct TwoFactorSetupSheet: View {
                 .navigationTitle("Two-Factor")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(isSending) }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(action: turnOn) { BusyLabel(title: "Turn On", isBusy: isSending) }
                             .disabled(code.trimmingCharacters(in: .whitespaces).count < 6 || isSending)
@@ -178,7 +178,7 @@ private struct NewBackupCodesSheet: View {
             BackupCodesView(codes: codes)
         } else {
             ChangeSheet(title: "New Backup Codes", save: "Create", isComplete: !needsPassword || !password.isEmpty, closes: false) {
-                guard let ready = session.ready else { return }
+                guard let ready = session.ready else { throw SwitchedServer() }
                 codes = try await session.send(Endpoints.MFA.generateBackupCodes(password: needsPassword ? password : nil), on: ready).backupCodes
             } fields: {
                 Section {
@@ -198,7 +198,7 @@ private struct TurnOffTwoFactorSheet: View {
 
     var body: some View {
         ChangeSheet(title: "Two-Factor", save: "Turn Off", isComplete: !needsPassword || !password.isEmpty) {
-            guard let ready = session.ready else { return }
+            guard let ready = session.ready else { throw SwitchedServer() }
             _ = try await session.send(Endpoints.MFA.disable(password: needsPassword ? password : nil), on: ready)
         } fields: {
             Section {

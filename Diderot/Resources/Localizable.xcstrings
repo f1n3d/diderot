@@ -4289,40 +4289,6 @@
         }
       }
     },
-    "Change Email": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "E-Mail ändern"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cambiar correo electrónico"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modifier l’e-mail"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modifica email"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zmień e-mail"
-          }
-        }
-      }
-    },
     "Change Link": {
       "localizations": {
         "de": {
@@ -4353,40 +4319,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zmień link"
-          }
-        }
-      }
-    },
-    "Change Password": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Passwort ändern"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Cambiar contraseña"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modifier le mot de passe"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Modifica password"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zmień hasło"
           }
         }
       }
@@ -21913,6 +21845,40 @@
         }
       }
     },
+    "Saved. The app shows it once it reaches the server again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichert. Die App zeigt es, sobald sie den Server wieder erreicht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado. La app lo mostrará cuando vuelva a conectar con el servidor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré. L’app l’affichera dès qu’elle joindra de nouveau le serveur."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvato. L’app lo mostrerà quando raggiungerà di nuovo il server."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisano. Aplikacja pokaże to, gdy znów połączy się z serwerem."
+          }
+        }
+      }
+    },
     "Select an Option": {
       "localizations": {
         "de": {
@@ -26544,40 +26510,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sesja logowania wygasła. Zaloguj się ponownie."
-          }
-        }
-      }
-    },
-    "The space wasn't created": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Bereich wurde nicht erstellt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se ha creado el espacio"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "L’espace n’a pas été créé"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo spazio non è stato creato"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nie utworzono przestrzeni"
           }
         }
       }

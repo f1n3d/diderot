@@ -116,7 +116,7 @@ struct WorkspaceMenu: View {
         } message: {
             Text("A space of your own, which only you see until you add someone.")
         }
-        .alert("The space wasn't created", isPresented: Binding { personalSpaceError != nil } set: { if !$0 { personalSpaceError = nil } }) {
+        .alert("Create Personal Space", isPresented: Binding { personalSpaceError != nil } set: { if !$0 { personalSpaceError = nil } }) {
         } message: {
             Text(personalSpaceError ?? "")
         }
@@ -129,6 +129,8 @@ struct WorkspaceMenu: View {
             navigation.path.append(SpaceRoute(spaceId: space.id))
             await spaces.load()
         } catch {
+            // A server that answers too late may have made it all the same: then the menu leads there.
+            await spaces.load()
             personalSpaceError = error.userMessage
         }
     }

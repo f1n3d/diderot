@@ -35,20 +35,20 @@ public enum EmailNotification: String, CaseIterable, Sendable {
     }
 }
 
-/// The person's own account (observed on Docmost 0.98.2). The server's refusals say why (400): a name over 50 characters
+/// The person's own account (observed on Docmost 0.98.2); the answer is the whole person anew. The server's refusals say why (400): a name over 50 characters
 /// or with a web address in it, a wrong password, an address someone else has.
 extension Endpoints.Users {
-    public static func update(name: String) -> Endpoint<NoContent> {
+    public static func update(name: String) -> Endpoint<User> {
         .post("users/update", body: ["name": name])
     }
 
     /// Needs the person's password; the session stays.
-    public static func update(email: String, password: String) -> Endpoint<NoContent> {
+    public static func update(email: String, password: String) -> Endpoint<User> {
         .post("users/update", body: ["email": email, "confirmPassword": password])
     }
 
     /// One at a time: the server takes the first in a request and leaves out the rest.
-    public static func update(_ notification: EmailNotification, isOn: Bool) -> Endpoint<NoContent> {
+    public static func update(_ notification: EmailNotification, isOn: Bool) -> Endpoint<User> {
         .post("users/update", body: [notification.field: isOn])
     }
 }

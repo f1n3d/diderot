@@ -1,25 +1,6 @@
 import SwiftUI
 import DocmostKit
 
-extension AppSession {
-    /// Sends a change to the person or the workspace, then asks for both again: the app shows them all over.
-    func change<Response>(_ endpoint: Endpoint<Response>) async throws {
-        guard let ready else { throw SwitchedServer() }
-        _ = try await send(endpoint, on: ready)
-        await refreshCurrentUser()
-    }
-
-    /// Makes `file` the person's avatar or the workspace's icon; nil takes the one there back.
-    func changeIcon(_ kind: ImageKind, to file: CoverImage.File?) async throws {
-        guard let file else { return try await change(Endpoints.Attachments.removeIcon(kind)) }
-        guard let ready else { throw SwitchedServer() }
-        try await perform(on: ready) {
-            try await $0.uploadIcon(kind, fileName: file.fileName, mimeType: file.mimeType, data: file.data)
-        }
-        await refreshCurrentUser()
-    }
-}
-
 /// The person's own account: picture, name, email, password, second sign-in step and which emails Docmost sends. The
 /// web's other preferences (page width, toolbar, language) only act there.
 struct AccountView: View {
@@ -27,8 +8,9 @@ struct AccountView: View {
     @State private var name = ""
     @State private var editsName = false
     @State private var sheet: AccountSheet?
-    /// Switches on their way to the server: they would jump back until it has answered.
-    @State private var pending: [EmailNotification: Bool] = [:]
+    /// The switch on its way to the server: it would jump back until that has answered. The others wait, as each answer
+    /// holds all of them and an older one could come last.
+    @State private var pending: (notification: EmailNotification, isOn: Bool)?
     @State private var toast: String?
 
     var body: some View {
@@ -62,10 +44,10 @@ struct AccountView: View {
                 }
                 Section {
                     ForEach(EmailNotification.allCases, id: \.self) { notification in
-                        Toggle(notification.title, isOn: Binding { pending[notification] ?? user.receives(notification) } set: { isOn in
-                            set(notification, isOn)
-                        })
-                        .disabled(pending[notification] != nil)
+                        Toggle(notification.title, isOn: Binding {
+                            pending?.notification == notification ? pending?.isOn == true : user.receives(notification)
+                        } set: { set(notification, $0) })
+                        .disabled(pending != nil)
                         .accessibilityIdentifier("email-\(notification.rawValue)")
                     }
                 } header: {
@@ -108,9 +90,9 @@ struct AccountView: View {
     }
 
     private func set(_ notification: EmailNotification, _ isOn: Bool) {
-        pending[notification] = isOn
+        pending = (notification, isOn)
         save {
-            defer { pending[notification] = nil }
+            defer { pending = nil }
             try await session.change(Endpoints.Users.update(notification, isOn: isOn))
         }
     }
@@ -162,7 +144,7 @@ struct ChangeSheet<Fields: View>: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(isSending) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action: submit) { BusyLabel(title: save, isBusy: isSending) }
                         .disabled(!isComplete || isSending)
@@ -194,7 +176,7 @@ private struct ChangeEmailSheet: View {
     @State private var password = ""
 
     var body: some View {
-        ChangeSheet(title: "Change Email", isComplete: email.contains("@") && !password.isEmpty) {
+        ChangeSheet(title: "Email", isComplete: email.contains("@") && !password.isEmpty) {
             try await session.change(Endpoints.Users.update(email: email.trimmingCharacters(in: .whitespaces), password: password))
         } fields: {
             Section {
@@ -220,8 +202,9 @@ private struct ChangePasswordSheet: View {
     @State private var repeated = ""
 
     var body: some View {
-        ChangeSheet(title: "Change Password", isComplete: !old.isEmpty && new.count >= 8 && new == repeated) {
-            try await session.change(Endpoints.Auth.changePassword(from: old, to: new))
+        ChangeSheet(title: "Password", isComplete: !old.isEmpty && new.count >= 8 && new == repeated) {
+            guard let ready = session.ready else { throw SwitchedServer() }
+            _ = try await session.send(Endpoints.Auth.changePassword(from: old, to: new), on: ready)
             changed()
         } fields: {
             Section {
