@@ -36,7 +36,7 @@ final class PageFind {
     /// A comment's passage the page shows ("Show on Page"): its first text block, which the page centers as it centers
     /// the current match, above the keyboard. Nothing is highlighted for it. It is shown for `passageDuration`, while
     /// the keyboard that comes back with the editor once the comments are gone centers it rather than the caret; the
-    /// user's scrolling or find's next step end it sooner (`endPassage`).
+    /// user's scrolling, another block edited or find's next step end it sooner (`endPassage`).
     private(set) var passage: FindMatch?
     /// The comments' sheet closes in about half a second and the editor's keyboard comes back with it, later on a slow
     /// device.
@@ -144,14 +144,18 @@ final class PageFind {
         self.passage = passage
         revealRequest += 1
         let request = revealRequest
-        Task { [weak self] in
-            try? await Task.sleep(for: Self.passageDuration)
+        var duration = Self.passageDuration
+        #if DEBUG
+        if let seconds = DebugLaunch.passageSeconds { duration = .seconds(seconds) }
+        #endif
+        Task { [weak self, duration] in
+            try? await Task.sleep(for: duration)
             // Unless something was shown since: a match (which ended the passage) or another passage (with its own end).
             if let self, revealRequest == request { self.passage = nil }
         }
     }
 
-    /// The passage gives way: the user scrolls.
+    /// The passage gives way: the user scrolls or edits another block.
     func endPassage() {
         passage = nil
     }

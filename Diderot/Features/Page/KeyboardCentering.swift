@@ -141,6 +141,9 @@ struct CentersAboveKeyboard: ViewModifier {
             centering.centerUntil = .distantPast
             return
         }
+        // A comment's passage still being shown gives way, or the tapped block stays behind the keyboard's bar. The editor
+        // that takes its focus back once the comments are gone is the block active before, so it doesn't come here.
+        find.endPassage()
         scrollToUnbuiltActiveBlock()
         // `cursorPlaced` only keeps the new caret visible.
         guard !model.activatedByTyping else {
