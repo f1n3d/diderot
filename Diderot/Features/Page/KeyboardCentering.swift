@@ -41,8 +41,8 @@ struct CentersAboveKeyboard: ViewModifier {
                 if phase != .animating { centering.target = nil }
                 if phase == .idle { passageSettled() }
             }
-            .onChange(of: model?.active?.ref) { _, _ in
-                activeBlockChanged()
+            .onChange(of: model?.active?.ref) { before, _ in
+                activeBlockChanged(before: before)
             }
             .onChange(of: model?.activeBlockFrame) { _, _ in
                 activeFrameChanged()
@@ -136,14 +136,14 @@ struct CentersAboveKeyboard: ViewModifier {
     /// triggers that in `keyboardChanged`). With the keyboard already up, or none docking, the placed caret does it
     /// (`cursorPlaced`): started right away, the motion ran while the editor was built, dropped frames, and restarted
     /// when the editor settled. After Return or Backspace the page keeps its place instead, as in other editors.
-    private func activeBlockChanged() {
-        guard let model, model.active != nil else {
+    private func activeBlockChanged(before: NodeRef?) {
+        guard let model, let active = model.active else {
             centering.centerUntil = .distantPast
             return
         }
-        // A comment's passage still being shown gives way, or the tapped block stays behind the keyboard's bar. The editor
-        // that takes its focus back once the comments are gone is the block active before, so it doesn't come here.
-        find.endPassage()
+        // A comment's passage still being shown gives way, or the tapped block stays behind the keyboard's bar. Not to
+        // the same block at another place: a collaborator added or removed one before it (`followMovedBlocks`).
+        if active.ref.identity != before?.identity { find.endPassage() }
         scrollToUnbuiltActiveBlock()
         // `cursorPlaced` only keeps the new caret visible.
         guard !model.activatedByTyping else {
