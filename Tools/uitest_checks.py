@@ -426,6 +426,16 @@ def share_ended(run):
 
 
 @check
+def account(run):
+    """The person's account (HomeUITests test136): the email turned off there, on again afterwards."""
+    test = "HomeUITests/test136_EditAccount"
+    if ran(test):
+        settings = run.call("users/me", {})["user"].get("settings") or {}
+        yield test, "Account: the email for resolved comments is off", (settings.get("notifications") or {}).get("comment.resolved") is False
+        run.call("users/update", {"notificationCommentResolved": True})
+
+
+@check
 def inserted(run):
     """Inserting via "/" and "+" (SlashMenuUITests test34–39): expects the nodes the web editor creates. Afterwards
     deletes the databases the tests created."""

@@ -117,6 +117,11 @@ extension Endpoints.Attachments {
     public static func delete(attachmentId: String) -> Endpoint<NoContent> {
         .post("attachments/delete", body: AttachmentIdBody(attachmentId: attachmentId))
     }
+
+    /// Takes back the person's avatar, the workspace's icon or a space's (`spaceId`); see `APIClient.uploadIcon`.
+    public static func removeIcon(_ kind: ImageKind, spaceId: String? = nil) -> Endpoint<NoContent> {
+        .post("attachments/remove-icon", body: ["type": kind.rawValue].merging(spaceId.map { ["spaceId": $0] } ?? [:]) { $1 })
+    }
 }
 
 /// Builds a comment's ProseMirror document from plain text (one paragraph per line).

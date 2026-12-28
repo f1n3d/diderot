@@ -45,6 +45,11 @@ struct ReadySession: Sendable {
     /// the engine doesn't either.
     var hasDocmost0981Features: Bool { Self.supportsDocmost0981(serverVersion) }
 
+    /// Whether people may make a space of their own: a license feature, which an admin allows for the workspace.
+    var allowsPersonalSpaces: Bool {
+        entitlements.has("spaces:personal") && currentUser.workspace.settings?["spaces"]?["allowPersonal"]?.boolValue == true
+    }
+
     static func supportsDocmost097(_ version: String?) -> Bool {
         majorMinor(version).map { $0 >= (0, 97) } ?? false
     }

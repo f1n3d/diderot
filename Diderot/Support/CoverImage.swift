@@ -8,7 +8,8 @@ import UniformTypeIdentifiers
 /// extension, at most 5 MB), as the web's `compressCoverImage` does: a JPEG, PNG or WebP of up to 1.5 MB and 2560 pixels
 /// goes as it is (without its location); anything else (a photo in HEIC, a larger file) is encoded anew at up to 2560
 /// pixels, with less quality and then fewer pixels until it fits. The web writes a transparent image as WebP, which iOS
-/// can't write: it goes as PNG. Encoded anew, it keeps no metadata, the location included.
+/// can't write: it goes as PNG. Encoded anew, it keeps no metadata, the location included. An avatar or icon goes the same
+/// way (`Use`).
 nonisolated enum CoverImage {
     struct File: Sendable {
         let data: Data
@@ -33,6 +34,15 @@ nonisolated enum CoverImage {
     /// The server's limit.
     static let maxBytes = 5 * 1024 * 1024
     static let maxDimension = 2560
+
+    /// Where the image goes. An avatar or icon (`IconPicker`) shows small, and the server takes only JPG and PNG for it.
+    enum Use {
+        case cover, icon
+
+        var maxDimension: Int { self == .cover ? CoverImage.maxDimension : 512 }
+        func takes(_ type: UTType) -> Bool { self == .cover || type != .webP }
+    }
+
     /// Up to this size an image that needs no scaling goes as it is (`COVER_COMPRESS_THRESHOLD`).
     static let keepsBytes = 1_572_864
     /// Quality goes down before size, so the cover stays as sharp as it can (`encodeWithinLimit`).
@@ -45,25 +55,25 @@ nonisolated enum CoverImage {
     ]
 
     /// Off the main thread, as the others: decoding and encoding a large photo takes a moment.
-    @concurrent static func file(from data: Data, name: String?) async throws -> File {
-        try prepare(data, name: name)
+    @concurrent static func file(from data: Data, name: String?, for use: Use = .cover) async throws -> File {
+        try prepare(data, name: name, for: use)
     }
 
     /// A photo from the library, as it is stored there (HEIC from the camera); nil if it doesn't come.
-    @concurrent static func file(from item: PhotosPickerItem) async throws -> File? {
+    @concurrent static func file(from item: PhotosPickerItem, for use: Use = .cover) async throws -> File? {
         guard let data = try await item.loadTransferable(type: Data.self) else { return nil }
-        return try prepare(data, name: nil)
+        return try prepare(data, name: nil, for: use)
     }
 
     /// An image from Files, read in its security scope.
-    @concurrent static func file(at url: URL) async throws -> File {
+    @concurrent static func file(at url: URL, for use: Use = .cover) async throws -> File {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        return try prepare(Data(contentsOf: url), name: url.lastPathComponent)
+        return try prepare(Data(contentsOf: url), name: url.lastPathComponent, for: use)
     }
 
     /// `name`: the picked file's, whose base the upload keeps; a photo from the library has none.
-    static func prepare(_ data: Data, name: String?, maxBytes: Int = maxBytes) throws -> File {
+    static func prepare(_ data: Data, name: String?, maxBytes: Int = maxBytes, for use: Use = .cover) throws -> File {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
@@ -71,8 +81,10 @@ nonisolated enum CoverImage {
         else { throw Unusable.unreadable }
         let base = baseName(name)
         let longer = max(width, height)
-        let downscaled = longer > maxDimension
-        let original = CGImageSourceGetType(source).flatMap { type in extensions.first { $0.type.identifier == type as String } }
+        let downscaled = longer > use.maxDimension
+        let original = CGImageSourceGetType(source).flatMap { type in
+            extensions.first { $0.type.identifier == type as String && use.takes($0.type) }
+        }
         // As it is: a JPEG, PNG or WebP that needs no scaling and is small already.
         if let original, !downscaled, data.count <= min(keepsBytes, maxBytes), let kept = try? UploadFile.withoutLocation(image: data) {
             return File(data: kept, fileName: fileName(base, name: name, extensions: original.extensions), mimeType: original.mimeType)
@@ -80,7 +92,7 @@ nonisolated enum CoverImage {
         let options = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: min(longer, maxDimension),
+            kCGImageSourceThumbnailMaxPixelSize: min(longer, use.maxDimension),
         ] as CFDictionary
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { throw Unusable.unreadable }
         let transparent = isTransparent(image)

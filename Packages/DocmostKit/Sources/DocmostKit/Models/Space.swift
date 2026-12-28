@@ -38,6 +38,9 @@ public struct Space: Codable, Sendable, Hashable, Identifiable {
     public let settings: JSONValue?
     public let memberCount: Int?
     public let membership: SpaceMembership?
+    /// Someone's own space (license feature `spaces:personal`): the one of the person who made it (`creatorId`).
+    public let isPersonal: Bool?
+    public let creatorId: String?
     /// When it was archived (Docmost 0.98); nil while active and on older servers. An archived space stays editable.
     public let archivedAt: Date?
     /// Who archived it; `spaces/info` only.
@@ -48,6 +51,8 @@ public struct Space: Codable, Sendable, Hashable, Identifiable {
 
     public var role: SpaceRole? { membership?.spaceRole }
     public var isArchived: Bool { archivedAt != nil }
+
+    public func isPersonal(of user: User) -> Bool { isPersonal == true && creatorId == user.id }
 }
 
 /// A space's home page as `spaces/info` names it.

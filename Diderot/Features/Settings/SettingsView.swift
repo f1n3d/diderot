@@ -17,6 +17,8 @@ struct SettingsView: View {
                         LabeledContent("Name", value: ready.currentUser.user.displayName)
                         LabeledContent("Email", value: ready.currentUser.user.email)
                         LabeledContent("Role", value: String(localized: ready.currentUser.user.workspaceRole.title))
+                        NavigationLink { AccountView() } label: { Label("Edit Account", systemImage: "pencil") }
+                            .accessibilityIdentifier("settings-account")
                     }
                     Section("Workspace") {
                         LabeledContent("Name", value: ready.currentUser.workspace.name)

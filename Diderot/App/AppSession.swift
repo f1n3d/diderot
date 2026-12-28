@@ -22,6 +22,11 @@ struct SwitchedServer: LocalizedError {
     var errorDescription: String? { String(localized: "Not saved: the app has switched to another server.") }
 }
 
+/// A change the server took, after which it didn't answer with what to show.
+struct SavedUnseen: LocalizedError {
+    var errorDescription: String? { String(localized: "Saved. The app shows it once it reaches the server again.") }
+}
+
 /// Sign-in state machine: `restoring → noServer → signedOut → authenticating → ready` (a restore can skip steps).
 /// Back from `ready`: sign-out and 401 to `signedOut`, switching servers to `restoring`, adding one to `noServer`.
 @MainActor
@@ -653,15 +658,7 @@ final class AppSession {
             let user = try await send(Endpoints.Users.me, on: session)
             // First: the time zone below goes only to Docmost 0.98, which the answer may have just named.
             await licenseAndVersion?.value
-            // The current state, not `session`: switching servers and back meanwhile replaced the client and cache.
-            guard isStillCurrent(session), case .ready(var current) = state else { return }
-            // Usually unchanged: writing `state` anyway would rebuild every view that reads the session.
-            if user != current.currentUser {
-                current.currentUser = user
-                state = .ready(current)
-            }
-            // Also when unchanged: an offline start needs it, and iOS may have purged the cache meanwhile.
-            await current.cache.write(user, key: CacheKey.currentUser)
+            guard let current = await show(user, of: session) else { return }
             // Back in the app, perhaps in another time zone.
             await syncTimeZone(of: current)
         } catch {
@@ -669,6 +666,46 @@ final class AppSession {
             // After its question here too: the next return then knows whether it counted as asked.
             await licenseAndVersion?.value
         }
+    }
+
+    /// Shows `user` as the signed-in one if `owner` still is the session; nil if not.
+    @discardableResult
+    private func show(_ user: CurrentUser, of owner: ReadySession) async -> ReadySession? {
+        // The current state, not `owner`: switching servers and back meanwhile replaced the client and cache.
+        guard isStillCurrent(owner), case .ready(var current) = state else { return nil }
+        // Usually unchanged: writing `state` anyway would rebuild every view that reads the session.
+        if user != current.currentUser {
+            current.currentUser = user
+            state = .ready(current)
+        }
+        // Also when unchanged: an offline start needs it, and iOS may have purged the cache meanwhile.
+        await current.cache.write(user, key: CacheKey.currentUser)
+        return current
+    }
+
+    /// Sends a change to the person and shows them as the server answers: asking again could fail, and the change would
+    /// look lost.
+    func change(_ endpoint: Endpoint<User>) async throws {
+        guard let ready else { throw SwitchedServer() }
+        let user = try await send(endpoint, on: ready)
+        guard var current = self.ready?.currentUser else { return }
+        current.user = user
+        await show(current, of: ready)
+    }
+
+    /// Makes `file` the person's avatar or the workspace's icon; nil takes the one there back.
+    func changeIcon(_ kind: ImageKind, to file: CoverImage.File?) async throws {
+        guard let ready else { throw SwitchedServer() }
+        if let file {
+            try await perform(on: ready) {
+                try await $0.uploadIcon(kind, fileName: file.fileName, mimeType: file.mimeType, data: file.data)
+            }
+        } else {
+            _ = try await send(Endpoints.Attachments.removeIcon(kind), on: ready)
+        }
+        // Only the server knows the image's new name.
+        guard let user = try? await send(Endpoints.Users.me, on: ready) else { throw SavedUnseen() }
+        await show(user, of: ready)
     }
 
     /// The running question for the license and version (`askLicenseAndVersionIfDue`): its session, when it was asked.
