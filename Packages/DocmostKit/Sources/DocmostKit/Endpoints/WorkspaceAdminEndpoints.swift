@@ -3,10 +3,21 @@ import Foundation
 /// What admins switch on or off for the whole workspace. A switch the server's license doesn't have gets a 403.
 public enum WorkspaceSwitch: String, CaseIterable, Sendable {
     case allowMemberTemplates, allowPersonalSpaces, disablePublicSharing, disableExport
+    case enforceMfa, restrictApiToAdmins
+    case aiSearch, generativeAi, aiChat, aiChatReadOnly, aiChatWorkspaceKnowledgeOnly, mcpEnabled, enforceMcpOauth
 
-    /// Where the workspace's settings keep it.
-    var path: (String, String) {
+    /// Where the workspace's settings keep it; nil for what the workspace itself has.
+    var path: (String, String)? {
         switch self {
+        case .enforceMfa: nil
+        case .restrictApiToAdmins: ("api", "restrictToAdmins")
+        case .aiSearch: ("ai", "search")
+        case .generativeAi: ("ai", "generative")
+        case .aiChat: ("ai", "chat")
+        case .aiChatReadOnly: ("ai", "chatReadOnly")
+        case .aiChatWorkspaceKnowledgeOnly: ("ai", "chatWorkspaceKnowledgeOnly")
+        case .mcpEnabled: ("ai", "mcp")
+        case .enforceMcpOauth: ("ai", "enforceMcpOauth")
         case .allowMemberTemplates: ("templates", "allowMemberTemplates")
         case .allowPersonalSpaces: ("spaces", "allowPersonal")
         case .disablePublicSharing: ("sharing", "disabled")
@@ -20,13 +31,20 @@ public enum WorkspaceSwitch: String, CaseIterable, Sendable {
         case .allowMemberTemplates, .disablePublicSharing: "security:settings"
         case .allowPersonalSpaces: "spaces:personal"
         case .disableExport: "export:controls"
+        case .enforceMfa: "mfa"
+        case .restrictApiToAdmins: "api:keys"
+        case .aiSearch, .generativeAi, .aiChat: "ai"
+        case .aiChatReadOnly, .aiChatWorkspaceKnowledgeOnly: "ai:controls"
+        case .mcpEnabled: "mcp"
+        case .enforceMcpOauth: "mcp:controls"
         }
     }
 }
 
 extension Workspace {
     public func isOn(_ setting: WorkspaceSwitch) -> Bool {
-        settings?[setting.path.0]?[setting.path.1]?.boolValue == true
+        guard let path = setting.path else { return enforceMfa == true }
+        return settings?[path.0]?[path.1]?.boolValue == true
     }
 
     /// The language of new members and shared pages on the web (Docmost 0.98).
@@ -51,6 +69,11 @@ extension Endpoints.Workspace {
 
     public static func update(defaultLocale: String) -> Endpoint<Workspace> {
         .post("workspace/update", body: ["defaultLocale": defaultLocale])
+    }
+
+    /// How long deleted pages and spaces stay in the trash (license feature `retention`), at least a day.
+    public static func update(trashRetentionDays: Int) -> Endpoint<Workspace> {
+        .post("workspace/update", body: ["trashRetentionDays": trashRetentionDays])
     }
 
     public struct MembersBody: Encodable, Sendable {

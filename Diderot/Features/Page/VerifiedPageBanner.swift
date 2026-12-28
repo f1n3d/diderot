@@ -14,7 +14,7 @@ struct VerifiedPageBanner: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                Label(VerifiedPage.status(of: verification), systemImage: "checkmark.seal")
+                Label(VerifiedPage.status(verification.status), systemImage: "checkmark.seal")
                     .font(.subheadline.weight(.medium))
                 Spacer(minLength: 0)
                 Button("Edit", action: edit)
@@ -83,11 +83,15 @@ enum VerifiedPage {
         hold.connect > 1 || answeredAt.map { now.timeIntervalSince($0) > 5 } ?? true
     }
 
-    static func status(of verification: PageVerification) -> String {
-        switch verification.status {
+    static func status(_ status: String) -> String {
+        switch status {
         case "expiring": String(localized: "Review needed")
         case "approved": String(localized: "Approved")
         case "in_approval": String(localized: "In approval")
+        case "expired": String(localized: "Expired")
+        case "invalidated": String(localized: "Changed since")
+        case "draft": String(localized: "Draft")
+        case "obsolete": String(localized: "Obsolete")
         default: String(localized: "Verified")
         }
     }

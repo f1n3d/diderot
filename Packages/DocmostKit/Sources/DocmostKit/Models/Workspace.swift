@@ -7,6 +7,10 @@ public struct Workspace: Codable, Sendable, Hashable, Identifiable {
     public let memberCount: Int?
     /// People sign in through SSO only.
     public let enforceSso: Bool?
+    /// Everyone must have a second sign-in step.
+    public let enforceMfa: Bool?
+    /// Days until the trash deletes for good; nil for Docmost's own 30.
+    public let trashRetentionDays: Int?
     /// The workspace's settings as `users/me` gives them, e.g. `export.disabled` (license feature `export:controls`,
     /// Docmost 0.98); nil where none were set.
     public let settings: JSONValue?

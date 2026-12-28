@@ -547,6 +547,90 @@ import XCTest
         XCTAssertEqual(sharing.value as? String, "1", "Public sharing went off unasked")
     }
 
+    /// An admin writes an announcement for later, takes it back and deletes it. It never shows to anyone meanwhile.
+    func test140_AnnouncementFromStartToEnd() throws {
+        let stamp = try XCTUnwrap(environment["DOCMOST_STAMP"])
+        let app = launchHome()
+        // A server without the license feature has no announcements.
+        guard openWorkspaceSetting(app, "workspace-announcements") else { return }
+        let new = app.buttons["announcement-new"]
+        XCTAssertTrue(new.appears(within: 10), "The announcements don't open")
+        new.tap()
+        let title = app.textFields["announcement-title"]
+        XCTAssertTrue(title.appears(within: 5), "The new announcement asks for no title")
+        title.tap()
+        title.typeText("Wartung\(stamp)")
+        let message = app.textViews["announcement-message"]
+        message.tap()
+        message.typeText("Am Freitag ")
+        let bold = button(app, labels: ["Bold", "Fett"])
+        bold.tap()
+        XCTAssertTrue(bold.wait(for: \.isSelected, toEqual: true, timeout: 3), "Bold isn't marked active after toggling")
+        message.typeText("Ruhe")
+        app.swipeUp()
+        let later = app.switches.matching(NSPredicate(format: "label IN {'Starts Later', 'Beginnt später'}")).firstMatch
+        for _ in 0..<3 where !(later.appears(within: 2) && later.isHittable) { app.swipeUp() }
+        flip(later)
+        app.buttons["change-save"].tap()
+        let more = app.buttons["announcement-more-Wartung\(stamp)"]
+        XCTAssertTrue(more.appears(within: 10), "The announcement isn't listed")
+        snapshot(app, "140-list")
+        more.tap()
+        button(app, labels: ["Archive", "Archivieren"]).tap()
+        let archived = app.staticTexts.matching(NSPredicate(format: "label IN {'Archived', 'Archiviert'}")).firstMatch
+        XCTAssertTrue(archived.appears(within: 10), "The announcement isn't archived")
+        more.tap()
+        button(app, labels: ["Delete…", "Löschen …"]).tap()
+        let delete = button(app, labels: ["Delete", "Löschen"])
+        XCTAssertTrue(delete.appears(within: 5), "The announcement goes without a question")
+        delete.tap()
+        XCTAssertTrue(more.goes(within: 10), "The announcement stays")
+    }
+
+    /// An API key shows once, is listed and revoked, and the log says so.
+    func test141_APIKeyAndActivityLog() throws {
+        let stamp = try XCTUnwrap(environment["DOCMOST_STAMP"])
+        let app = launchHome()
+        // A server without the license feature has no keys.
+        guard openWorkspaceSetting(app, "workspace-api-keys") else { return }
+        let new = app.buttons["api-key-new"]
+        XCTAssertTrue(new.appears(within: 10), "The API keys don't open")
+        new.tap()
+        let name = app.textFields["api-key-name"]
+        XCTAssertTrue(name.appears(within: 5), "The new key asks for no name")
+        name.tap()
+        name.typeText("Test\(stamp)")
+        app.buttons["change-save"].tap()
+        let done = app.buttons["api-key-done"]
+        XCTAssertTrue(done.appears(within: 10), "The new key doesn't show")
+        done.tap()
+        let more = app.buttons["api-key-more-Test\(stamp)"]
+        XCTAssertTrue(more.appears(within: 10), "The new key isn't listed")
+        more.tap()
+        button(app, labels: ["Revoke…", "Widerrufen …"]).tap()
+        let revoke = button(app, labels: ["Revoke", "Widerrufen"])
+        XCTAssertTrue(revoke.appears(within: 5), "The key goes without a question")
+        revoke.tap()
+        XCTAssertTrue(more.goes(within: 10), "The key stays")
+        backButton(app).tap()
+        guard openWorkspaceSetting(app, "workspace-audit", opens: false) else { return }
+        let entry = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'audit-api_key.deleted' AND label CONTAINS %@", "Test\(stamp)")).firstMatch
+        XCTAssertTrue(entry.appears(within: 10), "The log doesn't name the revoked key")
+        snapshot(app, "141-log")
+    }
+
+    /// Opens a row of the workspace's settings; false where the server's license doesn't have it.
+    private func openWorkspaceSetting(_ app: XCUIApplication, _ identifier: String, opens: Bool = true) -> Bool {
+        if opens { openFromWorkspaceMenu(app, ["Workspace Settings", "Workspace-Einstellungen"]) }
+        XCTAssertTrue(button(app, labels: ["More Settings on the Web", "Weitere Einstellungen im Web"]).exists
+            || app.buttons["workspace-name"].appears(within: 10), "The workspace's settings don't open")
+        let row = app.buttons[identifier]
+        for _ in 0..<4 where !(row.appears(within: 2) && row.isHittable) { app.swipeUp() }
+        guard row.exists else { return false }
+        row.tap()
+        return true
+    }
+
     /// An admin makes a space, gives someone access and turns its export off, then deletes it: first to the deleted spaces,
     /// then for good, which asks for its name.
     func test139_SpaceFromStartToEnd() throws {
