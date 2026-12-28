@@ -30,7 +30,6 @@ struct WorkspaceMenu: View {
     @Environment(AppSession.self) private var session
     @Environment(SpacesStore.self) private var spaces
     @Environment(ReaderNavigation.self) private var navigation
-    @Environment(\.openURL) private var openURL
     @AppStorage(AppearanceSetting.key) private var appearance = AppearanceSetting.system
     @State private var showsSettings = false
     @State private var showsOpenLink = false
@@ -45,11 +44,16 @@ struct WorkspaceMenu: View {
                     NavigationLink(value: HomeRoute.members) {
                         Label("Members", systemImage: "person.2")
                     }
+                    NavigationLink(value: HomeRoute.groups) {
+                        Label("Groups", systemImage: "person.3")
+                    }
                     NavigationLink(value: HomeRoute.shared) {
                         Label("Shared Pages", systemImage: "globe")
                     }
-                    Button("Workspace Settings", systemImage: "gearshape") {
-                        openURL(ready.server.url.appending(path: "settings/workspace"))
+                    if ready.managesWorkspace {
+                        NavigationLink(value: HomeRoute.workspace) {
+                            Label("Workspace Settings", systemImage: "gearshape")
+                        }
                     }
                 }
                 Section(ready.currentUser.user.displayName) {
@@ -228,70 +232,6 @@ struct ProfileView: View {
                 let model = activity ?? UserProfileModel(userId: user.id, session: session)
                 activity = model
                 await model.loadListsIfNeeded()
-            }
-        }
-    }
-}
-
-/// Workspace members (read-only). On Docmost 0.98 a member opens their profile, as on the web.
-struct WorkspaceMembersView: View {
-    @Environment(AppSession.self) private var session
-    @State private var members = RemoteValue<[WorkspaceMember]>()
-    @State private var query = ""
-
-    var body: some View {
-        AsyncContentView(state: members.state, retry: load) { members in
-            let shown = filtered(members)
-            ThemedList(shown) { member in
-                if session.ready?.hasDocmost098Features == true {
-                    NavigationLink(value: UserProfileRoute(userId: member.id, name: member.displayName)) {
-                        row(member)
-                    }
-                    .accessibilityIdentifier("member-\(member.id)")
-                } else {
-                    row(member)
-                }
-            }
-            .overlay {
-                if shown.isEmpty {
-                    ContentUnavailableView.search(text: query)
-                }
-            }
-            .searchable(text: $query, prompt: "Search members")
-        }
-        .navigationTitle("Members")
-        .themedScreen()
-        .toolbarTitleDisplayMode(.inline)
-        .task { if members.value == nil { await load() } }
-    }
-
-    private func row(_ member: WorkspaceMember) -> some View {
-        HStack(spacing: 12) {
-            AvatarView(name: member.displayName, avatarUrl: member.avatarUrl, baseURL: session.server?.url)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(member.displayName)
-                if let email = member.email {
-                    Text(email).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            if let role = member.role { RoleBadge(role: role) }
-        }
-    }
-
-    private func filtered(_ members: [WorkspaceMember]) -> [WorkspaceMember] {
-        let needle = query.trimmingCharacters(in: .whitespaces)
-        guard !needle.isEmpty else { return members }
-        return members.filter {
-            $0.displayName.localizedCaseInsensitiveContains(needle) || ($0.email?.localizedCaseInsensitiveContains(needle) ?? false)
-        }
-    }
-
-    private func load() async {
-        guard let ready = session.ready else { return }
-        await members.load {
-            try await Paginated.all { cursor in
-                try await session.load(Endpoints.Workspace.members(PaginationOptions(limit: 100, cursor: cursor)), of: ready)
             }
         }
     }
