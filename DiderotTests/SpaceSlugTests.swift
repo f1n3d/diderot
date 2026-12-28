@@ -8,6 +8,12 @@ struct SpaceSlugTests {
         #expect(SpaceSlug.suggestion(for: name) == slug)
     }
 
+    /// The name typed before a space goes for good: iOS writes curly quotes and dashes where the web wrote straight ones.
+    @Test func aTypedNameMatches() {
+        #expect(SpaceDeletion.names("Robin’s Notes — 2026 ", "Robin's Notes -- 2026"))
+        #expect(!SpaceDeletion.names("Robin’s Note", "Robin's Notes") && !SpaceDeletion.names("", "!?") && !SpaceDeletion.names("docs", "Docs"))
+    }
+
     @Test func theServersRules() {
         #expect(["ab", "Docs_2", "0-a"].allSatisfy(SpaceSlug.isValid))
         #expect(!["a", "-ab", "über", "a b", "", String(repeating: "a", count: 101)].contains(where: SpaceSlug.isValid))

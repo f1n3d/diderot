@@ -110,7 +110,12 @@ private struct AddToSpaceSheet: View {
         ChangeSheet(title: "Members", save: "Add", isComplete: !people.isEmpty || !groups.isEmpty) {
             guard let ready = session.ready else { throw SwitchedServer() }
             let role = role.flatMap(SpaceRole.init(rawValue:)) ?? .writer
-            _ = try await session.send(Endpoints.Spaces.addMembers(spaceId: spaceId, userIds: Array(people), groupIds: Array(groups), role: role), on: ready)
+            // The server takes 25 of each at a time.
+            for start in stride(from: 0, to: max(people.count, groups.count), by: 25) {
+                _ = try await session.send(Endpoints.Spaces.addMembers(
+                    spaceId: spaceId, userIds: Array(people.sorted().dropFirst(start).prefix(25)),
+                    groupIds: Array(groups.sorted().dropFirst(start).prefix(25)), role: role), on: ready)
+            }
         } fields: {
             Section { Picker("Role", selection: $role) { SpaceRoleOptions() } }
             MemberChoices(present: present, people: $people, groups: $groups)

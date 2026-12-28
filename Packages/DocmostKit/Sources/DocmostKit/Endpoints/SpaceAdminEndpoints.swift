@@ -36,6 +36,8 @@ extension Space {
         var space = self
         space.membership = old.membership
         space.memberCount = memberCount ?? old.memberCount
+        // Archiving answers with the home page's id alone.
+        if homePage == nil, let home = old.homePage, home.id == homePageId { space.homePage = home }
         return space
     }
 }

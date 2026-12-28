@@ -199,6 +199,8 @@ struct SpaceSettingsView: View {
 
     private func changeIcon(of space: Space, to file: CoverImage.File?) async throws {
         guard let ready = session.ready else { throw SwitchedServer() }
+        isChanging = true
+        defer { isChanging = false }
         if let file {
             try await session.perform(on: ready) {
                 try await $0.uploadIcon(.spaceIcon, spaceId: space.id, fileName: file.fileName, mimeType: file.mimeType, data: file.data)
@@ -235,7 +237,7 @@ extension View {
     }
 }
 
-private struct SpaceDeletion: ViewModifier {
+struct SpaceDeletion: ViewModifier {
     let space: Space
     @Binding var isPresented: Bool
     let permanently: Bool
@@ -249,13 +251,19 @@ private struct SpaceDeletion: ViewModifier {
                     TextField("Name of the space", text: $typed).autocorrectionDisabled()
                 }
                 Button(permanently ? "Delete Permanently" : "Delete", role: .destructive, action: delete)
-                    .disabled(permanently && typed.trimmingCharacters(in: .whitespaces) != space.name.trimmingCharacters(in: .whitespaces))
+                    .disabled(permanently && !Self.names(typed, space.name))
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text(permanently ? "The space, its pages and its files are deleted for good. Type its name to go on."
                      : "The space and its pages disappear for everyone. The workspace's admins can restore it from the deleted spaces.")
             }
             .onChange(of: isPresented) { typed = "" }
+    }
+
+    /// Whether `typed` names the space. Quotes, dashes and spaces don't count: iOS turns those typed into others.
+    nonisolated static func names(_ typed: String, _ name: String) -> Bool {
+        func letters(_ text: String) -> String { text.filter { !$0.isPunctuation && !$0.isWhitespace } }
+        return !typed.isEmpty && letters(typed) == letters(name)
     }
 }
 

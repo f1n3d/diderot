@@ -200,7 +200,10 @@ private struct AddToGroupSheet: View {
     var body: some View {
         ChangeSheet(title: "Members", save: "Add", isComplete: !chosen.isEmpty) {
             guard let ready = session.ready else { throw SwitchedServer() }
-            _ = try await session.send(Endpoints.Groups.add(userIds: Array(chosen), to: group.id), on: ready)
+            // The server takes 50 at a time.
+            for start in stride(from: 0, to: chosen.count, by: 50) {
+                _ = try await session.send(Endpoints.Groups.add(userIds: Array(chosen.sorted().dropFirst(start).prefix(50)), to: group.id), on: ready)
+            }
         } fields: {
             MemberChoices(present: present, people: $chosen)
         }

@@ -49,7 +49,8 @@ public struct Space: Codable, Sendable, Hashable, Identifiable {
     public let deletedAt: Date?
     /// The page the web opens the space on (Docmost 0.98); `spaces/info` only, and nil where none is set or the page is
     /// gone or out of the person's reach.
-    public let homePage: SpaceHomePage?
+    public var homePage: SpaceHomePage?
+    public let homePageId: String?
 
     public var role: SpaceRole? { membership?.spaceRole }
     public var isArchived: Bool { archivedAt != nil }
