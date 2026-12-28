@@ -28,10 +28,15 @@ enum AppearanceSetting: String, CaseIterable, Identifiable {
 /// Toolbar workspace pill; its menu holds the workspace, account and server actions.
 struct WorkspaceMenu: View {
     @Environment(AppSession.self) private var session
+    @Environment(SpacesStore.self) private var spaces
+    @Environment(ReaderNavigation.self) private var navigation
     @Environment(\.openURL) private var openURL
     @AppStorage(AppearanceSetting.key) private var appearance = AppearanceSetting.system
     @State private var showsSettings = false
     @State private var showsOpenLink = false
+    @State private var createsPersonalSpace = false
+    @State private var personalSpaceName = ""
+    @State private var personalSpaceError: String?
 
     var body: some View {
         Menu {
@@ -50,6 +55,16 @@ struct WorkspaceMenu: View {
                 Section(ready.currentUser.user.displayName) {
                     NavigationLink(value: HomeRoute.profile) {
                         Label("My Profile", systemImage: "person.crop.circle")
+                    }
+                    if let personal = spaces.state.value?.first(where: { $0.isPersonal(of: ready.currentUser.user) }) {
+                        NavigationLink(value: SpaceRoute(spaceId: personal.id)) {
+                            Label("Personal Space", systemImage: "person")
+                        }
+                    } else if spaces.state.value != nil, ready.allowsPersonalSpaces {
+                        Button("Create Personal Space…", systemImage: "person.badge.plus") {
+                            personalSpaceName = ready.currentUser.user.displayName
+                            createsPersonalSpace = true
+                        }
                     }
                     Button("Settings", systemImage: "slider.horizontal.3") { showsSettings = true }
                     Button("Open Link…", systemImage: "link") { showsOpenLink = true }
@@ -92,6 +107,30 @@ struct WorkspaceMenu: View {
         .accessibilityIdentifier("workspace-menu")
         .linkSheet(isPresented: $showsSettings) { SettingsView() }
         .linkSheet(isPresented: $showsOpenLink) { OpenLinkSheet() }
+        .alert("Create Personal Space", isPresented: $createsPersonalSpace) {
+            TextField("Name", text: $personalSpaceName)
+            Button("Create") { Task { await createPersonalSpace() } }
+                // The server wants two characters at least.
+                .disabled(personalSpaceName.trimmingCharacters(in: .whitespaces).count < 2)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("A space of your own, which only you see until you add someone.")
+        }
+        .alert("The space wasn't created", isPresented: Binding { personalSpaceError != nil } set: { if !$0 { personalSpaceError = nil } }) {
+        } message: {
+            Text(personalSpaceError ?? "")
+        }
+    }
+
+    private func createPersonalSpace() async {
+        guard let ready = session.ready else { return }
+        do {
+            let space = try await session.send(Endpoints.Spaces.createPersonal(name: personalSpaceName.trimmingCharacters(in: .whitespaces)), on: ready)
+            navigation.path.append(SpaceRoute(spaceId: space.id))
+            await spaces.load()
+        } catch {
+            personalSpaceError = error.userMessage
+        }
     }
 
     private var serverSelection: Binding<String?> {
@@ -136,12 +175,12 @@ struct WorkspaceLogoView: View {
     }
 }
 
-/// The user's own profile (read-only; edits happen in the web client). On Docmost 0.98 with the own recent pages and
+/// The user's own profile, changed in `AccountView`. On Docmost 0.98 with the own recent pages and
 /// spaces below, as the web's profile page shows them.
 struct ProfileView: View {
     @Environment(AppSession.self) private var session
-    @Environment(\.openURL) private var openURL
     @State private var activity: UserProfileModel?
+    @State private var editsAccount = false
 
     var body: some View {
         if let ready = session.ready {
@@ -163,9 +202,8 @@ struct ProfileView: View {
                     LabeledContent("Server", value: ready.server.url.host() ?? ready.server.url.absoluteString)
                 }
                 Section {
-                    Button("Edit Profile on the Web", systemImage: "safari") {
-                        openURL(ready.server.url.appending(path: "settings/account/profile"))
-                    }
+                    Button("Edit Account", systemImage: "pencil") { editsAccount = true }
+                        .accessibilityIdentifier("profile-edit")
                 }
                 if let activity {
                     ProfileActivitySections(model: activity)
@@ -173,6 +211,15 @@ struct ProfileView: View {
             }
             .navigationTitle("My Profile")
             .toolbarTitleDisplayMode(.inline)
+            .linkSheet(isPresented: $editsAccount) {
+                NavigationStack {
+                    AccountView().toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { editsAccount = false }.accessibilityIdentifier("account-done")
+                        }
+                    }
+                }
+            }
             .toast(Binding { activity?.toast } set: { activity?.toast = $0 })
             .task {
                 guard ready.hasDocmost098Features else { return }

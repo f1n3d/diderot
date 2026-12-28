@@ -55,6 +55,14 @@ struct CoverImageTests {
         #expect(type == UTType.png.identifier && width == CoverImage.maxDimension)
     }
 
+    /// An avatar or icon shows small, and the server refuses a WebP for it: that goes as PNG or JPEG.
+    @Test func anIconIsSmallAndNoWebP() throws {
+        let photo = try CoverImage.prepare(try Self.encoded(Self.noise(width: 1200, height: 900), as: .jpeg), name: "Me.jpg", for: .icon)
+        #expect(photo.fileName == "Me.jpg" && photo.mimeType == "image/jpeg")
+        #expect(try Self.read(photo.data).width == 512)
+        #expect(CoverImage.Use.cover.takes(.webP) && !CoverImage.Use.icon.takes(.webP) && CoverImage.Use.icon.takes(.png))
+    }
+
     /// What isn't an image says which ones are.
     @Test func whatIsntAnImageSaysWhichAre() {
         #expect(throws: CoverImage.Unusable.unreadable) { try CoverImage.prepare(Data("not an image".utf8), name: "notes.txt") }

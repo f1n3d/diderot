@@ -170,6 +170,14 @@ Supported since December 3, 2026: the engine knows its format (link previews, se
 
 - Databases: the server shares them, but their public page shows only the title (0.98.2), so they keep "Share Link" with the members' link.
 
+## Settings
+
+What the web's settings hold comes to the app in four stages (decided on December 28, 2026, in place of the decision of October 26 to leave the workspace settings on the web): the person's account, the workspace and its members, spaces, then what only admins set. The account is done. Left on the web:
+
+- The license key (App Store guideline 3.1.1), billing, and setting up SSO providers, SCIM, SIEM and integrations.
+- Page width, editor toolbar, language and the page's mode on opening: they only act in the web client.
+- Setting up two-factor authentication while signing in to a workspace that requires it: the app says to do it on the web first, as before.
+
 ## Presentation mode
 
 - A presenter view for an external display: the slides on the TV, controls and the next slide on the iPhone (decided on October 26, 2026, for later). Today iOS mirrors the screen.
@@ -205,7 +213,7 @@ Deliberately not yet like the web (found in the code review on October 13, 2026)
 
 ## Templates
 
-- Creating, editing and deleting templates stays on the web, like the workspace settings (decided on October 26, 2026). Without a license that has them, the app offers no templates; the web shows them disabled with an upgrade hint.
+- Creating, editing and deleting templates stays on the web (decided on October 26, 2026). Without a license that has them, the app offers no templates; the web shows them disabled with an upgrade hint.
 
 ## iPhone Duo
 

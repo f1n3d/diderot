@@ -437,6 +437,54 @@ import XCTest
         XCTAssertTrue(row.goes(within: 15), "The page stays in the list after its share ended")
     }
 
+    /// My Profile leads to the account: an email turned off there is off on the server (the script turns it on again), the
+    /// name asks for a new one, and the second sign-in step shows its key without turning anything on.
+    func test136_EditAccount() {
+        let app = launchHome()
+        let menu = app.buttons["workspace-menu"]
+        XCTAssertTrue(menu.appears(within: 20), "Workspace menu missing")
+        let profile = button(app, labels: ["My Profile", "Mein Profil"])
+        for _ in 0..<3 where !profile.exists {
+            menu.tap()
+            _ = profile.appears(within: 3)
+        }
+        profile.tap()
+        let edit = app.buttons["profile-edit"]
+        XCTAssertTrue(edit.appears(within: 10), "My Profile has no “Edit Account”")
+        edit.tap()
+        let name = app.buttons["account-name"]
+        XCTAssertTrue(name.appears(within: 10), "The account doesn't open")
+        XCTAssertTrue(app.buttons["change-picture"].exists, "The account has no picture to change")
+        snapshot(app, "136-account")
+        name.tap()
+        XCTAssertTrue(app.alerts.textFields.firstMatch.appears(within: 5), "The name asks for no new one")
+        button(app, labels: ["Cancel", "Abbrechen"]).tap()
+
+        // The server without the license feature has no such row.
+        let twoFactor = app.buttons["account-mfa"]
+        if twoFactor.exists {
+            twoFactor.tap()
+            let setUp = app.buttons["mfa-set-up"]
+            XCTAssertTrue(setUp.appears(within: 10), "The second step can't be set up")
+            setUp.tap()
+            XCTAssertTrue(app.buttons["mfa-key"].appears(within: 10), "The key for the authenticator app is missing")
+            XCTAssertFalse(app.buttons["mfa-turn-on"].isEnabled, "The second step turns on without a code")
+            snapshot(app, "136-two-factor")
+            button(app, labels: ["Cancel", "Abbrechen"]).tap()
+            backButton(app).tap()
+        }
+
+        let email = app.switches["email-comment.resolved"]
+        for _ in 0..<4 where !email.isHittable { app.swipeUp() }
+        XCTAssertEqual(email.value as? String, "1", "The email isn't on at first")
+        flip(email)
+        let off = expectation(for: NSPredicate(format: "value == '0' AND isEnabled == true"), evaluatedWith: email)
+        wait(for: [off], timeout: 10)
+        snapshot(app, "136-emails")
+        app.buttons["account-done"].tap()
+        XCTAssertTrue(edit.appears(within: 5), "“Done” doesn't close the account")
+    }
+
     /// Members open their profile: the admin's own lists the test page, which opens from there and leads back to the
     /// profile; Test-Kollegin's shows her email and the test space, which both share (the script adds her to it).
     func test112_MemberOpensProfile() throws {
