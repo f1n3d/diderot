@@ -58,7 +58,7 @@ PY
     if [ "$language" = de ]; then locale=de_DE keyboard="de_DE@sw=QWERTZ-German;hw=Automatic"
     else locale=en_US keyboard="en_US@sw=QWERTY;hw=Automatic"; fi
     if [ "$(xcrun simctl spawn "$udid" defaults read -g AppleLocale)" != "$locale" ] ||
-      ! xcrun simctl spawn "$udid" defaults read -g AppleKeyboards | sed -n 2p | grep -q "$locale"; then
+      ! grep -q "$locale" <<< "$(xcrun simctl spawn "$udid" defaults read -g AppleKeyboards | sed -n 2p)"; then
       xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array "${locale/_/-}"
       xcrun simctl spawn "$udid" defaults write -g AppleLocale "$locale"
       xcrun simctl spawn "$udid" defaults write -g AppleKeyboards -array "$keyboard" "emoji@sw=Emoji"
