@@ -26,16 +26,19 @@ PICTURES = {
     "2-selection": (("#DDECF8", "#D1E5F5", "#B4CCDE"), "#20333E", "#364956", {
         "en": ("Select [[across]]\n[[several]] blocks", "Copy, type over and format, from the middle of one line to the middle of another."),
         "de": ("Markiere [[über]]\n[[mehrere]] Blöcke", "Kopieren, überschreiben und formatieren, von mitten im Satz bis mitten im Satz.")}),
-    "3-roadmap": (("#F4F2EE", "#EDEAE4", "#DCD2CA"), "#362F2A", "#655D57", {
+    "3-share": (("#4E616E", "#364956", "#20333E"), "#F4F2EE", "#D1E5F5", {
+        "en": ("Share a page\nwith anyone", "Turn on a public link, and people read the page in their browser, without signing in."),
+        "de": ("Teile Seiten,\nmit wem du willst", "Schalte einen öffentlichen Link ein, und alle lesen die Seite im Browser, ohne Anmeldung.")}),
+    "4-roadmap": (("#F4F2EE", "#EDEAE4", "#DCD2CA"), "#362F2A", "#655D57", {
         "en": ("Tables, diagrams\nand much more", "Tasks, callouts, code, formulas, images and files, edited right on the page."),
         "de": ("Tabellen, Code\nund Diagramme", "Aufgaben, Hinweise, Formeln, Bilder und Dateien, direkt auf der Seite bearbeitet.")}),
-    "4-comments": (("#75697C", "#4D4352", "#362D3B"), "#F4F2EE", "#ECDEF0", {
+    "5-comments": (("#75697C", "#4D4352", "#362D3B"), "#F4F2EE", "#ECDEF0", {
         "en": ("Talk it over\nwhere it’s written", "Comments on the passage itself, with replies and mentions."),
         "de": ("Besprecht es dort,\nwo es steht", "Kommentare direkt an der Textstelle, mit Antworten und Erwähnungen.")}),
-    "5-board": (("#E9EDE9", "#DEE4DE", "#C2CBC3"), "#171D19", "#424844", {
+    "6-board": (("#E9EDE9", "#DEE4DE", "#C2CBC3"), "#171D19", "#424844", {
         "en": ("Your team’s tasks\non one board", "Boards, tables and calendars from Docmost databases. Needs a Docmost license with databases."),
         "de": ("Team-Aufgaben\nauf einem Board", "Boards, Tabellen und Kalender aus Docmost-Datenbanken. Braucht eine Docmost-Lizenz mit Datenbanken.")}),
-    "6-icons": (("#3A7D58", "#1F5C3D", "#123A26"), "#F4F2EE", "#CFE9D8", {
+    "7-icons": (("#3A7D58", "#1F5C3D", "#123A26"), "#F4F2EE", "#CFE9D8", {
         "en": ("Six icons,\nsix colors", "Pick an app icon in Settings, and the whole app takes its colors."),
         "de": ("Sechs Symbole,\nsechs Farben", "Wähle in den Einstellungen ein App-Symbol, und die ganze App nimmt seine Farben an.")}),
 }
@@ -83,7 +86,7 @@ def draw(device, language, name, folder):
     if not shot.exists():
         sys.exit(f"{shot} is missing: run Tools/screenshots.sh")
     icons = "".join(f'<img src="{(ICONS / f"AppLogo-{t}.imageset/logo.png").as_uri()}">'
-                    for t in ("Sage", "Slate", "Stone", "Plum", "Moss", "Classic")) if name == "6-icons" else ""
+                    for t in ("Sage", "Slate", "Stone", "Plum", "Moss", "Classic")) if name == "7-icons" else ""
     scale = (d["w"] - 2 * d["side"] - 2 * d["bezel"]) / d["w"]  # of the screenshot, in which a point is 3 pixels
     page = Path(folder) / f"{device}-{language}-{name}.html"
     page.write_text(PAGE.format(

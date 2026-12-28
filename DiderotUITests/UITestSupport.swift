@@ -78,6 +78,12 @@ import XCTest
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
+    /// Taps a form's switch: its element is the whole row, whose middle turns nothing.
+    func flip(_ toggle: XCUIElement) {
+        let knob = toggle.switches.firstMatch
+        (knob.exists ? knob : toggle).tap()
+    }
+
     /// Button by label (English or German UI), for buttons without an identifier: `Section` menu items lose theirs.
     func button(_ app: XCUIApplication, labels: [String]) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label IN %@", labels)).firstMatch

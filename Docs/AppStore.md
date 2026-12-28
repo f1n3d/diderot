@@ -62,9 +62,23 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notes,knowledge base,documentation,self-hosted,editor,team,pages,markdown
 
-**What's New in This Version** (4000 at most; version 2.0, with 1.3.0's below it for those who skip it; older lists are left out)
+**What's New in This Version** (4000 at most; version 2.1, with 2.0's below it for those who skip it; older lists are left out)
 
-> Diderot 2.0 brings writing on iPhone and iPad much closer to Docmost on the web.
+> Diderot 2.1 shares pages with people outside your wiki and speaks four more languages.
+>
+> SHARE PAGES PUBLICLY
+> • "Share…" in a page's menu makes it public on the web: anyone with the link can read it without signing in
+> • You choose whether its subpages are included and whether search engines may list it
+> • A "Public" badge shows which pages are public, and "Shared Pages" in the workspace menu lists everything that was shared
+> • Stop sharing whenever you like: the link stops working at once
+>
+> FRENCH, ITALIAN, POLISH AND SPANISH
+> • The app follows your device's language; with several languages set up on the device, pick another in iOS Settings > Apps > Diderot > Language
+>
+> THE "/" MENU
+> • Type a block's name in full, and that block comes first; accents can be left out
+>
+> New in 2.0: writing on iPhone and iPad is much closer to Docmost on the web.
 >
 > SELECT ACROSS SEVERAL BLOCKS
 > • Double-tap a word and drag a handle across paragraphs, lists, headings and tables, from the middle of one line to the middle of another
@@ -85,13 +99,6 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > • "Edit in Web Editor" opens the page right away
 > • Databases keep what others tick at the same time, and text you typed stays when the list reloads
 > • Notifications load older entries at the end of the list
->
-> New in 1.3.0: a tidier bar at the bottom.
-> • Spaces, Search and Favorites share the middle of the tab bar; the magnifier no longer stands alone at the right
-> • Search has its field at the top, and the keyboard comes up as soon as you open it
-> • On iPhone, Search leaves the bar while a space is open, as the space has a search field of its own at the top
-> • The "+" for a new page sits beside "Hierarchy | Recent" instead of floating at the bottom right: a tap makes a page, holding it offers a template
-> • ⌘N makes a new page in a space, also while search results show
 
 ## Deutsch
 
@@ -137,9 +144,23 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notizen,wissensdatenbank,dokumentation,selbst gehostet,editor,team,seiten,markdown
 
-**Neu in dieser Version** (höchstens 4000; Version 2.0, darunter die von 1.3.0 für alle, die sie überspringen; ältere sind weggelassen)
+**Neu in dieser Version** (höchstens 4000; Version 2.1, darunter die von 2.0 für alle, die sie überspringen; ältere sind weggelassen)
 
-> Mit Diderot 2.0 schreibst du auf iPhone und iPad fast so wie in Docmost im Web.
+> Mit Diderot 2.1 teilst du Seiten auch mit Leuten außerhalb deines Wikis, und die App spricht vier weitere Sprachen.
+>
+> SEITEN ÖFFENTLICH TEILEN
+> • „Teilen …“ im Menü einer Seite macht sie öffentlich im Web: Jeder mit dem Link kann sie ohne Anmeldung lesen
+> • Du wählst, ob Unterseiten dazugehören und ob Suchmaschinen sie finden dürfen
+> • Das Schild „Öffentlich“ zeigt, welche Seiten öffentlich sind, und „Geteilte Seiten“ im Workspace-Menü listet alle Freigaben auf
+> • Du kannst das Teilen jederzeit beenden: Der Link funktioniert dann sofort nicht mehr
+>
+> FRANZÖSISCH, ITALIENISCH, POLNISCH UND SPANISCH
+> • Die App richtet sich nach der Sprache deines Geräts; sind dort mehrere Sprachen eingerichtet, wählst du eine andere unter iOS-Einstellungen > Apps > Diderot > Sprache
+>
+> DAS „/“-MENÜ
+> • Tippe den ganzen Namen eines Blocks, und dieser Block steht zuerst; Akzente kannst du weglassen
+>
+> Neu in 2.0: Du schreibst auf iPhone und iPad fast so wie in Docmost im Web.
 >
 > MARKIEREN ÜBER MEHRERE BLÖCKE
 > • Tippe ein Wort doppelt an und zieh einen Griff über Absätze, Listen, Überschriften und Tabellen hinweg, von mitten im Satz bis mitten im Satz
@@ -160,26 +181,19 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > • „Im Web-Editor bearbeiten“ öffnet gleich die richtige Seite
 > • Datenbanken behalten, was andere zur gleichen Zeit anhaken, und dein getippter Text bleibt stehen, wenn die Liste neu lädt
 > • Mitteilungen laden am Ende der Liste ältere nach
->
-> Neu in 1.3.0: Die Leiste unten ist aufgeräumt.
-> • Spaces, Suche und Favoriten stehen gemeinsam in der Mitte der Leiste; die Lupe steht nicht mehr allein rechts
-> • Die Suche hat ihr Suchfeld oben, und beim Öffnen ist die Tastatur gleich da
-> • Auf dem iPhone verschwindet die Suche unten, solange ein Bereich offen ist: Er hat oben ein eigenes Suchfeld
-> • Das „+“ für eine neue Seite steht neben „Hierarchie | Zuletzt“ statt schwebend unten rechts: Tippen legt eine Seite an, Halten bietet eine Vorlage
-> • ⌘N legt in einem Bereich eine neue Seite an, auch während Suchergebnisse zu sehen sind
 
 ## App Review
 
 Notes for Apple's reviewers (English, 4000 characters at most). They answer the six points App Review asks new developer accounts (Guideline 2.1, Information Needed, October 2026), and the same text goes into the reply in App Store Connect. The demo account's email and password go into the "Sign-in required" fields, never into this file. App Store Connect takes one attachment here: `Diderot-AppReview.mp4`, the screen recording of the release build on an iPhone (launch to sign-out), then the databases on a licensed server.
 
 > 1. Screen recording
-> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.0 works the same in these steps, with a new app icon and new colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The seconds in which the password manager fills in the sign-in are cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
+> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.1 works the same in these steps, with a new icon and colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The password manager's sign-in is cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
 > • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members. The app only signs in to existing accounts, so it has no registration or deletion flow.
-> • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. There is no public content and no way to reach people outside the workspace. The workspace's administrators decide who is a member and can deactivate or remove members; space administrators can delete any page or comment.
+> • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. Someone who may edit a page can give it a public web link (off by default): whoever gets the link can read the page on the server's website, not comment. Administrators can turn public links off, decide who is a member and remove members; space administrators can delete any page or comment.
 > • Paid content: none. The app is free, with no in-app purchases, subscriptions, ads or links to buy anything.
 >
 > 2. Purpose and audience
-> Docmost is an open-source wiki that anyone can run on their own server for free. Diderot is a native iPhone and iPad app for it: people who keep notes, documentation or a knowledge base in Docmost can read and edit their pages on the go, offline too, with dictation, autocorrect, VoiceOver and keyboard shortcuts. Without the app they have only the website, which is hard to write in on a phone. Diderot is for anyone who uses a Docmost server (individuals, families, clubs, teams and companies), not for one particular organization.
+> Docmost is an open-source wiki that anyone can run on their own server for free. Diderot is a native iPhone and iPad app for it: people who keep notes or documentation in Docmost can read and edit their pages on the go, offline too, with dictation, autocorrect and VoiceOver. Without the app they have only the website, which is hard to write in on a phone. Diderot is for anyone who uses a Docmost server (individuals, families, clubs, companies), not for one organization.
 >
 > 3. Trying the app
 > • Open the app, enter the server address <DEMO_URL> and tap Continue.

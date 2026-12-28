@@ -1112,12 +1112,6 @@ import XCTest
         XCTAssertTrue(copy.goes(within: 5), "The sheet doesn't close")
     }
 
-    /// Taps a form's switch: its element is the whole row, whose middle turns nothing.
-    private func flip(_ toggle: XCUIElement) {
-        let knob = toggle.switches.firstMatch
-        (knob.exists ? knob : toggle).tap()
-    }
-
     /// The page's files, as the web lists them (Docmost 0.96): the script uploads "Anhang<stamp>.txt" to the test page;
     /// the list finds it by name and opens it in Quick Look. From Docmost 0.97 on a space admin deletes it with a swipe
     /// and the server check expects it gone; 0.96 can't delete files, so the swipe offers nothing.

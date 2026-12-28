@@ -56,7 +56,7 @@ import XCTest
         let app = launch(page: "roadmap", theme: "stone")
         XCTAssertTrue(text(app, "Offline editing", "Offline bearbeiten").appears(within: 30), "Roadmap missing")
         waitForSaved(app)
-        shoot("3-roadmap", settle: 4)
+        shoot("4-roadmap", settle: 4)
     }
 
     func test3_Selection() {
@@ -88,19 +88,36 @@ import XCTest
         XCTAssertTrue(text(app, "Tuesday it is", "dann Dienstag").appears(within: 30), "Comments missing")
         // On the iPad the page shows behind the comments, its status too.
         waitForSaved(app)
-        shoot("4-comments")
+        shoot("5-comments")
     }
 
     func test5_Board() {
         let app = launch(page: "tasks", theme: "moss", ["DOCMOST_DEBUG_BASE_VIEW": "Board"])
         XCTAssertTrue(element(app, "base-kanban").appears(within: 30), "Board missing")
-        shoot("5-board", settle: 3)
+        shoot("6-board", settle: 3)
+    }
+
+    func test7_Share() {
+        let app = launch(page: "brand", theme: "slate")
+        XCTAssertTrue(text(app, "Forest green", "Waldgrün").appears(within: 30), "Brand guide missing")
+        waitForSaved(app)
+        app.buttons["page-more"].tap()
+        button(app, labels: ["Share…", "Teilen …"]).tap()
+        let isPublic = app.switches["share-public"], copy = app.buttons["share-copy"]
+        XCTAssertTrue(isPublic.appears(within: 15), "The sheet doesn't say whether the page is public")
+        // A run that broke off leaves the page public.
+        if !copy.exists { flip(isPublic) }
+        XCTAssertTrue(copy.appears(within: 15), "The public page shows no link")
+        shoot("3-share")
+        flip(isPublic)
+        button(app, labels: ["Stop Sharing", "Nicht mehr teilen"]).tap()
+        XCTAssertTrue(copy.goes(within: 15), "The demo page stays public")
     }
 
     /// Under the row of icons (`Tools/store-pictures.py`): the demo space, where the theme's colors show most.
     func test6_Icons() {
         let app = launch(theme: "sage", ["DOCMOST_DEBUG_SPACE": language == "de" ? "produkt" : "product"])
         XCTAssertTrue(text(app, "Product Roadmap", "Produkt-Roadmap").appears(within: 30), "Demo space missing")
-        shoot("6-icons", settle: 3)
+        shoot("7-icons", settle: 3)
     }
 }
