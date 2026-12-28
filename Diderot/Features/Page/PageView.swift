@@ -137,7 +137,9 @@ struct PageView: View {
         .toolbar {
             if let model {
                 // Own capsule without glass: inside the shared glass group the pill sits askew at the left edge.
-                ToolbarItem(placement: .topBarTrailing) {
+                // On an iPad at the left: right of the tab bar in the middle there isn't room for it and the buttons (11 inches
+                // upright), and iOS put the comments and the page's menu into a menu of its own.
+                ToolbarItem(placement: UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular ? .topBarLeading : .topBarTrailing) {
                     StatusPill(model: model, compact: horizontalSizeClass == .compact)
                 }
                 .sharedBackgroundVisibility(.hidden)

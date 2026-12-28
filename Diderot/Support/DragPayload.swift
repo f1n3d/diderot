@@ -39,3 +39,13 @@ enum DragPayload {
         return true
     }
 }
+
+extension View {
+    /// A drag that ends over this view without a drop, as when iOS cancels it: a `DropDelegate` hears nothing of that,
+    /// neither `dropExited` nor `performDrop`, and its drop mark would stay. Runs after a drop too.
+    func onDropCancelled(_ action: @escaping () -> Void) -> some View {
+        onDropSessionUpdated { session in
+            if case .ended = session.phase { action() }
+        }
+    }
+}
