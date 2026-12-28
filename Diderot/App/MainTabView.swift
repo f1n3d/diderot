@@ -160,6 +160,12 @@ struct MainTabView: View {
                 .navigationDestination(for: SpaceTrashRoute.self) { route in
                     TrashView(route: route)
                 }
+                .navigationDestination(for: SpaceSettingsRoute.self) { route in
+                    SpaceSettingsView(route: route)
+                }
+                .navigationDestination(for: SpaceMembersRoute.self) { route in
+                    SpaceMembersView(route: route)
+                }
                 .navigationDestination(for: HomeRoute.self) { route in
                     switch route {
                     case .recent: RecentPagesView()
@@ -167,6 +173,7 @@ struct MainTabView: View {
                     case .groups: GroupsView()
                     case .group(let group): GroupView(group: group)
                     case .workspace: WorkspaceSettingsView()
+                    case .deletedSpaces: DeletedSpacesView()
                     case .shared: SharedPagesView()
                     case .profile: ProfileView()
                     }
@@ -206,7 +213,7 @@ struct MainTabView: View {
 
 /// Destinations of every tab's stack that have no model of their own.
 enum HomeRoute: Hashable {
-    case recent, members, groups, shared, workspace, profile
+    case recent, members, groups, shared, workspace, deletedSpaces, profile
     case group(MemberGroup)
 }
 

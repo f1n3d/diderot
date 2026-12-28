@@ -189,7 +189,7 @@ extension WorkspaceMember {
     }
 }
 
-/// A person with their picture, name and email, and a badge at the end.
+/// A person with their picture, name and email, or a group with its size, and a badge at the end.
 struct MemberRow<Badge: View>: View {
     let member: WorkspaceMember
     @ViewBuilder let badge: Badge
@@ -197,10 +197,16 @@ struct MemberRow<Badge: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AvatarView(name: member.displayName, avatarUrl: member.avatarUrl, baseURL: session.server?.url)
+            if member.isGroup {
+                Image(systemName: "person.3.fill").font(.caption).frame(width: 32, height: 32).background(.themeFill, in: Circle()).accessibilityHidden(true)
+            } else {
+                AvatarView(name: member.displayName, avatarUrl: member.avatarUrl, baseURL: session.server?.url)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(member.displayName)
-                if let email = member.email {
+                if member.isGroup {
+                    Text("\(member.memberCount ?? 0) members").font(.caption).foregroundStyle(.secondary)
+                } else if let email = member.email {
                     Text(email).font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -218,7 +224,7 @@ struct MemberLink<Badge: View>: View {
 
     var body: some View {
         let row = MemberRow(member: member) { badge }
-        if session.ready?.hasDocmost098Features == true {
+        if session.ready?.hasDocmost098Features == true, !member.isGroup {
             NavigationLink(value: UserProfileRoute(userId: member.id, name: member.displayName)) { row }
                 .accessibilityIdentifier("member-\(member.id)")
         } else {
