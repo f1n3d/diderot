@@ -5,25 +5,27 @@ import DocmostKit
 /// Page reference for actions from lists (tree, recent, search).
 extension PageRef {
     init(_ page: SidebarPage) {
-        self.init(id: page.id, slugId: page.slugId, title: page.title, icon: page.icon, spaceId: page.spaceId)
+        self.init(id: page.id, slugId: page.slugId, title: page.title, icon: page.icon, spaceId: page.spaceId, isBase: page.isBase)
     }
 
     init(_ page: Page) {
-        self.init(id: page.id, slugId: page.slugId, title: page.title, icon: page.icon, spaceId: page.spaceId)
+        self.init(id: page.id, slugId: page.slugId, title: page.title, icon: page.icon, spaceId: page.spaceId, isBase: page.isBase)
     }
 }
 
-/// Runs page actions and holds their dialogs (export, space picker, trash, toast).
+/// Runs page actions and holds their dialogs (share, export, space picker, trash, toast).
 @MainActor
 @Observable
 final class PageActionRunner {
     enum Pending: Identifiable {
+        case share(PageRef, canEdit: Bool)
         case export(PageRef)
         case moveToSpace(PageRef)
         case copyToSpace(PageRef)
 
         var id: String {
             switch self {
+            case .share(let page, _): "share-\(page.id)"
             case .export(let page): "export-\(page.id)"
             case .moveToSpace(let page): "move-\(page.id)"
             case .copyToSpace(let page): "copy-\(page.id)"
@@ -135,6 +137,9 @@ struct PageActionsMenu: View {
 
     var body: some View {
         Button("Copy Link", systemImage: "link") { runner.copyLink(page) }
+        if page.isBase != true {
+            Button("Share…", systemImage: "square.and.arrow.up") { runner.pending = .share(page, canEdit: canEdit) }
+        }
         let isFavorite = favorites.isFavorite(pageId: page.id)
         Button(isFavorite ? "Remove from Favorites" : "Add to Favorites", systemImage: isFavorite ? "star.fill" : "star") {
             Task { await favorites.togglePage(page.id) }
@@ -142,7 +147,7 @@ struct PageActionsMenu: View {
         Button {
             runner.pending = .export(page)
         } label: {
-            Label("Export…", systemImage: "square.and.arrow.up")
+            Label("Export…", systemImage: "arrow.down.doc")
             if let exportOffReason { Text(exportOffReason) }
         }
         .disabled(exportOffReason != nil)
@@ -161,11 +166,14 @@ struct PageActionsMenu: View {
 /// Attaches the runner's sheets and toast to a view.
 struct PageActionSheets: ViewModifier {
     @Bindable var runner: PageActionRunner
+    @Environment(AppSession.self) private var session
 
     func body(content: Content) -> some View {
         content
             .linkSheet(item: $runner.pending) { pending in
                 switch pending {
+                case .share(let page, let canEdit):
+                    SharePageSheet(page: page, canEdit: canEdit, session: session)
                 case .export(let page):
                     ExportOptionsSheet(page: page, runner: runner)
                 case .moveToSpace(let page):

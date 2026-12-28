@@ -113,6 +113,11 @@ nonisolated enum ContentLinkRouter {
         server.appending(path: "p/\(slugId)")
     }
 
+    /// A shared page's public address, which opens without signing in.
+    static func publicPageURL(server: URL, shareKey: String, slugId: String) -> URL {
+        server.appending(path: "share/\(shareKey)/p/\(slugId)")
+    }
+
     /// A comment's link as the web copies it: the page with `?commentId=…`.
     static func commentWebURL(server: URL, slugId: String, commentId: String) -> URL {
         webPageURL(server: server, slugId: slugId).appending(queryItems: [URLQueryItem(name: "commentId", value: commentId)])

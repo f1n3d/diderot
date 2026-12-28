@@ -2588,6 +2588,40 @@
         }
       }
     },
+    "Allow search engines": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suchmaschinen erlauben"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir motores de búsqueda"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autoriser les moteurs de recherche"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consenti i motori di ricerca"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zezwól wyszukiwarkom"
+          }
+        }
+      }
+    },
     "Alt Text": {
       "localizations": {
         "de": {
@@ -2618,6 +2652,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tekst alternatywny"
+          }
+        }
+      }
+    },
+    "Anyone with the link can read a public page without signing in.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine öffentliche Seite kann jeder mit dem Link ohne Anmeldung lesen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cualquiera que tenga el enlace puede leer una página pública sin iniciar sesión."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toute personne disposant du lien peut lire une page publique sans se connecter."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chiunque abbia il link può leggere una pagina pubblica senza accedere."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Każda osoba z linkiem może czytać stronę publiczną bez logowania."
           }
         }
       }
@@ -10256,6 +10324,40 @@
         }
       }
     },
+    "For Members": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Mitglieder"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para miembros"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour les membres"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per i membri"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dla członków"
+          }
+        }
+      }
+    },
     "Forest": {
       "localizations": {
         "de": {
@@ -16745,6 +16847,40 @@
         }
       }
     },
+    "Only people who may edit this page can change this.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur wer diese Seite bearbeiten darf, kann das ändern."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo quienes pueden editar esta página pueden cambiarlo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seules les personnes autorisées à modifier cette page peuvent changer ce réglage."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo chi può modificare questa pagina può cambiare questa impostazione."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko osoby, które mogą edytować tę stronę, mogą to zmienić."
+          }
+        }
+      }
+    },
     "Only web, mail and phone addresses can be linked.": {
       "localizations": {
         "de": {
@@ -17013,6 +17149,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Otwórz w przeglądarce"
+          }
+        }
+      }
+    },
+    "Opens after signing in, for people who may read this page.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet sich nach der Anmeldung, für alle, die diese Seite lesen dürfen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se abre tras iniciar sesión, para quienes pueden leer esta página."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S’ouvre après connexion, pour les personnes autorisées à lire cette page."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si apre dopo l’accesso, per chi può leggere questa pagina."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwiera się po zalogowaniu, dla osób, które mogą czytać tę stronę."
           }
         }
       }
@@ -18577,6 +18747,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prototyp"
+          }
+        }
+      }
+    },
+    "Public because “%@” is shared with its subpages.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffentlich, weil „%@“ mit Unterseiten geteilt ist."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es pública porque «%@» se comparte con sus subpáginas."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publique, car « %@ » est partagée avec ses sous-pages."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pubblica perché “%@” è condivisa con le sue sottopagine."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publiczna, ponieważ „%@” jest udostępniona razem z podstronami."
+          }
+        }
+      }
+    },
+    "Public on the Web": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffentlich im Web"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pública en la web"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publique sur le web"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pubblica sul web"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publiczna w internecie"
+          }
+        }
+      }
+    },
+    "Public sharing is turned off for the whole workspace.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffentliches Teilen ist für den ganzen Workspace ausgeschaltet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El uso compartido público está desactivado en todo el espacio de trabajo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le partage public est désactivé pour tout l’espace de travail."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La condivisione pubblica è disattivata per tutta l’area di lavoro."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publiczne udostępnianie jest wyłączone w całym obszarze roboczym."
+          }
+        }
+      }
+    },
+    "Public sharing is turned off for this space.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffentliches Teilen ist für diesen Bereich ausgeschaltet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El uso compartido público está desactivado en este espacio."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le partage public est désactivé pour cet espace."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La condivisione pubblica è disattivata per questo spazio."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publiczne udostępnianie jest wyłączone w tej przestrzeni."
           }
         }
       }
@@ -20417,6 +20723,40 @@
         }
       }
     },
+    "Share": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępnij"
+          }
+        }
+      }
+    },
     "SharePoint": {
       "localizations": {
         "de": {
@@ -20481,6 +20821,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Folder SharePoint"
+          }
+        }
+      }
+    },
+    "Share…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen …"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compartir…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partager…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Condividi…"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Udostępnij…"
           }
         }
       }
@@ -22974,6 +23348,74 @@
         }
       }
     },
+    "Stop Sharing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr teilen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dejar de compartir"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne plus partager"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrompi condivisione"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zakończ udostępnianie"
+          }
+        }
+      }
+    },
+    "Stop sharing this page publicly?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Seite nicht mehr öffentlich teilen?"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Dejar de compartir esta página públicamente?"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne plus partager cette page publiquement ?"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smettere di condividere pubblicamente questa pagina?"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zakończyć publiczne udostępnianie tej strony?"
+          }
+        }
+      }
+    },
     "Strikethrough": {
       "localizations": {
         "de": {
@@ -24434,6 +24876,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Strona widoczna po otwarciu tej przestrzeni."
+          }
+        }
+      }
+    },
+    "The public link doesn't open now: access to this page is restricted, or public sharing is turned off.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der öffentliche Link öffnet sich gerade nicht: Der Zugriff auf diese Seite ist eingeschränkt oder öffentliches Teilen ausgeschaltet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El enlace público no se abre ahora: el acceso a esta página está restringido o el uso compartido público está desactivado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le lien public ne s’ouvre pas pour le moment : l’accès à cette page est restreint ou le partage public est désactivé."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il link pubblico al momento non si apre: l’accesso a questa pagina è limitato o la condivisione pubblica è disattivata."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link publiczny teraz się nie otwiera: dostęp do tej strony jest ograniczony lub publiczne udostępnianie jest wyłączone."
+          }
+        }
+      }
+    },
+    "The public link stops working at once, for subpages too. If you share the page again, it gets a new link.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der öffentliche Link funktioniert sofort nicht mehr, auch für Unterseiten. Teilst du die Seite erneut, bekommt sie einen neuen Link."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El enlace público deja de funcionar de inmediato, también para las subpáginas. Si vuelves a compartir la página, tendrá un enlace nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le lien public cesse aussitôt de fonctionner, y compris pour les sous-pages. Si vous partagez à nouveau la page, elle aura un nouveau lien."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il link pubblico smette subito di funzionare, anche per le sottopagine. Se condividi di nuovo la pagina, avrà un nuovo link."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link publiczny od razu przestanie działać, także dla podstron. Po ponownym udostępnieniu strona otrzyma nowy link."
           }
         }
       }

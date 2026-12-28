@@ -88,6 +88,7 @@ struct PageView: View {
     /// The page for the presentation mode, as it was when it opened (as on the web).
     @State private var presentation: Presentation?
     @State private var showsAttachments = false
+    @State private var showsShare = false
     @State private var confirmsTrash = false
     @State private var showsPhotoPicker = false
     @State private var photoItems: [PhotosPickerItem] = []
@@ -278,6 +279,9 @@ struct PageView: View {
         }
         .linkSheet(isPresented: $showsArrange) {
             if let model { ArrangeSheet(model: model) }
+        }
+        .linkSheet(isPresented: $showsShare) {
+            if let page = state.value { SharePageSheet(page: PageRef(page), canEdit: page.canEdit, session: session) }
         }
         .linkSheet(isPresented: $showsAttachments) {
             if let page = state.value { PageAttachmentsView(page: page, canDelete: canDeleteAttachments(of: page)) }
@@ -816,8 +820,13 @@ struct PageView: View {
         .disabled(exportOff != nil)
         if let url = webURL {
             Link(destination: url) { Label("Open in Browser", systemImage: "safari") }
-            ShareLink(item: url) {
-                Label("Share Link", systemImage: "square.and.arrow.up")
+            // A page in the trash is never public.
+            if page.isInTrash {
+                ShareLink(item: url) {
+                    Label("Share Link", systemImage: "square.and.arrow.up")
+                }
+            } else {
+                Button("Share…", systemImage: "square.and.arrow.up") { showsShare = true }
             }
         }
     }
