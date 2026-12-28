@@ -82,7 +82,7 @@ private struct ProfileHeader: View {
 }
 
 /// Beside the role, in the web's colors.
-private struct AccountStatusBadge: View {
+struct AccountStatusBadge: View {
     let text: LocalizedStringKey
     let color: Color
 

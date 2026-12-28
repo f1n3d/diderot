@@ -436,6 +436,17 @@ def account(run):
 
 
 @check
+def member_group(run):
+    """The group made in the app (HomeUITests test137) with its member; deleted afterwards."""
+    test = "HomeUITests/test137_GroupsAndInvitations"
+    if ran(test):
+        group = next((g for g in run.call("groups", {"limit": 100})["items"] if g["name"] == "Gruppe" + run.stamp), {})
+        yield test, f"Groups: Gruppe{run.stamp} has one member", group.get("memberCount") == 1
+        if group:
+            run.call("groups/delete", {"groupId": group["id"]})
+
+
+@check
 def inserted(run):
     """Inserting via "/" and "+" (SlashMenuUITests test34–39): expects the nodes the web editor creates. Afterwards
     deletes the databases the tests created."""

@@ -59,6 +59,7 @@ TOUCHES = [
     ("Diderot/Features/Spaces/", ["PageUITests", "HomeUITests", "BaseUITests"]),
     ("Diderot/Features/Templates/", ["PageUITests"]),
     # ContentChanges reloads the lists on the home screen.
+    ("Diderot/Features/Workspace/", ["HomeUITests"]),
     ("Diderot/Features/Writing/", ["PageUITests", "HomeUITests"]),
     ("Diderot/Rendering/", EDITOR),
     ("Diderot/Resources/Engine/", EDITOR),

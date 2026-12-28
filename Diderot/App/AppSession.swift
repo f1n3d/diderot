@@ -678,19 +678,41 @@ final class AppSession {
             current.currentUser = user
             state = .ready(current)
         }
+        // The menu's server list and a sign-in anew show the stored names.
+        if var stored = accounts.first(where: { ServerKey($0.serverURL) == ServerKey(owner.server.url) }),
+           stored.workspaceName != user.workspace.name || stored.email != user.user.email {
+            stored.workspaceName = user.workspace.name
+            stored.email = user.user.email
+            keychain("save") { try sessionStore.save(stored) }
+            reloadAccounts()
+        }
         // Also when unchanged: an offline start needs it, and iOS may have purged the cache meanwhile.
         await current.cache.write(user, key: CacheKey.currentUser)
         return current
     }
 
+    @ObservationIgnored private var lastChange: Task<Void, any Error>?
+
     /// Sends a change to the person and shows them as the server answers: asking again could fail, and the change would
     /// look lost.
-    func change(_ endpoint: Endpoint<User>) async throws {
+    func change(_ endpoint: Endpoint<User>) async throws { try await change(endpoint, showing: \.user) }
+
+    /// The same for the workspace.
+    func change(_ endpoint: Endpoint<Workspace>) async throws { try await change(endpoint, showing: \.workspace) }
+
+    /// One change after another: each answer holds everything, so an older one must not come last.
+    private func change<Value: Sendable>(_ endpoint: Endpoint<Value>, showing part: WritableKeyPath<CurrentUser, Value> & Sendable) async throws {
         guard let ready else { throw SwitchedServer() }
-        let user = try await send(endpoint, on: ready)
-        guard var current = self.ready?.currentUser else { return }
-        current.user = user
-        await show(current, of: ready)
+        let previous = lastChange
+        let change = Task {
+            _ = await previous?.result
+            let value = try await send(endpoint, on: ready)
+            guard var current = self.ready?.currentUser else { return }
+            current[keyPath: part] = value
+            await show(current, of: ready)
+        }
+        lastChange = change
+        try await change.value
     }
 
     /// Makes `file` the person's avatar or the workspace's icon; nil takes the one there back.

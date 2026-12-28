@@ -8,9 +8,6 @@ struct AccountView: View {
     @State private var name = ""
     @State private var editsName = false
     @State private var sheet: AccountSheet?
-    /// The switch on its way to the server: it would jump back until that has answered. The others wait, as each answer
-    /// holds all of them and an older one could come last.
-    @State private var pending: (notification: EmailNotification, isOn: Bool)?
     @State private var toast: String?
 
     var body: some View {
@@ -25,15 +22,17 @@ struct AccountView: View {
                     .frame(maxWidth: .infinity)
                 }
                 Section {
-                    row("Name", value: user.displayName, id: "account-name") {
+                    EditRow(title: "Name", value: user.displayName) {
                         name = user.name ?? ""
                         editsName = true
                     }
+                    .accessibilityIdentifier("account-name")
                     // Someone who signs in through SSO has no password to confirm the change with.
                     if user.hasGeneratedPassword == true || ready.currentUser.workspace.enforceSso == true {
                         LabeledContent("Email", value: user.email)
                     } else {
-                        row("Email", value: user.email, id: "account-email") { sheet = .email }
+                        EditRow(title: "Email", value: user.email) { sheet = .email }
+                            .accessibilityIdentifier("account-email")
                         Button("Change Password…") { sheet = .password }
                             .accessibilityIdentifier("account-password")
                     }
@@ -44,10 +43,9 @@ struct AccountView: View {
                 }
                 Section {
                     ForEach(EmailNotification.allCases, id: \.self) { notification in
-                        Toggle(notification.title, isOn: Binding {
-                            pending?.notification == notification ? pending?.isOn == true : user.receives(notification)
-                        } set: { set(notification, $0) })
-                        .disabled(pending != nil)
+                        SwitchRow(title: notification.title, isOn: user.receives(notification), report: { toast = $0 }) {
+                            try await session.change(Endpoints.Users.update(notification, isOn: $0))
+                        }
                         .accessibilityIdentifier("email-\(notification.rawValue)")
                     }
                 } header: {
@@ -75,28 +73,6 @@ struct AccountView: View {
         }
     }
 
-    private func row(_ title: LocalizedStringKey, value: String, id: String, edit: @escaping () -> Void) -> some View {
-        Button(action: edit) {
-            LabeledContent {
-                HStack(spacing: 6) {
-                    Text(value)
-                    Image(systemName: "pencil").font(.footnote).accessibilityHidden(true)
-                }
-            } label: {
-                Text(title).foregroundStyle(Color.primary)
-            }
-        }
-        .accessibilityIdentifier(id)
-    }
-
-    private func set(_ notification: EmailNotification, _ isOn: Bool) {
-        pending = (notification, isOn)
-        save {
-            defer { pending = nil }
-            try await session.change(Endpoints.Users.update(notification, isOn: isOn))
-        }
-    }
-
     private func save(_ change: @escaping () async throws -> Void) {
         Task {
             do { try await change() } catch { toast = error.userMessage }
@@ -117,55 +93,6 @@ extension EmailNotification {
         case .commentMention: "Mentions in comments"
         case .commentCreated: "Replies in your comment threads"
         case .commentResolved: "Your comments being resolved"
-        }
-    }
-}
-
-/// A form that sends one change and closes once the server has taken it, else says why not.
-struct ChangeSheet<Fields: View>: View {
-    let title: LocalizedStringKey
-    var save: LocalizedStringKey = "Save"
-    /// Whether the fields hold something to send.
-    let isComplete: Bool
-    /// False where the sheet goes on to show what came back.
-    var closes = true
-    let send: () async throws -> Void
-    @ViewBuilder let fields: Fields
-    @Environment(\.dismiss) private var dismiss
-    @State private var isSending = false
-    @State private var errorMessage: String?
-
-    var body: some View {
-        NavigationStack {
-            ThemedForm {
-                fields
-                FormErrorSection(message: errorMessage)
-            }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(isSending) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(action: submit) { BusyLabel(title: save, isBusy: isSending) }
-                        .disabled(!isComplete || isSending)
-                        .accessibilityIdentifier("change-save")
-                }
-            }
-        }
-        .interactiveDismissDisabled(isSending)
-    }
-
-    private func submit() {
-        isSending = true
-        errorMessage = nil
-        Task {
-            defer { isSending = false }
-            do {
-                try await send()
-                if closes { dismiss() }
-            } catch {
-                errorMessage = error.userMessage
-            }
         }
     }
 }

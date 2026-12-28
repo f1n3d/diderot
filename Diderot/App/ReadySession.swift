@@ -47,8 +47,11 @@ struct ReadySession: Sendable {
 
     /// Whether people may make a space of their own: a license feature, which an admin allows for the workspace.
     var allowsPersonalSpaces: Bool {
-        entitlements.has("spaces:personal") && currentUser.workspace.settings?["spaces"]?["allowPersonal"]?.boolValue == true
+        entitlements.has(WorkspaceSwitch.allowPersonalSpaces.feature) && currentUser.workspace.isOn(.allowPersonalSpaces)
     }
+
+    /// Admins and owners manage the workspace, its members and groups.
+    var managesWorkspace: Bool { currentUser.user.workspaceRole != .member }
 
     static func supportsDocmost097(_ version: String?) -> Bool {
         majorMinor(version).map { $0 >= (0, 97) } ?? false

@@ -441,14 +441,7 @@ import XCTest
     /// name asks for a new one, and the second sign-in step shows its key without turning anything on.
     func test136_EditAccount() {
         let app = launchHome()
-        let menu = app.buttons["workspace-menu"]
-        XCTAssertTrue(menu.appears(within: 20), "Workspace menu missing")
-        let profile = button(app, labels: ["My Profile", "Mein Profil"])
-        for _ in 0..<3 where !profile.exists {
-            menu.tap()
-            _ = profile.appears(within: 3)
-        }
-        profile.tap()
+        openFromWorkspaceMenu(app, ["My Profile", "Mein Profil"])
         let edit = app.buttons["profile-edit"]
         XCTAssertTrue(edit.appears(within: 10), "My Profile has no “Edit Account”")
         edit.tap()
@@ -483,6 +476,87 @@ import XCTest
         snapshot(app, "136-emails")
         app.buttons["account-done"].tap()
         XCTAssertTrue(edit.appears(within: 5), "“Done” doesn't close the account")
+    }
+
+    /// An admin makes a group, adds a member and invites someone; the invitation is taken back. The script then looks for the
+    /// group with its member and deletes it.
+    func test137_GroupsAndInvitations() throws {
+        let stamp = try XCTUnwrap(environment["DOCMOST_STAMP"])
+        let app = launchHome()
+        openFromWorkspaceMenu(app, ["Groups", "Gruppen"])
+        let new = app.buttons["group-new"]
+        XCTAssertTrue(new.appears(within: 10), "An admin can't make a group")
+        new.tap()
+        let name = app.textFields["group-name"]
+        XCTAssertTrue(name.appears(within: 5), "The new group asks for no name")
+        name.tap()
+        name.typeText("Gruppe\(stamp)")
+        app.buttons["change-save"].tap()
+        let group = app.buttons["group-Gruppe\(stamp)"]
+        for _ in 0..<4 where !group.appears(within: 5) { app.swipeUp() }
+        group.tap()
+        let add = app.buttons["group-add"]
+        XCTAssertTrue(add.appears(within: 10), "The group doesn't open")
+        add.tap()
+        let person = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'choose-'")).firstMatch
+        XCTAssertTrue(person.appears(within: 10), "Nobody to add")
+        person.tap()
+        snapshot(app, "137-add-members")
+        app.buttons["change-save"].tap()
+        let member = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'group-member-more-'")).firstMatch
+        XCTAssertTrue(member.appears(within: 10), "The added member isn't in the group")
+        snapshot(app, "137-group")
+        backButton(app).tap()
+        XCTAssertTrue(new.appears(within: 5))
+        backButton(app).tap()
+
+        openFromWorkspaceMenu(app, ["Members", "Mitglieder"])
+        let invite = app.buttons["members-invite"]
+        XCTAssertTrue(invite.appears(within: 10), "An admin can't invite")
+        invite.tap()
+        let emails = app.descendants(matching: .any).matching(identifier: "invite-emails").firstMatch
+        XCTAssertTrue(emails.appears(within: 5), "The invitation asks for no address")
+        emails.tap()
+        emails.typeText("gast\(stamp)@example.com")
+        snapshot(app, "137-invite")
+        app.buttons["change-save"].tap()
+        let invitation = app.buttons["invitation-more-gast\(stamp)@example.com"]
+        XCTAssertTrue(invitation.appears(within: 10), "The invitation isn't listed")
+        snapshot(app, "137-members")
+        invitation.tap()
+        let revoke = button(app, labels: ["Revoke Invitation", "Einladung zurückziehen"])
+        XCTAssertTrue(revoke.appears(within: 5))
+        revoke.tap()
+        XCTAssertTrue(invitation.goes(within: 10), "The invitation stays")
+    }
+
+    /// The workspace's settings for an admin: turning public sharing off asks first, as it ends every public link.
+    func test138_WorkspaceSettings() {
+        let app = launchHome()
+        openFromWorkspaceMenu(app, ["Workspace Settings", "Workspace-Einstellungen"])
+        XCTAssertTrue(app.buttons["workspace-name"].appears(within: 10), "The workspace's settings don't open")
+        snapshot(app, "138-workspace")
+        // A server without the license feature has no such switch.
+        let sharing = app.switches["workspace-disablePublicSharing"]
+        guard sharing.exists, sharing.value as? String == "1" else { return }
+        flip(sharing)
+        XCTAssertTrue(button(app, labels: ["Turn Off", "Ausschalten"]).appears(within: 5), "Public sharing goes off without a question")
+        snapshot(app, "138-question")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        XCTAssertTrue(button(app, labels: ["Turn Off", "Ausschalten"]).goes(within: 5))
+        XCTAssertEqual(sharing.value as? String, "1", "Public sharing went off unasked")
+    }
+
+    /// The workspace menu's item; the menu may still be animating at the first tap.
+    private func openFromWorkspaceMenu(_ app: XCUIApplication, _ labels: [String]) {
+        let menu = app.buttons["workspace-menu"]
+        XCTAssertTrue(menu.appears(within: 20), "Workspace menu missing")
+        let item = button(app, labels: labels)
+        for _ in 0..<3 where !item.exists {
+            menu.tap()
+            _ = item.appears(within: 3)
+        }
+        item.tap()
     }
 
     /// Members open their profile: the admin's own lists the test page, which opens from there and leads back to the

@@ -172,10 +172,11 @@ Supported since December 3, 2026: the engine knows its format (link previews, se
 
 ## Settings
 
-What the web's settings hold comes to the app in four stages (decided on December 28, 2026, in place of the decision of October 26 to leave the workspace settings on the web): the person's account, the workspace and its members, spaces, then what only admins set. The account is done. Left on the web:
+What the web's settings hold comes to the app in four stages (decided on December 28, 2026, in place of the decision of October 26 to leave the workspace settings on the web): the person's account, the workspace and its members, spaces, then what only admins set. The account, the workspace and its members are done. Left on the web:
 
 - The license key (App Store guideline 3.1.1), billing, and setting up SSO providers, SCIM, SIEM and integrations.
 - Page width, editor toolbar, language and the page's mode on opening: they only act in the web client.
+- An owner giving up their own role: another owner changes it in the app. The app offers no change to oneself.
 - Setting up two-factor authentication while signing in to a workspace that requires it: the app says to do it on the web first, as before.
 
 ## Presentation mode
