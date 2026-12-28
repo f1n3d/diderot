@@ -45,7 +45,7 @@ struct WorkspaceMembersView: View {
                         HStack(spacing: 10) {
                             MemberLink(member: member) {
                                 if member.deactivatedAt != nil {
-                                    AccountStatusBadge(text: "Deactivated", color: .orange)
+                                    AccountStatusBadge(text: Text("Deactivated"), color: .orange)
                                 } else if let role = member.role {
                                     RoleBadge(role: role)
                                 }

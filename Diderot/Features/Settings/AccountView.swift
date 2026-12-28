@@ -40,6 +40,10 @@ struct AccountView: View {
                         NavigationLink("Two-Factor Authentication") { TwoFactorView(needsPassword: user.hasGeneratedPassword != true) }
                             .accessibilityIdentifier("account-mfa")
                     }
+                    if ready.entitlements.has(WorkspaceSwitch.restrictApiToAdmins.feature) {
+                        NavigationLink("API Keys") { APIKeysView(ofEveryone: false) }
+                            .accessibilityIdentifier("account-api-keys")
+                    }
                 }
                 Section {
                     ForEach(EmailNotification.allCases, id: \.self) { notification in

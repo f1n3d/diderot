@@ -17,6 +17,22 @@ public struct PageVerification: Codable, Sendable, Hashable {
     /// `verified`, `expiring`, `expired`, `invalidated`, `draft`, `in_approval`, `approved`, `obsolete` or `none`.
     public let status: String
 
+    /// A page with a verification, from the list of all the person may read (`pages/verifications`).
+    public struct Listed: Decodable, Sendable, Hashable, Identifiable {
+        public let id: String
+        public let pageId: String
+        public let status: String?
+        public let expiresAt: Date?
+        public let pageTitle: String?
+        public let pageIcon: String?
+        public let spaceName: String?
+        public let verifiers: [Verifier]?
+
+        public struct Verifier: Decodable, Sendable, Hashable {
+            public let name: String?
+        }
+    }
+
     public init(status: String) {
         self.status = status
     }

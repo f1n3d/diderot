@@ -65,9 +65,9 @@ private struct ProfileHeader: View {
                     if let role = profile.role { RoleBadge(role: role) }
                     // Deleted before deactivated, as on the web: a deleted person can have been deactivated first.
                     if profile.deletedAt != nil {
-                        AccountStatusBadge(text: "Deleted", color: .red)
+                        AccountStatusBadge(text: Text("Deleted"), color: .red)
                     } else if profile.deactivatedAt != nil {
-                        AccountStatusBadge(text: "Deactivated", color: .orange)
+                        AccountStatusBadge(text: Text("Deactivated"), color: .orange)
                     }
                 }
                 if let email = profile.email, !email.isEmpty {
@@ -83,11 +83,11 @@ private struct ProfileHeader: View {
 
 /// Beside the role, in the web's colors.
 struct AccountStatusBadge: View {
-    let text: LocalizedStringKey
+    let text: Text
     let color: Color
 
     var body: some View {
-        Text(text)
+        text
             .font(.caption.weight(.medium))
             .foregroundStyle(color)
             .padding(.horizontal, 8)
@@ -151,19 +151,29 @@ struct ProfileActivitySections: View {
             if items.isEmpty { empty() }
             ForEach(items, content: row)
             if list.hasMore {
-                Button {
-                    Task { await model.loadMore(list) }
-                } label: {
-                    HStack {
-                        Text("Load More")
-                        Spacer()
-                        if list.isLoadingMore { ProgressView() }
-                    }
-                }
-                .disabled(list.isLoadingMore)
-                .accessibilityIdentifier(identifier)
+                LoadMoreRow(isLoading: list.isLoadingMore) { await model.loadMore(list) }
+                    .accessibilityIdentifier(identifier)
             }
         }
+    }
+}
+
+/// Asks for a list's next page.
+struct LoadMoreRow: View {
+    let isLoading: Bool
+    let load: () async -> Void
+
+    var body: some View {
+        Button {
+            Task { await load() }
+        } label: {
+            HStack {
+                Text("Load More")
+                Spacer()
+                if isLoading { ProgressView() }
+            }
+        }
+        .disabled(isLoading)
     }
 }
 

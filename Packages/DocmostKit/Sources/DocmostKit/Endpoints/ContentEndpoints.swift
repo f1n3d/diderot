@@ -110,6 +110,11 @@ extension Endpoints {
         public static func verificationInfo(pageId: String) -> Endpoint<PageVerification> {
             .post("pages/verification-info", body: PageIdBody(pageId: pageId))
         }
+
+        /// Every page with a verification that the person may read.
+        public static func verifications(cursor: String? = nil) -> Endpoint<Paginated<PageVerification.Listed>> {
+            .post("pages/verifications", body: PaginationOptions(limit: 100, cursor: cursor))
+        }
     }
 
     public enum Labels {

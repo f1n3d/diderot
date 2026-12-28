@@ -174,6 +174,11 @@ struct MainTabView: View {
                     case .group(let group): GroupView(group: group)
                     case .workspace: WorkspaceSettingsView()
                     case .deletedSpaces: DeletedSpacesView()
+                    case .announcements: AnnouncementsView()
+                    case .ai: AISettingsView()
+                    case .apiKeys(let ofEveryone): APIKeysView(ofEveryone: ofEveryone)
+                    case .auditLog: AuditLogView()
+                    case .verifiedPages: VerifiedPagesView()
                     case .shared: SharedPagesView()
                     case .profile: ProfileView()
                     }
@@ -213,7 +218,8 @@ struct MainTabView: View {
 
 /// Destinations of every tab's stack that have no model of their own.
 enum HomeRoute: Hashable {
-    case recent, members, groups, shared, workspace, deletedSpaces, profile
+    case recent, members, groups, shared, workspace, deletedSpaces, profile, announcements, ai, auditLog, verifiedPages
+    case apiKeys(ofEveryone: Bool)
     case group(MemberGroup)
 }
 

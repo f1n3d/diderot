@@ -447,6 +447,26 @@ def member_group(run):
 
 
 @check
+def admin_leftovers(run):
+    """What HomeUITests test140 and test141 made and deleted in the app is gone. An announcement left by a failed test
+    would show an hour later: archived and deleted here, as is the key."""
+    test = "HomeUITests/test140_AnnouncementFromStartToEnd"
+    if ran(test) and "announcements" in run.call("workspace/entitlements").get("features", []):
+        left = [a for a in run.call("announcements", {"limit": 100, "status": "all"})["items"] if a["title"] == "Wartung" + run.stamp]
+        yield test, "Announcements: the deleted one is gone", not left
+        for announcement in left:
+            if not announcement["archivedAt"]:
+                run.call("announcements/archive", {"announcementId": announcement["id"]})
+            run.call("announcements/delete", {"announcementId": announcement["id"]})
+    test = "HomeUITests/test141_APIKeyAndActivityLog"
+    if ran(test) and "api:keys" in run.call("workspace/entitlements").get("features", []):
+        left = [k for k in run.call("api-keys", {"limit": 100})["items"] if k["name"] == "Test" + run.stamp]
+        yield test, "API keys: the revoked one is gone", not left
+        for key in left:
+            run.call("api-keys/revoke", {"apiKeyId": key["id"]})
+
+
+@check
 def inserted(run):
     """Inserting via "/" and "+" (SlashMenuUITests test34–39): expects the nodes the web editor creates. Afterwards
     deletes the databases the tests created."""

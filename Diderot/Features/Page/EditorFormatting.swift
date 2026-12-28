@@ -155,6 +155,15 @@ nonisolated enum EditorText {
         }
     }
 
+    /// The cursor at a link's end, for typing on without the link; nil anywhere else.
+    static func pastLink(_ selection: AttributedTextSelection, in text: AttributedString) -> AttributedTextSelection? {
+        guard case .insertionPoint(let index) = selection.indices(in: text) else { return nil }
+        var typing = selection.typingAttributes(in: text)
+        guard let link = typing.link, text[index...].runs.first?.link != link else { return nil }
+        typing.link = nil
+        return AttributedTextSelection(insertionPoint: index, typingAttributes: typing)
+    }
+
     /// Toolbar: inline code on/off. Code and highlight share the background (highlight wins in `display`): code
     /// replaces a highlight, as on the web (its mark excludes all others); code off leaves a highlight visible.
     static func setCode(_ on: Bool, in attributes: inout AttributeContainer) {

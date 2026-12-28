@@ -50,6 +50,11 @@ struct WorkspaceMenu: View {
                     NavigationLink(value: HomeRoute.shared) {
                         Label("Shared Pages", systemImage: "globe")
                     }
+                    if ready.entitlements.has("page:verification") {
+                        NavigationLink(value: HomeRoute.verifiedPages) {
+                            Label("Verified Pages", systemImage: "checkmark.seal")
+                        }
+                    }
                     if ready.managesWorkspace {
                         NavigationLink(value: HomeRoute.workspace) {
                             Label("Workspace Settings", systemImage: "gearshape")
