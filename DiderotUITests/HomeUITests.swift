@@ -341,7 +341,10 @@ import XCTest
     /// at the top (regression). Closed without choosing, so nothing is deleted.
     func test50_TrashConfirmationAtRow() {
         let app = launchHome()
-        app.buttons["space-\(slug)"].tap()
+        let space = app.buttons["space-\(slug)"]
+        space.tap()
+        // Home's rows have a "…" too, and the tree's can't be tapped while it slides in.
+        XCTAssertTrue(space.goes(within: 20), "Home screen still there")
         let menus = app.buttons.matching(NSPredicate(format: "label IN %@", ["More", "Mehr"]))
         XCTAssertTrue(menus.firstMatch.appears(within: 20), "Page tree missing")
         guard let menu = menus.allElementsBoundByIndex.first(where: \.isHittable) else { return XCTFail("No “…” in the page tree") }
@@ -357,6 +360,8 @@ import XCTest
         button(app, labels: ["Recent", "Zuletzt"]).tap()
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", pageTitle)).firstMatch
         XCTAssertTrue(row.appears(within: 20), "“\(pageTitle)” missing from Recent")
+        // Pages other tests changed since can have pushed it below the screen.
+        for _ in 0..<3 where !row.isHittable { app.swipeUp(velocity: .slow) }
         let rowFrame = row.frame
         row.press(forDuration: 1.2)
         XCTAssertTrue(trash.appears(within: 5), "Long press on the row shows no “Move to Trash”")
