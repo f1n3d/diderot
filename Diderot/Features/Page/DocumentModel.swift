@@ -329,7 +329,7 @@ final class DocumentModel {
     func loaded(_ document: PMNode) {
         guard !isLive else { return }
         loadedDocument = document
-        if readOnlyReason == .notConnected { connectionShowsLoaded() }
+        if connection.refusedContent { connectionShowsLoaded() }
     }
 
     /// Opens the engine unless it is open: when the page appears, after `suspend`, and to retry a failed start.

@@ -89,6 +89,8 @@ final class EngineConnection {
     @ObservationIgnored private var leftTitle: String?
     /// The engine was opened again after an error (`EngineFailure.engineError`); another one leaves the page read-only.
     @ObservationIgnored private var restartedAfterError = false
+    /// The engine closed the page for content it can't take, since it was opened last.
+    @ObservationIgnored private(set) var refusedContent = false
     /// The open engine's last document and when it came, for `LiveDocuments` where a failed engine gives none.
     @ObservationIgnored private var lastSent: (document: PMNode, date: Date)?
 
@@ -133,6 +135,7 @@ final class EngineConnection {
             // Read-only until the reopened engine sends its document, even if one arrived while it was closing. Still
             // closing if the page left meanwhile: that `suspend` closes it after this open.
             if pendingCloses == 0 { lifecycle = .opening }
+            refusedContent = false
             if readOnlyReason == .notConnected {
                 readOnlyReason = nil
                 owner?.connectionSays(nil)
@@ -301,6 +304,7 @@ final class EngineConnection {
             owner?.connectionKeepsInput()
             owner?.connectionEndsEditing()
             readOnlyReason = .notConnected
+            refusedContent = true
             owner?.connectionShowsLoaded()
             owner?.connectionSays(String(localized: "This page has content that this version of the app can't edit yet. You can edit it in the web editor."))
         case .connectionRefused:

@@ -1935,6 +1935,13 @@ struct DocumentModelTests {
             #expect(model.document.plainText == "Pulled down")
         }
 
+        // Refused by the server, the text written here isn't sent, and still shows.
+        let refused = FakeDocumentEngine(document: doc("Live"))
+        let unsent = DocumentModel(page: page, initialDocument: doc("Unsent"), engine: refused, readOnlyReason: nil)
+        refused.onFailure?(.connectionRefused)
+        unsent.loaded(doc("Loaded"))
+        #expect(unsent.document.plainText == "Unsent")
+
         let engine = FakeDocumentEngine(document: doc("Live"))
         let model = DocumentModel(page: page, initialDocument: doc("Saved"), engine: engine, readOnlyReason: nil)
         model.loaded(doc("Loaded"))
