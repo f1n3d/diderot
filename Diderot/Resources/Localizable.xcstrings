@@ -21436,6 +21436,40 @@
         }
       }
     },
+    "Not sent yet: changes to “%@” go to the server once you open the page again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht gesendet: Änderungen an „%@“ gehen an den Server, sobald du die Seite wieder öffnest."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún sin enviar: los cambios en “%@” irán al servidor en cuanto vuelvas a abrir la página."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas encore envoyé : les modifications de « %@ » seront transmises au serveur dès que vous rouvrirez la page."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non ancora inviato: le modifiche a “%@” andranno al server quando riaprirai la pagina."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeszcze nie wysłano: zmiany na stronie „%@” trafią na serwer, gdy ponownie otworzysz stronę."
+          }
+        }
+      }
+    },
     "Not sent yet: the title goes to the server once it can be reached.": {
       "localizations": {
         "de": {
@@ -33410,6 +33444,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Strona widoczna po otwarciu tej przestrzeni."
+          }
+        }
+      }
+    },
+    "The photo wasn't uploaded, so it's saved in Photos.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Foto wurde nicht hochgeladen und liegt jetzt in Fotos."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La foto no se ha subido, así que se ha guardado en Fotos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La photo n’a pas été envoyée : elle est enregistrée dans Photos."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La foto non è stata caricata, quindi è stata salvata in Foto."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zdjęcie nie zostało przesłane, więc zapisano je w aplikacji Zdjęcia."
           }
         }
       }

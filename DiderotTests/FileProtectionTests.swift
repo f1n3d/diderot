@@ -34,6 +34,20 @@ struct FileProtectionTests {
         #expect(try protection(of: download) == .complete)
     }
 
+    /// Staged files too: the upload goes on for a while once the device is put away.
+    @Test func stagedUploadsFromTheFirstUnlock() async throws {
+        let server = URL(string: "https://protection-test.example.com")!
+        let photo = try UploadFile.camera(Data("x".utf8), server: server)
+        defer { photo.remove() }
+        #expect(try protection(of: photo.fileURL) == .completeUntilFirstUserAuthentication)
+        let source = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data("y".utf8).write(to: source, options: .completeFileProtection)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let copy = try await UploadFile.file(at: source, server: server)
+        defer { copy.remove() }
+        #expect(try protection(of: copy.fileURL) == .completeUntilFirstUserAuthentication)
+    }
+
     @Test func unsentChangesFromTheFirstUnlock() async throws {
         let server = URL(string: "https://protection-test.example.com")!
         defer { UnsentChanges.removeAll(server: server) }

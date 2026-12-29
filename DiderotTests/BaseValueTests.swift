@@ -25,6 +25,17 @@ struct BaseValueTests {
         #expect(BaseValue.email(" team@example.com ") == .string("team@example.com"))
     }
 
+    /// Half an address isn't held as the app leaves the front (`BaseModel.holdInput`).
+    @Test func halfAnAddressIsNoWholeValue() {
+        #expect(BaseValue.isComplete("team@example.com", for: .email) && BaseValue.isComplete("docmost.com", for: .url))
+        #expect(!BaseValue.isComplete("team@", for: .email) && !BaseValue.isComplete("team@example.", for: .email))
+        #expect(BaseValue.isComplete("http://intranet/wiki", for: .url) && BaseValue.isComplete("tel:+4930123456", for: .url))
+        for half in ["https", "https:", " https://", "https://www", "www.", "tel:"] {
+            #expect(!BaseValue.isComplete(half, for: .url), "“\(half)” is whole")
+        }
+        #expect(BaseValue.isComplete("team@", for: .text) && BaseValue.isComplete("team@", for: nil))
+    }
+
     /// Only a scheme at the start counts: "://" inside a link (a query parameter) used to keep `https://` away, and the
     /// server rejects links without a scheme.
     @Test func schemeOnlyAtTheStart() {
@@ -60,7 +71,8 @@ struct BaseValueTests {
 
     @Test func numbersTakeCommaOrPointAsDecimalMark() {
         // Characters the parser can't read make the input invalid instead of vanishing ("1/2" was 12, "1e6" 16).
-        for text in ["1/2", "3:30", "1e6", "12abc"] {
+        // So do thousands marks in the wrong place ("1,,5" was 15, "1.000.00" 100000).
+        for text in ["1/2", "3:30", "1e6", "12abc", "1,,5", "1.000.00", "1.2.2026", ",000,000", "1,,5.0", "1.5,00"] {
             #expect(BaseValue.parseNumber(text) == .invalid, "\(text)")
         }
         #expect(BaseValue.parseNumber("1 000") == .value(1000))
@@ -71,6 +83,8 @@ struct BaseValueTests {
         #expect(BaseValue.parseNumber("1.234,56") == .value(1234.56))
         #expect(BaseValue.parseNumber("1,234.56") == .value(1234.56))
         #expect(BaseValue.parseNumber("1,234,567") == .value(1_234_567))
+        #expect(BaseValue.parseNumber("12,34,567") == .value(1_234_567))
+        #expect(BaseValue.parseNumber("-1.234.567,5") == .value(-1_234_567.5))
         #expect(BaseValue.parseNumber("-3") == .value(-3))
     }
 

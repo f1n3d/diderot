@@ -181,8 +181,22 @@ private struct BaseDraftModifier: ViewModifier {
             }
             .onDisappear(perform: commit)
             // Typed but not yet committed when the app leaves: iOS may end it in the background before the input loses
-            // focus.
-            .onChange(of: scenePhase) { _, phase in if phase == .background, focused { commit() } }
+            // focus. On the way there, in the app switcher, the text is only held.
+            .onChange(of: scenePhase) { old, phase in
+                switch phase {
+                case .background: if focused { commit() }
+                case .active: model.dropHeldInput(rowId: rowId, propertyId: propertyId)
+                default: if old == .active, focused { hold() }
+                }
+            }
+    }
+
+    /// Not an emptied input (someone types it anew), nor one that isn't a value yet ("-").
+    private func hold() {
+        guard draft.isTyped, !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              case .value(let cellValue) = value(draft.text),
+              let holding = model.holdInput(rowId: rowId, propertyId: propertyId, value: cellValue, typed: draft.text) else { return }
+        BackgroundWork.run("Hold database field") { await holding.value }
     }
 
     /// The stored value, or the text a failed save didn't get to the server: it stays in the input, the next commit sends
@@ -193,17 +207,26 @@ private struct BaseDraftModifier: ViewModifier {
     }
 
     private func commit() {
-        guard draft.isTyped else { return }
+        guard draft.isTyped else {
+            model.dropHeldInput(rowId: rowId, propertyId: propertyId)
+            return
+        }
         switch value(draft.text) {
         case .invalid(let message):
             draft.text = draft.original
             model.toast = message
+            model.dropHeldInput(rowId: rowId, propertyId: propertyId)
         case .value(let cellValue):
             draft.original = draft.text
             let model = model, rowId = rowId, propertyId = propertyId, typed = draft.text
+            let held = model.heldInput(rowId: rowId, propertyId: propertyId)
             // Finished in the background too, when the app is leaving.
             BackgroundWork.run("Save database field") {
                 await model.setCell(rowId: rowId, propertyId: propertyId, to: cellValue, typed: typed)
+                // Still held where the device couldn't keep it for the server: until that has it.
+                if let held, model.unsavedDraft(rowId: rowId, propertyId: propertyId) == nil {
+                    await model.dropHeldInput(rowId: rowId, propertyId: propertyId, id: held)?.value
+                }
             }
         }
     }
@@ -346,19 +369,23 @@ struct BaseDateEditor: View {
         if let cell = BaseDateCell(stored) {
             let asObject = BaseValue.writesDateObject(onDocmost098: model.hasDocmost098Features, replacing: cell)
             let withTime = kind == .datetime && asObject
+            let kind = kind, onDocmost098 = model.hasDocmost098Features
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     DatePicker("Date", selection: Binding {
                         BaseValue.pickerDate(cell, withTime: withTime)
                     } set: { picked in
-                        save(BaseValue.date(picked, kind: kind, replacing: cell, onDocmost098: model.hasDocmost098Features))
+                        change {
+                            BaseValue.date(picked, kind: kind, replacing: BaseValue.dateToStart(server: $0, shown: cell, kind: kind),
+                                           onDocmost098: onDocmost098)
+                        }
                     }, displayedComponents: withTime ? [.date, .hourAndMinute] : .date)
                         .labelsHidden()
                         .accessibilityIdentifier("base-date-\(property.id)")
                     Spacer(minLength: 0)
                     Button {
                         addingEnd = false
-                        save(nil)
+                        Task { await model.setCell(rowId: rowId, propertyId: property.id, to: nil) }
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
@@ -371,7 +398,7 @@ struct BaseDateEditor: View {
                     let showsEnd = cell.end != nil || addingEnd
                     Toggle("End Date", isOn: Binding { showsEnd } set: { on in
                         addingEnd = on
-                        if let value = BaseValue.endShown(on, kind: kind, of: cell) { save(value) }
+                        change { BaseValue.endShown(on, kind: kind, of: $0 ?? cell) }
                     })
                     .font(.subheadline)
                     .accessibilityIdentifier("base-date-end-toggle-\(property.id)")
@@ -379,7 +406,7 @@ struct BaseDateEditor: View {
                         DatePicker("End", selection: Binding {
                             BaseValue.pickerDate(BaseDateCell(start: cell.end ?? cell.start), withTime: withTime)
                         } set: { picked in
-                            save(BaseValue.end(picked, kind: kind, of: cell))
+                            change { BaseValue.end(picked, kind: kind, server: $0, shown: cell) }
                         }, displayedComponents: withTime ? [.date, .hourAndMinute] : .date)
                             .font(.subheadline)
                             .accessibilityIdentifier("base-date-end-\(property.id)")
@@ -388,15 +415,21 @@ struct BaseDateEditor: View {
             }
         } else {
             Button("Add Date", systemImage: "calendar.badge.plus") {
-                save(BaseValue.today(kind: kind, onDocmost098: model.hasDocmost098Features))
+                let today = BaseValue.today(kind: kind, onDocmost098: model.hasDocmost098Features)
+                change { current in
+                    // Someone else added one meanwhile. Not `current == nil ? today : nil`: see `BaseValue.endShown`.
+                    if current != nil { return nil }
+                    return today
+                }
             }
             .buttonStyle(.borderless)
             .accessibilityIdentifier("base-add-date-\(property.id)")
         }
     }
 
-    private func save(_ value: JSONValue?) {
-        Task { await model.setCell(rowId: rowId, propertyId: property.id, to: value) }
+    /// `value`: the cell's new date from the one the server has, nil where nothing changes.
+    private func change(_ value: @escaping @MainActor @Sendable (BaseDateCell?) -> JSONValue?) {
+        Task { await model.changeDate(rowId: rowId, propertyId: property.id, value) }
     }
 }
 
@@ -496,8 +529,8 @@ struct BaseFileEditor: View {
         }
         .linkFullScreenCover(isPresented: $showsCamera) {
             CameraPicker { data in
-                upload { try UploadFile.camera(data, server: $0) }
-            }
+                await upload { try UploadFile.camera(data, server: $0) }.value
+            } report: { model.toast = $0 }
             .ignoresSafeArea()
         }
         .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: [.item]) { result in
@@ -512,15 +545,19 @@ struct BaseFileEditor: View {
     }
 
     /// Stages a file in the database's server folder (`UploadFile`) and adds it to the cell; a failure shows as a toast.
-    private func upload(_ stage: @escaping @Sendable (URL) async throws -> UploadFile?) {
-        guard let server = model.serverURL else { return }
-        Task {
+    /// The task tells whether the cell has it.
+    @discardableResult
+    private func upload(_ stage: @escaping @Sendable (URL) async throws -> UploadFile?) -> Task<Bool, Never> {
+        BackgroundWork.run("Upload") {
+            guard let server = model.serverURL else { return false }
             do {
-                if let file = try await stage(server) { await model.attachFile(rowId: rowId, propertyId: property.id, file: file) }
+                guard let file = try await stage(server) else { return false }
+                return await model.attachFile(rowId: rowId, propertyId: property.id, file: file)
             } catch is CancellationError {
             } catch {
                 model.toast = error.userMessage
             }
+            return false
         }
     }
 

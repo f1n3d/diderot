@@ -175,6 +175,16 @@ final class DocumentModel {
     var canComment = false
     /// Read-only pages: toggle blocks the reader opened or closed, by path; not saved (web parity).
     var readerToggles: [[Int]: Bool] = [:]
+    /// The tab chosen in each tabs block (`NodeRef.identity`), by the block's path; not saved.
+    var shownTabs: [[Int]: String] = [:]
+
+    /// The toggles opened and tabs chosen on `old`, the page's model before it loaded again, where the same block is still
+    /// at their path.
+    func takeReaderState(of old: DocumentModel) {
+        let stays = { (path: [Int]) in old.document.node(at: path) == self.document.node(at: path) }
+        readerToggles = old.readerToggles.filter { stays($0.key) }
+        shownTabs = old.shownTabs.filter { stays($0.key) }
+    }
 
     /// Offers "Comment" for text selected in the active text block (the toolbar's button, the selection menu). Not while
     /// a sheet (link, comment) has focus: its text fields would get the menu item too.
@@ -311,6 +321,16 @@ final class DocumentModel {
     /// The engine's document the page shows, without local input over it: a refused save for a block no longer edited
     /// shows the block from it again.
     @ObservationIgnored private var engineDocument: PMNode?
+    /// What `loaded` brought, until the engine sends its own document.
+    @ObservationIgnored private var loadedDocument: PMNode?
+
+    /// The page came from the server while its editor opens or stopped. Where the engine can't take the page, this shows:
+    /// the saved copy the page began with stayed for good, without anyone's later changes. A live engine knows better.
+    func loaded(_ document: PMNode) {
+        guard !isLive else { return }
+        loadedDocument = document
+        if connection.refusedContent { connectionShowsLoaded() }
+    }
 
     /// Opens the engine unless it is open: when the page appears, after `suspend`, and to retry a failed start.
     func resume() {
@@ -318,8 +338,9 @@ final class DocumentModel {
     }
 
     /// The page left the screen (closed, under a pushed page, tab switch); uploads still running keep its engine open.
-    func leave() {
-        connection.leave()
+    /// `title` names the page in what the app says of it from then on.
+    func leave(title: String? = nil) {
+        connection.leave(title: title)
     }
 
     /// Read-only until `resume` reopens the engine.
@@ -2500,12 +2521,13 @@ final class DocumentModel {
     /// inserts them together at `target`; `file` stages the one at an index in the server's folder (`UploadFile`). Run
     /// here, not in the page's view: uploads outlive the page by design (`leave`), and their errors went to a toast that
     /// closed with it. They go to the whole app now, as does an upload the page can no longer take (it went to the trash
-    /// or became a database meanwhile, its engine ended).
-    func upload(_ count: Int, to target: MediaTarget, file: @escaping @MainActor (Int, URL) async throws -> UploadFile?) {
+    /// or became a database meanwhile, its engine ended). The task tells whether all of them are in the page.
+    @discardableResult
+    func upload(_ count: Int, to target: MediaTarget, file: @escaping @MainActor (Int, URL) async throws -> UploadFile?) -> Task<Bool, Never> {
         connection.uploadStarted()
-        Task {
+        return BackgroundWork.run("Upload") { [self] in
             defer { connection.uploadEnded() }
-            guard let serverURL = dependencies.serverURL, let sendUpload = dependencies.sendUpload else { return }
+            guard let serverURL = dependencies.serverURL, let sendUpload = dependencies.sendUpload else { return false }
             var attachments: [Attachment] = []
             for index in 0..<count {
                 do {
@@ -2516,8 +2538,14 @@ final class DocumentModel {
                     dependencies.postAppNotice?(String(localized: "Not uploaded: \(error.userMessage)"))
                 }
             }
-            guard !attachments.isEmpty, await insertUploads(attachments, to: target) != .applied else { return }
-            dependencies.postAppNotice?(String(localized: "The upload couldn't be added to “\(connection.noticeTitle)”."))
+            guard !attachments.isEmpty else { return false }
+            guard await insertUploads(attachments, to: target) == .applied else {
+                dependencies.postAppNotice?(String(localized: "The upload couldn't be added to “\(connection.noticeTitle)”."))
+                return false
+            }
+            // Until the page's next save the new block is only in the editor's memory, which iOS may end from here on.
+            if !dependencies.isInFront() { await saveUnsentChanges() }
+            return attachments.count == count
         }
     }
 
@@ -3289,7 +3317,33 @@ final class DocumentModel {
         }
         guard let latest = await engine.currentDocument() else { return }
         show(latest)
-        adoptActiveBlock()
+        // Input typed meanwhile stays: its save goes onto the undone block (`rebase`). Adopted, it became its own base, and
+        // the engine saw nothing typed.
+        if inputGoesOntoTheStep() { followMovedBlocks() } else { adoptActiveBlock() }
+    }
+
+    /// Whether there is input the engine puts onto the active block as an undo or redo left it: same type, and another
+    /// stretch of the line changed (`rebase` in Engine/src/rebase.ts). Elsewhere the save would replace the block whole and
+    /// take the step back. A block without an id could be its neighbour by now.
+    private func inputGoesOntoTheStep() -> Bool {
+        guard let active, active.ref.id != nil, session.overrides[active.ref.identity] != nil,
+              let base = session.base, let local = session.currentNode(),
+              let current = engineDocument?.locate(active.ref)?.node, current.type == base.type, local.type == base.type
+        else { return false }
+        let mine = changedStretch(of: base, to: local), theirs = changedStretch(of: base, to: current)
+        return mine.upperBound <= theirs.lowerBound || theirs.upperBound <= mine.lowerBound
+    }
+
+    /// The stretch of `old`'s content that differs in `new`, character by character with its marks, as the editor shows them
+    /// (`looksTheSame`); empty at the end without a difference.
+    private func changedStretch(of old: PMNode, to new: PMNode) -> Range<Int> {
+        let units = { (node: PMNode) in
+            self.shownInlines(node.children).flatMap { child in child.text?.map { PMNode(type: child.type, marks: child.marks, text: String($0)) } ?? [child] }
+        }
+        let old = units(old), new = units(new), shorter = min(old.count, new.count)
+        let prefix = zip(old, new).prefix { $0 == $1 }.count
+        let suffix = zip(old.reversed(), new.reversed()).prefix(shorter - prefix).prefix { $0 == $1 }.count
+        return prefix..<(old.count - suffix)
     }
 
     /// Adopts the active block's type, attrs and content from the document; ends editing if it is gone. After undo or redo
@@ -3441,6 +3495,7 @@ final class DocumentModel {
 
 extension DocumentModel: EngineConnectionOwner {
     func connectionSent(_ document: PMNode) {
+        loadedDocument = nil
         adopt(document)
     }
 
@@ -3451,12 +3506,18 @@ extension DocumentModel: EngineConnectionOwner {
         await flush()
     }
 
+    var connectionHasInput: Bool { !session.overrides.isEmpty || typingSwitches > 0 }
+
     func connectionEndsEditing() {
         deactivate()
     }
 
     func connectionKeepsInput() {
         session.keepInput()
+    }
+
+    func connectionShowsLoaded() {
+        if let loadedDocument { document = withOverrides(loadedDocument) }
     }
 
     func connectionSays(_ message: String?) {

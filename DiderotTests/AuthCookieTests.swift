@@ -29,6 +29,15 @@ struct AuthCookieTests {
         #expect(HTTPCookie.docmostAuth(token: "token", serverURL: nil) == nil)
         #expect(HTTPCookie.docmostAuth(token: "token", serverURL: URL(string: "/p/abc")) == nil)
     }
+
+    /// Another port or scheme on the server's host is another service, but the cookie would go there too.
+    @Test func mediaGetsItOnlyFromTheServersOwnOrigin() {
+        let context = RenderContext(baseURL: URL(string: "http://nas.local:3000"), client: nil, mediaLoader: nil, token: "token", pageId: nil)
+
+        #expect(context.authCookie(for: URL(string: "http://nas.local:3000/api/files/a/b.mp4")!)?.value == "token")
+        #expect(context.authCookie(for: URL(string: "http://nas.local:9000/a.mp4")!) == nil)
+        #expect(context.authCookie(for: URL(string: "https://nas.local:3000/a.mp4")!) == nil)
+    }
 }
 
 /// The browser sign-in takes the token the server set, not one another host put in the cookie store (code review R12).

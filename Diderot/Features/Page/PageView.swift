@@ -322,10 +322,10 @@ struct PageView: View {
         }
         .linkFullScreenCover(isPresented: $showsCamera) {
             CameraPicker { data in
-                guard let model else { return }
+                guard let model else { return false }
                 let target = model.takeMediaTarget()
-                model.upload(1, to: target) { try UploadFile.camera(data, server: $1) }
-            }
+                return await model.upload(1, to: target) { try UploadFile.camera(data, server: $1) }.value
+            } report: { notices.post($0) }
             .ignoresSafeArea()
         }
         .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: importTypes, allowsMultipleSelection: true) { result in
@@ -430,17 +430,19 @@ struct PageView: View {
         }
         .onChange(of: model?.heldChanges) { answerHeldChanges() }
         // Back in the app: an editor that failed to open, or whose web process ended while opening, tries again.
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase) { old, phase in
+            if phase == .active { titleEdit.dropHeld(session: session) }
             if phase == .active, isOnScreen { model?.resume() }
             // A page paused for its verification asks again, as the web does once the browser is back.
             if phase == .active, isOnScreen, model?.readOnlyReason == .verificationUnavailable { Task { await load(force: true) } }
             // iOS may end the app in the background, and an app swiped away in the app switcher never gets there: keep
-            // unsent changes as leaving the page would. A title being typed goes too (kept first, see `commitTitle`), also
-            // on a database page.
+            // unsent changes as leaving the page would. A title being typed is held there, and goes from the background
+            // (kept first, see `commitTitle`), also on a database page.
             if phase != .active {
-                let savingTitle = phase == .background && titleFocused ? commitTitle() : nil
+                let savingTitle = !titleFocused ? nil : phase == .background ? commitTitle() : old == .active ? holdTitle() : nil
                 BackgroundWork.run("Keep unsent changes") {
                     await model?.saveUnsentChanges()
+                    await comments?.keepDraftNow()
                     await savingTitle?.value
                 }
             }
@@ -450,7 +452,7 @@ struct PageView: View {
             // The page can leave while its title still has focus (no `onChange` then): save the edit, like the web.
             if titleFocused { commitTitle() }
             // The camera's full-screen cover is the page's own picker: the page stays live under it, for the photo.
-            if showsCamera { model?.deactivate() } else { model?.leave() }
+            if showsCamera { model?.deactivate() } else { model?.leave(title: titleEdit.text) }
         }
         // No automatic keyboard avoidance (it jumps before centering runs); `CentersAboveKeyboard` handles the keyboard.
         .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -1006,6 +1008,7 @@ struct PageView: View {
                     await checkVerification(of: page, with: loader)
                 }
                 apply(page: page)
+                if let document = await loader.document(of: page) { model?.loaded(document) }
                 recentlyOpened.record(page)
                 await loader.keep(page)
                 #if DEBUG
@@ -1074,9 +1077,12 @@ struct PageView: View {
         }
         // Load comments right away for the button badge; database pages have none.
         if page.isBase != true, comments?.pageId != page.id {
-            let store = PageComments(pageId: page.id, session: session)
+            let store = PageComments.of(pageId: page.id, session: session)
             comments = store
-            Task { await store.load() }
+            Task {
+                await store.restoreDraft()
+                await store.load()
+            }
         }
         model?.canComment = canComment(on: page)
         // Turned into a database ("Get started with"): the text editor stops, the page shows the rows.
@@ -1111,6 +1117,9 @@ struct PageView: View {
             // A pasted link is recognized only with the workspace's integrations known.
             Task { await previews.loadInstalled() }
         }
+        // A read-only page gets a new model at each load, also on return from a linked page: the toggles opened and the
+        // tabs chosen there stay.
+        if let model { created.takeReaderState(of: model) }
         model = created
         // A page that loaded after it left the screen (e.g. offline, back online under a pushed page) connects when it
         // shows again (`onAppear`), not hidden.
@@ -1189,6 +1198,11 @@ struct PageView: View {
         guard let page = state.value, let pageSession else { return nil }
         return titleEdit.commit(page, in: pageSession, session: session, changes: changes,
                                 sent: { await load(force: true) }, report: { toast = $0 })
+    }
+
+    private func holdTitle() -> Task<Void, Never>? {
+        guard let page = state.value, let pageSession else { return nil }
+        return titleEdit.hold(page, in: pageSession, session: session)
     }
 
     /// "Get started with" (`GetStartedRow`), as on the web: databases need the `bases` license feature, templates the

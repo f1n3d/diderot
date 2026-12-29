@@ -61,8 +61,10 @@ struct CoverPickerSheet: View {
             upload { try await CoverImage.file(from: item) }
         }
         .linkFullScreenCover(isPresented: $showsCamera) {
-            CameraPicker { data in upload { try await CoverImage.file(from: data, name: nil) } }
-                .ignoresSafeArea()
+            CameraPicker { data in
+                await upload { try await CoverImage.file(from: data, name: nil) }.value
+            } report: { actions.report($0) }
+            .ignoresSafeArea()
         }
         .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: [.image]) { result in
             switch result {
@@ -164,11 +166,15 @@ struct CoverPickerSheet: View {
         .padding()
     }
 
-    /// Converts and uploads the picked image (`PageCoverEdit.upload`); the picker closes once it is the cover.
-    private func upload(_ prepare: @escaping @Sendable () async throws -> CoverImage.File?) {
+    /// Converts and uploads the picked image (`PageCoverEdit.upload`); the picker closes once it is the cover, as the task
+    /// tells.
+    @discardableResult
+    private func upload(_ prepare: @escaping @Sendable () async throws -> CoverImage.File?) -> Task<Bool, Never> {
         let shown = fields
-        Task {
-            if await edit.upload(prepare, shown: shown, with: actions) { dismiss() }
+        return Task {
+            let isCover = await edit.upload(prepare, shown: shown, with: actions)
+            if isCover { dismiss() }
+            return isCover
         }
     }
 }

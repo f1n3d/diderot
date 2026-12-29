@@ -269,9 +269,10 @@ struct CommentsView: View {
         }
     }
 
-    /// The send runs in the store, which outlives the sheet: one closed meanwhile shows it when it opens again.
+    /// The send runs in the store, which outlives the sheet: one closed meanwhile shows it when it opens again. In the
+    /// background too: ended before the answer, the app would show the comment sent as one still to send.
     private func send() {
-        Task {
+        BackgroundWork.run("Send comment") {
             switch await comments.send() {
             case .new(let thread):
                 tab = .open

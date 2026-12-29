@@ -35,9 +35,10 @@ enum LiveDocuments {
     private static var entries: [Key: Entry] = [:]
     private static let maxAge: TimeInterval = 90
 
-    static func store(_ document: PMNode, for pageId: String, owner: Owner) {
+    /// `date`: when the document was the page's newest state.
+    static func store(_ document: PMNode, for pageId: String, owner: Owner, at date: Date = .now) {
         entries = entries.filter { Date.now.timeIntervalSince($0.value.storedAt) < maxAge }
-        entries[Key(owner: owner, pageId: pageId)] = Entry(document: document, storedAt: .now)
+        entries[Key(owner: owner, pageId: pageId)] = Entry(document: document, storedAt: date)
     }
 
     /// The cached document if newer than the server state; `serverClockOffset` maps the server's `updatedAt` to the

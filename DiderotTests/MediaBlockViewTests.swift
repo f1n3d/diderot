@@ -192,6 +192,89 @@ struct MediaBlockViewTests {
         #expect(SelfReferenceURLProtocol.requests.withLock { $0 } == 1)
     }
 
+    /// A block scrolled about a screen away is made anew when it shows again, here in a new host. It shows what the page
+    /// keeps (`BlockValues`) while it loads again; it was a spinner, and without network an error. The server answers once.
+    @Test(arguments: [("subpages", "Child"), ("transclusionReference", "Synced")])
+    func aBlockScrolledBackShowsWhatItLoaded(type: String, text: String) async throws {
+        let server = URL(string: "https://scrolled-\(type).docmost.invalid")!
+        OnceURLProtocol.requests.withLock { $0[server.host()!] = nil }
+        let block = try #require(ContentParser.parse(PMNode(type: "doc", content: [
+            PMNode(type: type, attrs: ["sourcePageId": .string("s"), "transclusionId": .string("t")]),
+        ])).blocks.first)
+        let values = BlockValues()
+        func host() -> UIViewController {
+            UIHostingController(rootView: BlockView(block: block)
+                .environment(\.renderContext, context(server, OnceURLProtocol.self))
+                .environment(\.blockValues, values)
+                .environment(ReaderNavigation()))
+        }
+        let window = try show(host())
+        defer { window.isHidden = true }
+        #expect(await until { !spinner(in: window) && labels(in: window).contains { $0.contains(text) } }, "\(labels(in: window))")
+
+        window.rootViewController = host()
+        #expect(await until { OnceURLProtocol.requests.withLock { $0[server.host()!] } == 2 }, "loads again behind it")
+        #expect(!spinner(in: window))
+        #expect(labels(in: window).contains { $0.contains(text) }, "\(labels(in: window))")
+    }
+
+    /// Two blocks of the same source: the second goes away while both load. The first showed its spinner for good, its
+    /// own answer dropped for the second's, whose load was cancelled.
+    @Test func aBlockLoadsOnAsAnotherOfTheSameGoes() async throws {
+        let server = URL(string: "https://twice.docmost.invalid")!
+        let values = BlockValues()
+        func host(_ count: Int) -> some View {
+            VStack { ForEach(0..<count, id: \.self) { _ in TransclusionReferenceView(sourcePageId: "s", transclusionId: "t") } }
+                .environment(\.renderContext, context(server, LateURLProtocol.self)).environment(\.blockValues, values)
+        }
+        let controller = UIHostingController(rootView: host(1))
+        let window = try show(controller)
+        defer { window.isHidden = true }
+        #expect(await until { LateURLProtocol.state.withLock { $0.requests } == 1 })
+        controller.rootView = host(2)
+        #expect(await until { LateURLProtocol.state.withLock { $0.requests } == 2 })
+        controller.rootView = host(1)
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+
+        LateURLProtocol.state.withLock { $0.answers = true }
+        #expect(await until { labels(in: window).contains { $0.contains("Late") } }, "\(labels(in: window))")
+        #expect(!spinner(in: window))
+    }
+
+    /// Kept text goes once the server refuses the source: someone who lost access read on as before.
+    @Test func aRefusedSyncedBlockLosesItsText() async throws {
+        let server = URL(string: "https://refused.docmost.invalid")!
+        RefusedURLProtocol.requests.withLock { $0 = 0 }
+        let values = BlockValues()
+        func host() -> UIViewController {
+            UIHostingController(rootView: TransclusionReferenceView(sourcePageId: "s", transclusionId: "t")
+                .environment(\.renderContext, context(server, RefusedURLProtocol.self)).environment(\.blockValues, values))
+        }
+        let window = try show(host())
+        defer { window.isHidden = true }
+        #expect(await until { labels(in: window).contains { $0.contains("Secret") } })
+
+        window.rootViewController = host()
+        let refusal = String(localized: "You don't have access to the synced block source.")
+        #expect(await until { labels(in: window).contains(refusal) }, "\(labels(in: window))")
+        #expect(!labels(in: window).contains { $0.contains("Secret") })
+    }
+
+    private func context(_ server: URL, _ protocolClass: AnyClass) -> RenderContext {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [protocolClass]
+        let client = APIClient(baseURL: server, configuration: configuration)
+        return RenderContext(baseURL: server, client: client, mediaLoader: MediaLoader(client: client), token: nil, pageId: "p")
+    }
+
+    private func show(_ controller: UIViewController) throws -> UIWindow {
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = controller
+        window.isHidden = false
+        return window
+    }
+
     /// A subpages block where no page is open, as in a template's preview, says there are none, as the web does, and
     /// asks the server nothing. It showed a spinner that never ended.
     @Test func subpagesWithoutAPageSaySo() async throws {
@@ -212,6 +295,66 @@ struct MediaBlockViewTests {
         #expect(await until { labels(in: window).contains(String(localized: "No subpages.")) }, "\(labels(in: window))")
         #expect(!spinner(in: window))
         #expect(OnceURLProtocol.requests.withLock { $0[server.host()!] } == nil)
+    }
+
+    /// A tabs block scrolled about a screen away is made anew when it shows again, here in a new host: the tab chosen
+    /// there still shows. It was the first one again every time.
+    @Test func tabsKeepTheChosenTab() async throws {
+        let tabs = PMNode(type: "tabs", content: [
+            NodeFactory.tab(label: "One", panel: [paragraph("Alpha")]), NodeFactory.tab(label: "Two", panel: [paragraph("Beta")]),
+        ])
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
+        let model = DocumentModel(page: page, initialDocument: PMNode(type: "doc", content: [tabs]), engine: nil, readOnlyReason: .noPermission)
+        let window = try show(model)
+        defer { window.isHidden = true }
+        #expect(await until { labels(in: window).contains("Alpha") })
+        #expect(await tap("Two", in: window) { labels(in: window).contains("Beta") })
+
+        window.rootViewController = UIHostingController(rootView: DocumentBody(model: model))
+        #expect(await until { labels(in: window).contains { ["Alpha", "Beta"].contains($0) } })
+        #expect(labels(in: window).contains("Beta"), "the chosen tab, not the first")
+    }
+
+    /// What the reader opened and chose goes over to the page loaded again, by path; not where another block is there by
+    /// now, as after a collaborator put one above it.
+    @Test func aPageLoadedAgainKeepsWhatTheReaderOpened() throws {
+        func toggle(_ title: String) -> PMNode {
+            PMNode(type: "details", content: [PMNode(type: "detailsSummary", content: [PMNode(type: "text", text: title)])])
+        }
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
+        func model(_ blocks: [PMNode]) -> DocumentModel {
+            DocumentModel(page: page, initialDocument: PMNode(type: "doc", content: blocks), engine: nil, readOnlyReason: .noPermission)
+        }
+        let old = model([toggle("One"), toggle("Two")])
+        old.readerToggles = [[0]: true, [1]: true]
+        old.shownTabs = [[0]: "a", [1]: "b"]
+
+        let same = model([toggle("One"), toggle("Two")])
+        same.takeReaderState(of: old)
+        #expect(same.readerToggles == old.readerToggles && same.shownTabs == old.shownTabs)
+
+        let changed = model([toggle("One"), toggle("New"), toggle("Two")])
+        changed.takeReaderState(of: old)
+        #expect(changed.readerToggles == [[0]: true] && changed.shownTabs == [[0]: "a"])
+    }
+
+    /// A toggle the reader opened while the page couldn't be edited (offline, say) shows as it is stored once it can, also
+    /// made anew: open there, its arrow couldn't close it.
+    @Test func anEditablePagesTogglesShowAsStored() async throws {
+        let toggle = PMNode(type: "details", attrs: ["open": false], content: [
+            PMNode(type: "detailsSummary", content: [PMNode(type: "text", text: "Title")]),
+            PMNode(type: "detailsContent", content: [paragraph("Inside")]),
+        ])
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [toggle]))
+        let model = DocumentModel(page: page, initialDocument: nil, engine: engine, readOnlyReason: nil)
+        model.readerToggles[[0]] = true
+        engine.sendDocument()
+        try #require(model.isEditable)
+        let window = try show(model)
+        defer { window.isHidden = true }
+        #expect(await until { labels(in: window).contains { $0.contains("Title") } })
+        #expect(!labels(in: window).contains { $0.contains("Inside") })
     }
 
     /// A file a collaborator is still uploading (the web puts its node in without the file) says so with its name and a
@@ -506,6 +649,19 @@ struct MediaBlockViewTests {
         return window
     }
 
+    /// The page of `model` in a window.
+    private func show(_ model: DocumentModel) throws -> UIWindow {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: DocumentBody(model: model))
+        window.isHidden = false
+        return window
+    }
+
+    private func paragraph(_ text: String) -> PMNode {
+        PMNode(type: "paragraph", content: [PMNode(type: "text", text: text)])
+    }
+
     /// An image's aspect ratio from the page sizes its placeholder only where it can: 0, a negative or a tiny ratio
     /// gave it no height it could take (code review R36). Such a ratio counts as none, 16:9.
     @Test(arguments: [0, -1, 1e-300])
@@ -703,6 +859,47 @@ private nonisolated final class OnceURLProtocol: URLProtocol, @unchecked Sendabl
         }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+/// Answers with a synced block's text only when told to.
+private nonisolated final class LateURLProtocol: URLProtocol, @unchecked Sendable {
+    static let state = Mutex<(requests: Int, answers: Bool)>((0, false))
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        Self.state.withLock { $0.requests += 1 }
+        let text = #"{"data": {"items": [{"content": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Late"}]}]}}]}}"#
+        Task { @Sendable [self] in
+            while !Self.state.withLock({ $0.answers }) { try await Task.sleep(for: .milliseconds(10)) }
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(text.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+}
+
+/// Gives a synced block's text once, then refuses it.
+private nonisolated final class RefusedURLProtocol: URLProtocol, @unchecked Sendable {
+    static let requests = Mutex(0)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let isFirst = Self.requests.withLock { $0 += 1; return $0 == 1 }
+        let text = #"{"content": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Secret"}]}]}}"#
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"data": {"items": [\#(isFirst ? text : #"{"status": "no_access"}"#)]}}"#.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 
