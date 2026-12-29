@@ -15,6 +15,8 @@ protocol EngineConnectionOwner: AnyObject {
     func connectionEndsEditing()
     /// The engine ended or stopped: the active block's input it hadn't saved goes in once it is back.
     func connectionKeepsInput()
+    /// The engine can't take the page: it shows what was loaded last (`DocumentModel.loaded`).
+    func connectionShowsLoaded()
     /// The page's message about the connection; nil takes it away.
     func connectionSays(_ message: String?)
     /// A connect holds the page's changes (`DocumentEngine.holdsChanges`): the page asks for its verification, then lets
@@ -75,6 +77,8 @@ final class EngineConnection {
     @ObservationIgnored private var suspendsAfterUploads = false
     /// The engine was opened again after an error (`EngineFailure.engineError`); another one leaves the page read-only.
     @ObservationIgnored private var restartedAfterError = false
+    /// The open engine's last document, for `LiveDocuments` where a failed engine gives none.
+    @ObservationIgnored private var lastSent: PMNode?
 
     init(page: Page, engine: (any DocumentEngine)?, readOnlyReason: DocumentModel.ReadOnlyReason?) {
         self.page = page
@@ -255,6 +259,7 @@ final class EngineConnection {
     private func engineSent(_ incoming: PMNode) {
         guard lifecycle == .opening || lifecycle == .live else { return }
         lifecycle = .live
+        lastSent = incoming
         owner?.connectionSent(incoming)
     }
 
@@ -268,6 +273,7 @@ final class EngineConnection {
             owner?.connectionKeepsInput()
             owner?.connectionEndsEditing()
             readOnlyReason = .notConnected
+            owner?.connectionShowsLoaded()
             owner?.connectionSays(String(localized: "This page has content that this version of the app can't edit yet. You can edit it in the web editor."))
         case .connectionRefused:
             readOnlyReason = .notConnected
@@ -286,6 +292,9 @@ final class EngineConnection {
             if isLive, failure == .contentStoppedFitting || !restartedAfterError {
                 if failure == .engineError { restartedAfterError = true }
                 restart()
+            } else if failure == .contentStoppedFitting {
+                // Between binding the page and its first document: opened again, it would say so itself.
+                failed(.unsupportedContent)
             } else {
                 owner?.connectionEndsEditing()
                 // It closed itself.
@@ -321,9 +330,10 @@ final class EngineConnection {
         await owner?.connectionWritesInput()
         if let engine {
             // None before the engine's first document (after the sync): its empty editor would hide the page.
-            if let liveOwner = owner?.dependencies.liveOwner, let latest = await engine.currentDocument() {
+            if let liveOwner = owner?.dependencies.liveOwner, let latest = await engine.currentDocument() ?? lastSent {
                 LiveDocuments.store(latest, for: page.id, owner: liveOwner)
             }
+            lastSent = nil
             await engine.close()
         }
     }

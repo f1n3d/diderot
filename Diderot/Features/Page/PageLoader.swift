@@ -140,14 +140,25 @@ struct PageLoader {
                changes: ContentChanges) -> DocumentModel? {
         if page.isBase == true { return nil }
         let reason = Self.readOnlyReason(of: page, isOffline: isOffline, newerServerVersion: owner.newerServerVersion, verification: verification)
-        let liveOwner = LiveDocuments.Owner(owner)
-        let live = LiveDocuments.document(for: page.id, owner: liveOwner, newerThan: page.updatedAt, serverClockOffset: owner.client.serverClockOffset)
         let engine = reason == nil ? WebDocumentEngine(session: session) : nil
         // Each connect's sync waits for the page's verification, also a reconnect's (`PageView.verifyHeld`).
         engine?.holdsChanges = Self.checksVerification(on: owner)
         let showsUnsent = reason == nil || reason == .offline || reason == .checkingVerification || reason == .verificationUnavailable
-        return DocumentModel(page: page, initialDocument: live ?? (showsUnsent ? unsent : nil), engine: engine,
-                             readOnlyReason: reason, dependencies: dependencies(of: page, liveOwner: liveOwner, notices: notices, changes: changes))
+        return DocumentModel(page: page, initialDocument: document(of: page, unsent: showsUnsent ? unsent : nil), engine: engine, readOnlyReason: reason,
+                             dependencies: dependencies(of: page, liveOwner: LiveDocuments.Owner(owner), notices: notices, changes: changes))
+    }
+
+    /// The same for a page just fetched, with its unsent changes as the device keeps them now.
+    func document(of page: Page) async -> PMNode? {
+        document(of: page, unsent: try? await owner.unsentChanges.read(PMNode.self, key: CacheKey.unsentDocument(page.id)))
+    }
+
+    /// What `page` shows until its engine sends its own: the document a page closed just now left (`LiveDocuments`),
+    /// `unsent`, or the content as loaded.
+    func document(of page: Page, unsent: PMNode?) -> PMNode? {
+        LiveDocuments.document(for: page.id, owner: LiveDocuments.Owner(owner), newerThan: page.updatedAt,
+                               serverClockOffset: owner.client.serverClockOffset)
+            ?? unsent ?? PMNode(json: page.content ?? .null)
     }
 
     /// What the page's model needs from the session it loaded in. Its requests are that session's: once a switch (a link
