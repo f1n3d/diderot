@@ -22,9 +22,7 @@ struct ToastModifier: ViewModifier {
                         .accessibilityHint(Text("Double-tap to dismiss."))
                         .task(id: message) {
                             // What an upload says in the background waits for the person to be back.
-                            while UIApplication.shared.applicationState == .background, !Task.isCancelled {
-                                try? await Task.sleep(for: .milliseconds(500))
-                            }
+                            await BackgroundWork.untilBack()
                             guard !Task.isCancelled else { return }
                             AccessibilityNotification.Announcement(message).post()
                             guard !voiceOver else { return }

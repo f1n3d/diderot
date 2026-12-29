@@ -23,4 +23,11 @@ enum BackgroundWork {
             id = .invalid
         }
     }
+
+    /// Returns once the app is out of the background: a message shown there would be over before anyone sees it.
+    static func untilBack() async {
+        while UIApplication.shared.applicationState == .background, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+    }
 }

@@ -28,6 +28,8 @@ struct CameraPicker: UIViewControllerRepresentable {
     static func deliver(_ photo: Data, upload: (Data) async -> Bool, save: (Data) async -> Bool = saveToPhotos,
                         pause: Duration = ToastModifier.duration, report: (String) -> Void) async {
         guard await !upload(photo), await save(photo) else { return }
+        // The reason was shown first, and is gone with this: in the background nobody read it yet.
+        await BackgroundWork.untilBack()
         try? await Task.sleep(for: pause)
         report(String(localized: "The photo wasn't uploaded, so it's saved in Photos."))
     }
