@@ -81,6 +81,150 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// Typed inputs are on the device while their requests are out, also one that waits behind another: they were kept
+        /// only once a save had failed, and the app ending before that lost them.
+        @Test(.timeLimit(.minutes(1))) func typedInputsAreKeptBeforeTheyAreSent() async throws {
+            let (model, session) = try await editableBase()
+            let (released, release) = AsyncStream<Void>.makeStream()
+            defer {
+                release.finish()
+                UnsentChanges.removeAll(server: a)
+            }
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "eins", "p2": "zwei"}}}"# }
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/bases/rows/update" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { for await _ in released {} } }
+            let first = Task { await model.setCell(rowId: "r1", propertyId: "p1", to: .string("eins"), typed: "eins") }
+            let second = Task { await model.setCell(rowId: "r1", propertyId: "p2", to: .string("zwei"), typed: "zwei") }
+            #expect(await until(timeout: .seconds(10)) { StubURLProtocol.beforeNextAnswer.withLock { $0 == nil } })
+            var kept: [String] = []
+            for _ in 0..<100 where kept.count < 2 {
+                kept = try await keptCells(session).map(\.typed).sorted()
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(kept == ["eins", "zwei"])
+
+            release.finish()
+            await first.value
+            await second.value
+            #expect(try await keptCells(session).isEmpty, "saved, they no longer wait")
+            #expect(model.unsavedDraft(rowId: "r1", propertyId: "p1") == nil)
+            await removeCaches()
+        }
+
+        /// A field corrected while its first input's request hangs, which then fails: the first input was kept after the
+        /// correction had gone out, and overwrote it on the server with the app's next send.
+        @Test(.timeLimit(.minutes(1))) func anInputThatFailsLateStaysBehindItsCorrection() async throws {
+            let (model, session) = try await editableBase()
+            let update = "a.example.com/api/bases/rows/update"
+            defer { UnsentChanges.removeAll(server: a) }
+            let correction = Mutex<Task<Void, Never>?>(nil)
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = update }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                let task = Task { await model.setCell(rowId: "r1", propertyId: "p1", to: .string("neu"), typed: "neu") }
+                correction.withLock { $0 = task }
+                _ = await until(timeout: .seconds(10)) { model.row(id: "r1")?.cells["p1"] == .string("neu") }
+                // The first input fails, everything after it is answered.
+                StubURLProtocol.status.withLock { $0 = 500 }
+                StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil }
+                StubURLProtocol.beforeNextAnswer.withLock { $0 = {
+                    StubURLProtocol.status.withLock { $0 = 200 }
+                    StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "neu"}}}"# }
+                } }
+            } }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("alt"), typed: "alt")
+            await correction.withLock { $0 }?.value
+            #expect(model.row(id: "r1")?.cells["p1"] == .string("neu"))
+            #expect(model.unsavedDraft(rowId: "r1", propertyId: "p1") == nil)
+            #expect(try await keptCells(session).isEmpty)
+
+            StubURLProtocol.bodies.withLock { $0 = [:] }
+            #expect(await session.sendUnsentCells().isEmpty)
+            #expect(StubURLProtocol.bodies.withLock { $0[update] } == nil, "the first input goes nowhere any more")
+            await removeCaches()
+        }
+
+        /// An input that couldn't be kept (the storage was full for a moment) takes nothing with it once it is saved: the
+        /// correction kept meanwhile stays on the device until its own save.
+        @Test(.timeLimit(.minutes(1))) func anInputThatWasNotKeptLeavesItsCorrection() async throws {
+            let (model, session) = try await editableBase()
+            defer { UnsentChanges.removeAll(server: a) }
+            let directory = try #require(session.ready?.unsentChanges).directory
+            let file = directory.appending(path: "\(UnsentStore.name(for: CacheKey.unsentCells)).json", directoryHint: .isDirectory)
+            // A folder in the file's place: it can't be written.
+            try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+            let correction = Mutex<Task<Void, Never>?>(nil)
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "alt"}}}"# }
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/bases/rows/update" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                try? FileManager.default.removeItem(at: file)
+                let task = Task { await model.setCell(rowId: "r1", propertyId: "p1", to: .string("neu"), typed: "neu") }
+                correction.withLock { $0 = task }
+                _ = await until(timeout: .seconds(10)) { (try? await keptCells(session).map(\.typed)) == ["neu"] }
+                // The first one is saved, the correction's save fails.
+                StubURLProtocol.beforeNextAnswer.withLock { $0 = { StubURLProtocol.status.withLock { $0 = 500 } } }
+            } }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("alt"), typed: "alt")
+            await correction.withLock { $0 }?.value
+            #expect(model.unsavedDraft(rowId: "r1", propertyId: "p1") == "neu")
+            #expect(try await keptCells(session).map(\.typed) == ["neu"])
+            await removeCaches()
+        }
+
+        /// Typed back to an earlier text while that one's save is out: the last input stays on the device until it is saved
+        /// itself, though the first one, with the same text, was.
+        @Test(.timeLimit(.minutes(1))) func anInputTypedBackIsKeptOnItsOwn() async throws {
+            let (model, session) = try await editableBase()
+            defer { UnsentChanges.removeAll(server: a) }
+            let later = Mutex<[Task<Void, Never>]>([]), keptMeanwhile = Mutex<[String]>([])
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "eins"}}}"# }
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/bases/rows/update" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                let first = try? await keptCells(session).first?.id
+                let tasks = ["zwei", "eins"].map { text in
+                    Task { await model.setCell(rowId: "r1", propertyId: "p1", to: .string(text), typed: text) }
+                }
+                later.withLock { $0 = tasks }
+                _ = await until(timeout: .seconds(10)) {
+                    guard let kept = try? await keptCells(session).first else { return false }
+                    return kept.typed == "eins" && kept.id != first
+                }
+                // The first one is saved; what is kept as the second goes out:
+                StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                    let kept = (try? await keptCells(session).map(\.typed)) ?? []
+                    keptMeanwhile.withLock { $0 = kept }
+                } }
+            } }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("eins"), typed: "eins")
+            for task in later.withLock({ $0 }) { await task.value }
+            #expect(keptMeanwhile.withLock { $0 } == ["eins"])
+            #expect(try await keptCells(session).isEmpty)
+            await removeCaches()
+        }
+
+        /// The app's send (back in the app, the network returning) leaves an input alone while its field's own request is
+        /// out: sent twice, the slower one could overwrite a correction. Once that request has failed, it goes.
+        @Test(.timeLimit(.minutes(1))) func theAppsSendLeavesAnInputBeingSavedAlone() async throws {
+            let (model, session) = try await editableBase()
+            let update = "a.example.com/api/bases/rows/update"
+            defer { UnsentChanges.removeAll(server: a) }
+            StubURLProtocol.requests.withLock { $0 = [] }
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = update }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                #expect(await session.sendUnsentCells().isEmpty)
+                StubURLProtocol.status.withLock { $0 = 500 }
+            } }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("neu"), typed: "neu")
+            #expect(StubURLProtocol.requests.withLock { $0 }.filter { $0 == update }.count == 1)
+            #expect(model.unsavedDraft(rowId: "r1", propertyId: "p1") == "neu")
+            #expect(try await keptCells(session).map(\.typed) == ["neu"])
+
+            StubURLProtocol.status.withLock { $0 = 200 }
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "neu"}}}"# }
+            #expect(await session.sendUnsentCells().isEmpty)
+            #expect(try await keptCells(session).isEmpty)
+            await removeCaches()
+        }
+
         /// A send of kept inputs asked for while one is on its way (back in the app and the network returning at once) goes
         /// after it, with an input kept meanwhile: it used to be dropped, and that input waited for the next return to the
         /// app or network change.

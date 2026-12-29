@@ -33,6 +33,9 @@ final class UnsentEdits {
     private var isSendingCells = false
     private var waitingForTitles: [CheckedContinuation<Void, Never>] = []
     private var waitingForCells: [CheckedContinuation<Void, Never>] = []
+    /// The fields (`UnsentCell.id`) whose own save is out: kept already, `sendCells` leaves them to it. Sent twice, the
+    /// slower request could overwrite a correction that went out after the faster one.
+    var cellsBeingSaved: Set<UUID> = []
 
     /// Keeps a page title for `sendTitles`. False if it couldn't be kept (the kept titles can't be read, or not written):
     /// then nothing may promise it a later try.
@@ -125,7 +128,9 @@ final class UnsentEdits {
         var dropped: [DroppedChange] = []
         for (key, kept) in cells {
             // A newer input saved or kept meanwhile replaced or dropped this one.
-            guard (try? await store.read([String: UnsentCell].self, key: CacheKey.unsentCells))?[key] == kept else { continue }
+            guard (try? await store.read([String: UnsentCell].self, key: CacheKey.unsentCells))?[key] == kept,
+                  kept.id.map(cellsBeingSaved.contains) != true
+            else { continue }
             do {
                 try await send(kept)
             } catch let error where UnsentChanges.isFinal(error) {

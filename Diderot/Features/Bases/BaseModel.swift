@@ -117,12 +117,17 @@ final class BaseModel {
     /// (`BaseValue.date`).
     var hasDocmost098Features: Bool { owner?.hasDocmost098Features ?? false }
 
+    /// The newest typed input saved for each field (`TypedInput.key`): an older one that ends later leaves its text alone.
+    @ObservationIgnored private var newestInputs: [String: UUID] = [:]
+
     /// A field's typed text in a save (`setCell`'s `typed`).
     private struct TypedInput {
+        let id = UUID()
+        let rowId: String
         let propertyId: String
         let text: String
-        /// An input a failed save kept for the field, which this one replaces.
-        let replacesKept: Bool
+
+        var key: String { "\(rowId)/\(propertyId)" }
     }
 
     init(pageId: String, session: AppSession) {
@@ -577,7 +582,7 @@ final class BaseModel {
 
     /// Changes a cell optimistically; the response (with recomputed formulas and "Last edited") replaces the row, and a
     /// failure restores the previous state. `nil` clears the cell.
-    /// `typed`: the field's text, kept if the save fails (see `unsavedDrafts`).
+    /// `typed`: the field's text, kept until the server has it (see `unsavedDrafts`).
     func setCell(rowId: String, propertyId: String, to value: JSONValue?, typed draft: String? = nil) async {
         guard let current = row(id: rowId) else { return }
         let key = "\(rowId)/\(propertyId)"
@@ -596,7 +601,7 @@ final class BaseModel {
             if replacesKept { await forgetUnsent(rowId: rowId, propertyId: propertyId) }
             return
         }
-        let input = draft.map { TypedInput(propertyId: propertyId, text: $0, replacesKept: replacesKept) }
+        let input = draft.map { TypedInput(rowId: rowId, propertyId: propertyId, text: $0) }
         await write(rowId: rowId, cells: [propertyId: value ?? .null], position: nil, typed: input)
     }
 
@@ -811,16 +816,28 @@ final class BaseModel {
     // MARK: Internal writes
 
     /// Cell patch and/or new position of a row: queued and shown immediately.
-    /// `typed`: a field's text, which a failed save keeps (`unsavedDrafts`, `UnsentCell`) before the row shows its old
-    /// value again. `onServersRow`: works out the cells to send from the row as the server has it, read in the queue right
-    /// before the write; `cells` show until the answer.
+    /// `typed`: a field's text, kept on the device before it is sent (`UnsentCell`), like a page's title, so it survives
+    /// the app ending meanwhile; after a failed save its field shows it again (`unsavedDrafts`). `onServersRow`: works out
+    /// the cells to send from the row as the server has it, read in the queue right before the write; `cells` show until
+    /// the answer.
     private func write(rowId: String, cells: [String: JSONValue], position: String?, typed input: TypedInput? = nil,
                        onServersRow: (@MainActor @Sendable (BaseRow) -> [String: JSONValue])? = nil) async {
         // Not `canEdit`: a field that saves as the database turns read-only offline still tries, so its text is kept.
         guard let current = row(id: rowId) else { return }
+        // At once, not after the writes before this one, whose requests may take until their timeout: an older input for
+        // the field can't come back over this one.
+        let keeping = input.map { input in
+            newestInputs[input.key] = input.id
+            session.unsentEdits.cellsBeingSaved.insert(input.id)
+            return Task { await keepUnsent(input, value: cells[input.propertyId] ?? .null) }
+        }
+        defer { if let input { session.unsentEdits.cellsBeingSaved.remove(input.id) } }
         guard base?.canEdit == true, ownSession?.entitlements.has("bases") == true else {
             // Its session ended (401) or lost the right to edit while the field was typed in: the text waits, as a title's.
-            if let input { await keep(input, rowId: rowId, value: cells[input.propertyId] ?? .null) }
+            if let input {
+                unsavedDrafts[input.key] = input.text
+                if await keeping?.value == true { showKept(input) }
+            }
             return
         }
         let view = selectedView
@@ -829,6 +846,7 @@ final class BaseModel {
         let pageId = pageId
         do {
             let saved = try await enqueue {
+                _ = await keeping?.value
                 var sent = cells
                 if let onServersRow { sent = onServersRow(try await self.send(Endpoints.Bases.rowInfo(pageId: pageId, rowId: rowId))) }
                 return try await self.send(Endpoints.Bases.updateRow(pageId: pageId, rowId: rowId, cells: sent, position: position))
@@ -836,18 +854,20 @@ final class BaseModel {
             pending.confirm(change, saved: saved)
             if rowsBeingDeleted[rowId] != nil { rowsBeingDeleted[rowId] = pending.overlay(rowId: rowId) }
             if runningLoads > 0 { savedDuringLoad[rowId] = saved }
-            if let input, input.replacesKept { await forgetUnsent(rowId: rowId, propertyId: input.propertyId) }
+            if let input { await forgetUnsent(input, kept: await keeping?.value == true) }
         } catch {
             pending.drop(change)
             if rowsBeingDeleted[rowId] != nil { rowsBeingDeleted[rowId] = pending.overlay(rowId: rowId) }
             toast = failureMessage(error, cells: cells)
             if let input {
-                // Kept for the server, like a page's title, unless it can never go (entry deleted, value refused).
+                // At once: the row shows its old value again as soon as any change of it ends.
+                if newestInputs[input.key] == input.id { unsavedDrafts[input.key] = input.text }
+                let kept = await keeping?.value == true
                 if UnsentChanges.isFinal(error) {
-                    unsavedDrafts["\(rowId)/\(input.propertyId)"] = input.text
-                    if input.replacesKept { await forgetUnsent(rowId: rowId, propertyId: input.propertyId) }
-                } else {
-                    await keep(input, rowId: rowId, value: cells[input.propertyId] ?? .null)
+                    // It can never go (entry deleted, value refused).
+                    await forgetUnsent(input, kept: kept)
+                } else if kept {
+                    showKept(input)
                 }
             }
         }
@@ -938,21 +958,20 @@ final class BaseModel {
 
     // MARK: - Kept for the server
 
-    /// A field's text the server didn't get: its field shows it again, and it goes once the server can be reached.
-    private func keep(_ input: TypedInput, rowId: String, value: JSONValue) async {
-        let key = "\(rowId)/\(input.propertyId)"
-        unsavedDrafts[key] = input.text
-        guard await keepUnsent(rowId: rowId, propertyId: input.propertyId, value: value, typed: input.text) else { return }
-        keptDraftKeys.insert(key)
+    /// The field shows a failed save's text (`unsavedDrafts`), which waits on the device: it goes once the server can be
+    /// reached. Not if a newer input replaced it.
+    private func showKept(_ input: TypedInput) {
+        guard newestInputs[input.key] == input.id else { return }
+        keptDraftKeys.insert(input.key)
         toast = String(localized: "The change goes to the server once it can be reached.")
     }
 
     /// Keeps a field's input for the server (`UnsentCell`; `AppSession.sendUnsentCells` sends it); false if it can't be
     /// kept. In the store of the sign-in the database was opened with, also after a switch: it goes once that is back.
-    private func keepUnsent(rowId: String, propertyId: String, value: JSONValue, typed: String) async -> Bool {
+    private func keepUnsent(_ input: TypedInput, value: JSONValue) async -> Bool {
         guard let store = owner?.unsentChanges else { return false }
-        let cell = UnsentCell(basePageId: pageId, rowId: rowId, propertyId: propertyId, value: value, typed: typed,
-                              propertyName: base?.property(id: propertyId)?.name ?? "")
+        let cell = UnsentCell(basePageId: pageId, rowId: input.rowId, propertyId: input.propertyId, value: value, typed: input.text,
+                              propertyName: base?.property(id: input.propertyId)?.name ?? "", id: input.id)
         do {
             try await store.update([String: UnsentCell].self, key: CacheKey.unsentCells, initial: [:]) { $0[cell.key] = cell }
             return true
@@ -962,10 +981,18 @@ final class BaseModel {
         }
     }
 
-    private func forgetUnsent(rowId: String, propertyId: String) async {
-        keptDraftKeys.remove("\(rowId)/\(propertyId)")
+    /// Drops the input, or, where it couldn't be kept, the older one it replaces; one newer than it stays.
+    private func forgetUnsent(_ input: TypedInput, kept: Bool) async {
+        guard kept || newestInputs[input.key] == input.id else { return }
+        await forgetUnsent(rowId: input.rowId, propertyId: input.propertyId, id: kept ? input.id : nil)
+    }
+
+    /// What the device keeps for the field; with `id`, only while it is still that input.
+    private func forgetUnsent(rowId: String, propertyId: String, id: UUID? = nil) async {
         let key = UnsentCell.key(basePageId: pageId, rowId: rowId, propertyId: propertyId)
-        try? await owner?.unsentChanges.update([String: UnsentCell].self, key: CacheKey.unsentCells, initial: [:]) { $0[key] = nil }
+        try? await owner?.unsentChanges.update([String: UnsentCell].self, key: CacheKey.unsentCells, initial: [:]) { cells in
+            if id == nil || cells[key]?.id == id { cells[key] = nil }
+        }
     }
 
     /// The inputs kept for this database's fields (`keepUnsent`), opening: their fields show them until they reach the
