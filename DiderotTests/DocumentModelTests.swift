@@ -2043,6 +2043,20 @@ struct DocumentModelTests {
                 engine.unconfirmedChanges = 1
                 model.leave()
             }),
+            ("only read since it was back, while it connects again", { model, engine in
+                engine.unconfirmedChanges = 1
+                engine.sendDocument()
+                engine.unconfirmedChanges = 0
+                model.leave()
+                await until { engine.lifecycle.contains("close") && !model.isLive }
+                engine.status = .idle
+                model.resume()
+                await until { engine.lifecycle.contains("open") }
+                engine.sendDocument()
+                engine.unconfirmedChanges = 1
+                model.leave()
+                await until { engine.lifecycle.filter { $0 == "close" }.count == 2 }
+            }),
             ("only read, while it connects again", { model, engine in
                 engine.sendDocument()
                 engine.unconfirmedChanges = 1

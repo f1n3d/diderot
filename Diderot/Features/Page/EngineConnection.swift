@@ -116,7 +116,8 @@ final class EngineConnection {
         let owner = self.owner
         suspendsAfterUploads = false
         // Back on the page, its reopened engine sends what the close still on its way keeps.
-        if let pageKey { Self.leftWithChanges.remove(pageKey) }
+        // Opened offline, it has no engine and sends nothing.
+        if engine != nil, let pageKey { Self.leftWithChanges.remove(pageKey) }
         let previous = engineStep, lastClose = pageKey.flatMap { Self.closes[$0] }
         engineStep = Task {
             await previous?.value
@@ -147,9 +148,9 @@ final class EngineConnection {
     func leave(title: String? = nil) {
         leftTitle = title
         guard uploads > 0 else {
-            // Not on a page that is read-only by now: opening it again wouldn't send them. Nor after uploads (below): it
-            // would cover their errors.
-            if isLive, hasOwnChanges || owner?.connectionHasInput == true, readOnlyReason == nil, let pageKey {
+            // Not on a page that is read-only by now: opening it again may not send them. Nor after uploads (below): it
+            // would cover their errors. Also while the engine starts again, after an error offline.
+            if hasOwnChanges || owner?.connectionHasInput == true, readOnlyReason == nil, let pageKey {
                 Self.leftWithChanges.insert(pageKey)
             }
             suspend()
@@ -352,6 +353,7 @@ final class EngineConnection {
             }
             keptUnsent = false
             await engine.close()
+            hasOwnChanges = keptUnsent
             // Said nowhere before, they seemed sent. Only here: a save before it doesn't know yet what the close still gets
             // confirmed.
             if let key = pageKey, Self.leftWithChanges.remove(key) != nil, keptUnsent {

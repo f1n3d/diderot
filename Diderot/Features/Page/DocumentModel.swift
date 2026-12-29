@@ -3457,7 +3457,7 @@ extension DocumentModel: EngineConnectionOwner {
         await flush()
     }
 
-    var connectionHasInput: Bool { !session.overrides.isEmpty }
+    var connectionHasInput: Bool { !session.overrides.isEmpty || typingSwitches > 0 }
 
     func connectionEndsEditing() {
         deactivate()
