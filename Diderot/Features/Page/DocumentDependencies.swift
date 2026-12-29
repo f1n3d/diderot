@@ -30,8 +30,9 @@ extension DocumentModel {
         var sendUpload: (@MainActor (UploadFile) async throws -> Attachment)?
         /// Tells the whole app, also once the page is gone (an upload's error).
         var postAppNotice: (@MainActor (String) -> Void)?
-        /// The app is in the background: an upload that ends there keeps its block on the device at once.
-        var isInBackground: @MainActor () -> Bool = { UIApplication.shared.applicationState == .background }
+        /// The app is in front. An upload that ends while it isn't, also in the app switcher, where it can be swiped away,
+        /// keeps its block on the device at once.
+        var isInFront: @MainActor () -> Bool = { UIApplication.shared.applicationState == .active }
         /// What the model's waits run on: a save's and the suggestions' wait for more input, the unsent changes' save,
         /// the waits for the text view and its focus. Tests move a clock of their own (`TestClock`).
         var clock: any Clock<Duration> = ContinuousClock()

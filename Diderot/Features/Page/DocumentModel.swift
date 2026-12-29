@@ -2523,7 +2523,7 @@ final class DocumentModel {
                 return false
             }
             // Until the page's next save the new block is only in the editor's memory, which iOS may end from here on.
-            if dependencies.isInBackground() { await saveUnsentChanges() }
+            if !dependencies.isInFront() { await saveUnsentChanges() }
             return attachments.count == count
         }
     }

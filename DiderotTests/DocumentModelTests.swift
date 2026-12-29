@@ -3432,20 +3432,20 @@ struct DocumentModelTests {
         #expect(model.uploads == 0)
     }
 
-    /// An upload that ends while the app is in the background keeps its block on the device before it says it arrived: iOS
+    /// An upload that ends while the app isn't in front keeps its block on the device before it says it arrived: iOS
     /// may end the app from then on, and the block was only in the editor's memory.
-    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func anUploadInTheBackgroundKeepsItsBlock(inBackground: Bool) async throws {
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func anUploadBehindTheFrontKeepsItsBlock(isInFront: Bool) async throws {
         let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
         let model = try Self.model(engine)
         engine.sendDocument()
-        model.dependencies.isInBackground = { inBackground }
+        model.dependencies.isInFront = { isInFront }
         let uploads = HeldUploads(model)
 
         let upload = uploads.start()
         try await uploads.finish()
 
         #expect(await upload.value)
-        #expect(engine.lifecycle == (inBackground ? ["save after 0"] : []))
+        #expect(engine.lifecycle == (isInFront ? [] : ["save after 0"]))
     }
 
     /// An upload the page can no longer take (refused, the page went to the trash or became a database meanwhile) is told
