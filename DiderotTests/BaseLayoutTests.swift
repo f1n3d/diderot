@@ -88,6 +88,9 @@ struct BaseLayoutTests {
         #expect(BaseFormat.number(value, options: ["format": "percent"]) == plain + "%")
         #expect(BaseFormat.number(value, options: ["separators": "local"]) == value.formatted(.number.precision(.fractionLength(0...4))))
         #expect(BaseFormat.number(2, options: ["precision": 2]) == 2.0.formatted(.number.grouping(.never).precision(.fractionLength(2))))
+        // Written past the web: a negative number of decimals ended the app, a huge one hung it.
+        #expect(BaseFormat.number(value, options: ["precision": -1]) == BaseFormat.number(value, options: ["precision": 0]))
+        #expect(BaseFormat.number(value, options: ["precision": 1_000_000_000]) == BaseFormat.number(value, options: ["precision": 10]))
     }
 
     // MARK: Board

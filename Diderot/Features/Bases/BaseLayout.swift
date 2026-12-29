@@ -200,7 +200,8 @@ enum BaseChoiceColor {
 /// Numbers and dates formatted as in the web client, but with device conventions (decimal separator, month names).
 enum BaseFormat {
     static func number(_ value: Double, options: JSONValue?) -> String {
-        let precision = options?["precision"]?.intValue
+        // Kept in bounds: the server's number goes to Foundation, where a negative one ends the app and a huge one hangs it.
+        let precision = (options?["precision"]?.intValue).map { min(max($0, 0), 10) }
         let grouping = (options?["separators"]?.stringValue).map { $0 != "none" } ?? false
         func plain(_ number: Double) -> String {
             var style = FloatingPointFormatStyle<Double>.number.grouping(grouping ? .automatic : .never)
