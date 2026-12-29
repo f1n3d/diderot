@@ -79,7 +79,7 @@ struct AppendNoteSheet: View {
 
     private func restore() async {
         if let store = session.ready?.unsentChanges {
-            let draft = NoteDraft(pageId: page.id, store: store)
+            let draft = NoteDraft(key: CacheKey.noteDraft(page.id), store: store)
             // Typed before the kept note arrived, both stay.
             if let kept = await draft.kept() { text = text.isEmpty ? kept : kept + "\n" + text }
             self.draft = draft
@@ -99,7 +99,7 @@ struct AppendNoteSheet: View {
 
     private func cancel() {
         // Also before the sheet has looked for a kept note: cancelled, it would come back the next time.
-        let draft = draft ?? session.ready.map { NoteDraft(pageId: page.id, store: $0.unsentChanges) }
+        let draft = draft ?? session.ready.map { NoteDraft(key: CacheKey.noteDraft(page.id), store: $0.unsentChanges) }
         Task { await draft?.forget() }
         dismiss()
     }

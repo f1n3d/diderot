@@ -441,6 +441,7 @@ struct PageView: View {
                 let savingTitle = phase == .background && titleFocused ? commitTitle() : nil
                 BackgroundWork.run("Keep unsent changes") {
                     await model?.saveUnsentChanges()
+                    await comments?.keepDraftNow()
                     await savingTitle?.value
                 }
             }
@@ -1074,9 +1075,12 @@ struct PageView: View {
         }
         // Load comments right away for the button badge; database pages have none.
         if page.isBase != true, comments?.pageId != page.id {
-            let store = PageComments(pageId: page.id, session: session)
+            let store = PageComments.of(pageId: page.id, session: session)
             comments = store
-            Task { await store.load() }
+            Task {
+                await store.restoreDraft()
+                await store.load()
+            }
         }
         model?.canComment = canComment(on: page)
         // Turned into a database ("Get started with"): the text editor stops, the page shows the rows.

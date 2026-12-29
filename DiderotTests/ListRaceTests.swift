@@ -357,6 +357,69 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A comment being written is there again when its page opens anew, on that page only, until it is sent. Leaving the
+        /// page lost it. An edit's text is not kept: it would come back as a new comment.
+        @Test func aCommentBeingWrittenOutlivesItsPage() async throws {
+            let session = try await sessionOnA()
+            defer { UnsentChanges.removeAll(server: a) }
+            func opened(_ pageId: String = "p1") async -> PageComments {
+                // Its own, as after a new start of the app: open twice, a page shares its comments.
+                let comments = PageComments(pageId: pageId, session: session)
+                await comments.restoreDraft()
+                return comments
+            }
+            let comments = await opened()
+            comments.draft = "Halb"
+            await comments.keepDraftNow()
+            #expect(await opened().draft == "Halb")
+            #expect(await opened("p2").draft.isEmpty)
+
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [{"id": "c1"}], "meta": {"hasNextPage": false}}}"# }
+            await comments.load()
+            let first = try #require(comments.comment(id: "c1"))
+            comments.startEdit(of: first, text: "Alt")
+            comments.draft = "Alt, geändert"
+            await comments.keepDraftNow()
+            #expect(await opened().draft == "Halb", "it waits for the edit's end")
+            comments.cancel()
+            await comments.keepDraftNow()
+            #expect(await opened().draft == "Halb")
+
+            // The comment being edited is gone: its text is a new comment, and kept as one.
+            comments.startEdit(of: first, text: "Alt")
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [], "meta": {"hasNextPage": false}}}"# }
+            await comments.load()
+            comments.dropGoneTarget()
+            await comments.keepDraftNow()
+            #expect(await opened().draft == "Halb\n\nAlt")
+            comments.cancel()
+
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "c2"}}"# }
+            #expect(await comments.send() == .new(thread: "c2"))
+            #expect(await opened().draft.isEmpty, "sent")
+            StubURLProtocol.body.withLock { $0 = nil }
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// A page open twice has one composer: sent from one place, the comment waited in the other to be sent again.
+        @Test func aPageOpenTwiceSharesItsComments() async throws {
+            let session = try await sessionOnA()
+            defer { UnsentChanges.removeAll(server: a) }
+            var first: PageComments? = PageComments.of(pageId: "p1", session: session)
+            let second = PageComments.of(pageId: "p2", session: session)
+            #expect(first === PageComments.of(pageId: "p1", session: session) && first !== second)
+            first?.draft = "Halb"
+            await first?.restoreDraft()
+            await first?.restoreDraft()
+            #expect(first?.draft == "Halb")
+            weak var gone = first
+            first = nil
+            #expect(gone == nil, "kept for no page")
+            withExtendedLifetime((session, second)) {}
+            await removeCaches()
+        }
+
         /// Editing a comment or replying to one while another is being written: the edit sets it aside until its end, a reply
         /// takes its text over. Edit and Cancel emptied the composer, and Reply on another comment a reply's text.
         @Test func aCommentBeingWrittenOutlivesAnEdit() async throws {
