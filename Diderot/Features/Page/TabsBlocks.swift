@@ -24,6 +24,13 @@ struct TabsNodeView: View {
         var label: String
     }
 
+    init(model: DocumentModel, node: PMNode, ref: NodeRef) {
+        self.model = model
+        self.node = node
+        self.ref = ref
+        self._shown = State(initialValue: model.shownTabs[ref.path])
+    }
+
     private var tabs: [NodeEntry] {
         NodeEntry.entries(node.children, parentPath: ref.path).filter { $0.node.type == "tab" }
     }
@@ -75,6 +82,8 @@ struct TabsNodeView: View {
             let tab = self.tabs[index]
             renaming = Renaming(ref: tab.ref, label: DocumentModel.tabLabel(of: tab.node))
         }
+        // Kept by the model: the view is made anew when it scrolls back into the page, and showed the first tab again.
+        .onChange(of: shown) { _, shown in model.shownTabs[ref.path] = shown }
         .alert("Rename Tab", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
             TextField("Tab label", text: Binding { renaming?.label ?? "" } set: { renaming?.label = $0 })
                 .accessibilityIdentifier("tab-name")

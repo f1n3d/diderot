@@ -214,6 +214,43 @@ struct MediaBlockViewTests {
         #expect(OnceURLProtocol.requests.withLock { $0[server.host()!] } == nil)
     }
 
+    /// A tabs block scrolled about a screen away is made anew when it shows again, here in a new host: the tab chosen
+    /// there still shows. It was the first one again every time.
+    @Test func tabsKeepTheChosenTab() async throws {
+        let tabs = PMNode(type: "tabs", content: [
+            NodeFactory.tab(label: "One", panel: [paragraph("Alpha")]), NodeFactory.tab(label: "Two", panel: [paragraph("Beta")]),
+        ])
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
+        let model = DocumentModel(page: page, initialDocument: PMNode(type: "doc", content: [tabs]), engine: nil, readOnlyReason: .noPermission)
+        let window = try show(model)
+        defer { window.isHidden = true }
+        #expect(await until { labels(in: window).contains("Alpha") })
+        #expect(await tap("Two", in: window) { labels(in: window).contains("Beta") })
+
+        window.rootViewController = UIHostingController(rootView: DocumentBody(model: model))
+        #expect(await until { labels(in: window).contains { ["Alpha", "Beta"].contains($0) } })
+        #expect(labels(in: window).contains("Beta"), "the chosen tab, not the first")
+    }
+
+    /// A toggle the reader opened while the page couldn't be edited (offline, say) shows as it is stored once it can, also
+    /// made anew: open there, its arrow couldn't close it.
+    @Test func anEditablePagesTogglesShowAsStored() async throws {
+        let toggle = PMNode(type: "details", attrs: ["open": false], content: [
+            PMNode(type: "detailsSummary", content: [PMNode(type: "text", text: "Title")]),
+            PMNode(type: "detailsContent", content: [paragraph("Inside")]),
+        ])
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [toggle]))
+        let model = DocumentModel(page: page, initialDocument: nil, engine: engine, readOnlyReason: nil)
+        model.readerToggles[[0]] = true
+        engine.sendDocument()
+        try #require(model.isEditable)
+        let window = try show(model)
+        defer { window.isHidden = true }
+        #expect(await until { labels(in: window).contains { $0.contains("Title") } })
+        #expect(!labels(in: window).contains { $0.contains("Inside") })
+    }
+
     /// A file a collaborator is still uploading (the web puts its node in without the file) says so with its name and a
     /// spinner, as the web does, and there is nothing to tap. A PDF said it could not be loaded, which a tap couldn't
     /// help, video and audio "Media unavailable.", and a tap on an attachment did nothing. Once the file has come, it
@@ -504,6 +541,19 @@ struct MediaBlockViewTests {
         window.rootViewController = UIHostingController(rootView: view)
         window.isHidden = false
         return window
+    }
+
+    /// The page of `model` in a window.
+    private func show(_ model: DocumentModel) throws -> UIWindow {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: DocumentBody(model: model))
+        window.isHidden = false
+        return window
+    }
+
+    private func paragraph(_ text: String) -> PMNode {
+        PMNode(type: "paragraph", content: [PMNode(type: "text", text: text)])
     }
 
     /// An image's aspect ratio from the page sizes its placeholder only where it can: 0, a negative or a tiny ratio

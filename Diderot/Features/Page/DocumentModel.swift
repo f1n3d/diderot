@@ -175,6 +175,8 @@ final class DocumentModel {
     var canComment = false
     /// Read-only pages: toggle blocks the reader opened or closed, by path; not saved (web parity).
     var readerToggles: [[Int]: Bool] = [:]
+    /// The tab chosen in each tabs block (`NodeRef.identity`), by the block's path; not saved.
+    var shownTabs: [[Int]: String] = [:]
 
     /// Offers "Comment" for text selected in the active text block (the toolbar's button, the selection menu). Not while
     /// a sheet (link, comment) has focus: its text fields would get the menu item too.
