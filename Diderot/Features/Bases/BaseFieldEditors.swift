@@ -137,7 +137,7 @@ struct BaseDraft {
 }
 
 /// What a database input's typed text saves as.
-enum BaseDraftValue {
+enum BaseDraftValue: Equatable {
     /// The cell's new value; nil clears it.
     case value(JSONValue?)
     /// Not valid, with the message why: the input shows the stored value again.
@@ -146,8 +146,8 @@ enum BaseDraftValue {
 
 extension View {
     /// The draft handling of a database cell's text input: it shows the stored value, or the text a failed save didn't
-    /// get to the server, and saves a change when the input loses focus, goes away or the app leaves. The save finishes
-    /// in the background (`BackgroundWork`).
+    /// get to the server, and saves a change when the input loses focus, goes away or the app leaves the front. The save
+    /// finishes in the background (`BackgroundWork`).
     func baseDraft(
         _ draft: Binding<BaseDraft>, focused: Bool, stored: String, model: BaseModel, rowId: String, propertyId: String,
         value: @escaping (String) -> BaseDraftValue
@@ -171,18 +171,25 @@ private struct BaseDraftModifier: ViewModifier {
         content
             .onAppear(perform: showStored)
             .onChange(of: focused) { _, isFocused in
-                if !isFocused { commit() }
+                guard !isFocused else { return }
+                // Saved while it was typed in, it shows as stored now ("1," as "1").
+                if draft.isTyped { commit() } else { showStored() }
             }
-            .onChange(of: stored) { _, _ in
+            .onChange(of: stored) { _, stored in
                 // Once typed in, the input wins. Until then it takes the newer value, also with the cursor in it: the next
                 // letter saved the older one over it.
                 guard !focused || !draft.isTyped else { return }
+                // Its own value, saved as the app left the front, comes back as a number or trimmed: "1," lost its comma
+                // there, and a new line vanished.
+                guard !focused || value(stored) != value(draft.text) else { return }
                 showStored()
             }
             .onDisappear(perform: commit)
-            // Typed but not yet committed when the app leaves: iOS may end it in the background before the input loses
-            // focus.
-            .onChange(of: scenePhase) { _, phase in if phase == .background, focused { commit() } }
+            // Typed but not yet committed when the app leaves the front: an app swiped away in the app switcher never gets
+            // to the background, and iOS may end it there before the input loses focus. A "-" stays: it isn't a value yet.
+            .onChange(of: scenePhase) { old, _ in
+                if old == .active, focused, case .value = value(draft.text) { commit() }
+            }
     }
 
     /// The stored value, or the text a failed save didn't get to the server: it stays in the input, the next commit sends

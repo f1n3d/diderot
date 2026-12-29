@@ -111,6 +111,48 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// Fields still being typed in as the app leaves the front, where the app switcher can end it: kept at once, with
+        /// their text left alone. A half-typed number lost its comma there and a new line vanished, and a text went only
+        /// once the app was in the background.
+        @Test(.timeLimit(.minutes(1))) func fieldsBeingTypedInAreKeptAsTheAppLeavesTheFront() async throws {
+            let (model, session) = try await editableBase()
+            defer { UnsentChanges.removeAll(server: a) }
+            let fields = TypedFields()
+            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+            window.rootViewController = UIHostingController(rootView: TypedFieldsView(fields: fields, model: model))
+            window.isHidden = false
+            defer { window.isHidden = true }
+            window.layoutIfNeeded()
+            fields.text.text = "Zeile 1\n"
+            fields.number.text = "-"
+            StubURLProtocol.offline.withLock { $0 = true }
+
+            fields.phase = .inactive
+            var kept: [String] = []
+            for _ in 0..<200 where kept.isEmpty {
+                kept = try await keptCells(session).map(\.typed)
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(kept == ["Zeile 1\n"], "the lone minus isn't a value yet")
+            #expect(await until { model.unsavedDraft(rowId: "r1", propertyId: "p1") != nil }, "the save has failed")
+            #expect(fields.text.text == "Zeile 1\n")
+            #expect(fields.number.text == "-")
+            #expect(model.toast != String(localized: "Not a number"))
+
+            // Online again, the same text saved: it comes back trimmed, and the new line stays while the cursor is there.
+            StubURLProtocol.offline.withLock { $0 = false }
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "Zeile 1\nZeile 2"}}}"# }
+            fields.phase = .active
+            fields.text.text = "Zeile 1\nZeile 2\n"
+            window.layoutIfNeeded()
+            fields.phase = .inactive
+            #expect(await until { model.row(id: "r1")?.cells["p1"] == .string("Zeile 1\nZeile 2") })
+            window.layoutIfNeeded()
+            #expect(fields.text.text == "Zeile 1\nZeile 2\n")
+            StubURLProtocol.body.withLock { $0 = nil }
+            await removeCaches()
+        }
+
         /// A field corrected while its first input's request hangs, which then fails: the first input was kept after the
         /// correction had gone out, and overwrote it on the server with the app's next send.
         @Test(.timeLimit(.minutes(1))) func anInputThatFailsLateStaysBehindItsCorrection() async throws {
@@ -1301,5 +1343,30 @@ extension AppSessionRaceTests {
                 await model.loadMoreTable()
             }
         }
+    }
+}
+
+/// Two fields being typed in, a long text and one that takes no "-", for `fieldsBeingTypedInAreKeptAsTheAppLeavesTheFront`.
+@Observable
+private final class TypedFields {
+    var text = BaseDraft()
+    var number = BaseDraft()
+    var phase = ScenePhase.active
+}
+
+private struct TypedFieldsView: View {
+    @Bindable var fields: TypedFields
+    let model: BaseModel
+
+    var body: some View {
+        let cells = model.row(id: "r1")?.cells
+        VStack {
+            Color.clear.baseDraft($fields.text, focused: true, stored: cells?["p1"]?.stringValue ?? "", model: model,
+                                  rowId: "r1", propertyId: "p1") { .value(BaseValue.longText($0)) }
+            Color.clear.baseDraft($fields.number, focused: true, stored: "", model: model, rowId: "r1", propertyId: "p2") {
+                $0 == "-" ? .invalid(String(localized: "Not a number")) : .value(BaseValue.text($0))
+            }
+        }
+        .environment(\.scenePhase, fields.phase)
     }
 }
