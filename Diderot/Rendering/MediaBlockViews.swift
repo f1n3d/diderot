@@ -176,7 +176,7 @@ struct VideoBlockView: View {
             guard let url = context.mediaURL(media.src), context.loadsByItself(url) || loadsFromOtherServer,
                   player?.currentItem?.status == .failed || (player?.currentItem?.asset as? AVURLAsset)?.url != url else { return }
             var options: [String: Any] = [:]
-            if let cookie = context.authCookie() {
+            if let cookie = context.authCookie(for: url) {
                 // The server checks the cookie before the bearer header; AVFoundation can't set custom headers.
                 options[AVURLAssetHTTPCookiesKey] = [cookie]
             }
