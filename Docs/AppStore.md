@@ -44,7 +44,7 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 >
 > ALSO OFFLINE
 > • Pages you opened stay readable without a network
-> • Changes made offline go out once you're back online
+> • What you write when the network drops is kept, and goes out once the page is open and online again
 >
 > DATABASES, SEARCH, ACTIVITY
 > • Tables, boards and calendars of Docmost databases, with editing and new entries (needs a Docmost license with databases, Business and up)
@@ -126,7 +126,7 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 >
 > AUCH OFFLINE
 > • Geöffnete Seiten bleiben ohne Netz lesbar
-> • Offline gemachte Änderungen gehen raus, sobald du wieder online bist
+> • Was du ohne Netz weiterschreibst, bleibt erhalten und geht raus, sobald die Seite wieder offen und online ist
 >
 > DATENBANKEN, SUCHE, AKTIVITÄT
 > • Tabellen, Boards und Kalender von Docmost-Datenbanken, mit Bearbeiten und neuen Einträgen (braucht eine Docmost-Lizenz mit Datenbanken, ab Business)

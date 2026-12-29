@@ -71,7 +71,9 @@ enum BaseValue {
         case let (comma?, point?):
             // The later one is the decimal mark, the other groups thousands.
             let decimal: Character = comma > point ? "," : "."
-            text = text.filter { $0 != (decimal == "," ? "." : ",") }
+            let mark: Character = decimal == "," ? "." : ","
+            guard isGrouped(text[..<max(comma, point)].split(separator: mark, omittingEmptySubsequences: false)) else { return .invalid }
+            text = text.filter { $0 != mark }
             if decimal == "," { text = text.replacingOccurrences(of: ",", with: ".") }
         case let (mark?, nil), let (nil, mark?):
             // One kind: thousands when it repeats, or when it is the locale's grouping separator between 1–999 and
@@ -80,6 +82,8 @@ enum BaseValue {
             // too, so the app reads its own drafts back.
             let separator = text[mark]
             let groups = text.split(separator: separator, omittingEmptySubsequences: false)
+            // A mark typed twice or in the wrong place is a slip: dropped, it made "1,,5" 15 and "1.000.00" 100000.
+            if groups.count > 2, !isGrouped(groups) { return .invalid }
             let isGrouping = String(separator) == Locale(identifier: locale.identifier).groupingSeparator.map { String($0.map(asciiNumberCharacter)) }
             let lead = Int(groups[0])?.magnitude ?? 0
             let thousands = groups.count > 2 || (isGrouping && groups[1].count == 3 && (1...999).contains(lead))
@@ -89,6 +93,12 @@ enum BaseValue {
         }
         guard let number = Double(text), number.isFinite else { return .invalid }
         return .value(number)
+    }
+
+    /// Whether a number's thousands marks sit where they group digits: three after the last one, two or three between
+    /// (India's "12,34,567").
+    private static func isGrouped(_ groups: [Substring]) -> Bool {
+        groups[0].contains(where: \.isNumber) && groups.last?.count == 3 && groups.dropFirst().allSatisfy { (2...3).contains($0.count) }
     }
 
     /// Characters a typed or pasted number may carry besides its own: spaces and apostrophes grouping thousands
@@ -135,6 +145,18 @@ enum BaseValue {
         onDocmost098 || current?.isLegacy == false
     }
 
+    /// The date a new start goes into: the server's, as someone may have changed its end since the one `shown` loaded. With
+    /// time only while it starts on the day shown: the pick is read against that day (another time moves the end along).
+    static func dateToStart(
+        server: BaseDateCell?, shown: BaseDateCell, kind: BaseDateKind, timeZone: TimeZone = .current
+    ) -> BaseDateCell {
+        guard let server else { return shown }
+        if kind == .date { return server }
+        guard case .instant(let theirs) = server.start, case .instant(let ours) = shown.start,
+              CalendarDay(containing: theirs, in: timeZone) == CalendarDay(containing: ours, in: timeZone) else { return shown }
+        return server
+    }
+
     /// The cell after the picker set `picked` (`BaseDateEditor`). In the new form the start is the picked day, or with
     /// time the picked moment; a range keeps its end while that comes after the new start, and moves with the start when
     /// only its time changed (the web's `pickDay` and `setTimeOfDay`). Older servers store the picked day as a string at
@@ -173,6 +195,17 @@ enum BaseValue {
         }
         let end: BaseDateCell.Part = kind == .datetime ? .instant(picked) : .day(day)
         return BaseDateCell(start: start, end: end).value(asObject: true)
+    }
+
+    /// `end` in the date the server has, for a pick made on the one `shown`. Where theirs has moved, the pick could turn
+    /// from an end into a new start, or the other way round, or vanish: then it counts as it showed.
+    static func end(_ picked: Date, kind: BaseDateKind, server: BaseDateCell?, shown: BaseDateCell, timeZone: TimeZone = .current) -> JSONValue {
+        let asShown = end(picked, kind: kind, of: shown, timeZone: timeZone)
+        let value = server.map { end(picked, kind: kind, of: $0, timeZone: timeZone) }
+        guard let server, let value, let seen = BaseDateCell(asShown), let merged = BaseDateCell(value) else { return asShown }
+        let movesShown = seen.start.day(in: timeZone) != shown.start.day(in: timeZone)
+        let movesTheirs = merged.start.day(in: timeZone) != server.start.day(in: timeZone)
+        return movesShown == movesTheirs && (movesShown || merged.end == seen.end) ? value : asShown
     }
 
     /// The cell once "End Date" is turned on or off (Docmost 0.98), nil where nothing changes: off ends a range; on gives

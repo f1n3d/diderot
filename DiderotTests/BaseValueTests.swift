@@ -60,7 +60,8 @@ struct BaseValueTests {
 
     @Test func numbersTakeCommaOrPointAsDecimalMark() {
         // Characters the parser can't read make the input invalid instead of vanishing ("1/2" was 12, "1e6" 16).
-        for text in ["1/2", "3:30", "1e6", "12abc"] {
+        // So do thousands marks in the wrong place ("1,,5" was 15, "1.000.00" 100000).
+        for text in ["1/2", "3:30", "1e6", "12abc", "1,,5", "1.000.00", "1.2.2026", ",000,000", "1,,5.0", "1.5,00"] {
             #expect(BaseValue.parseNumber(text) == .invalid, "\(text)")
         }
         #expect(BaseValue.parseNumber("1 000") == .value(1000))
@@ -71,6 +72,8 @@ struct BaseValueTests {
         #expect(BaseValue.parseNumber("1.234,56") == .value(1234.56))
         #expect(BaseValue.parseNumber("1,234.56") == .value(1234.56))
         #expect(BaseValue.parseNumber("1,234,567") == .value(1_234_567))
+        #expect(BaseValue.parseNumber("12,34,567") == .value(1_234_567))
+        #expect(BaseValue.parseNumber("-1.234.567,5") == .value(-1_234_567.5))
         #expect(BaseValue.parseNumber("-3") == .value(-3))
     }
 
