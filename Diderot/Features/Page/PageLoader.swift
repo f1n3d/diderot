@@ -148,9 +148,13 @@ struct PageLoader {
                              dependencies: dependencies(of: page, liveOwner: LiveDocuments.Owner(owner), notices: notices, changes: changes))
     }
 
-    /// The same for a page just fetched, with its unsent changes as the device keeps them now.
+    /// The same for a page just fetched, with its unsent changes as the device keeps them now. Not where the server has a
+    /// later state: an engine that can't take the page sends them before it says so, and never hears they arrived.
     func document(of page: Page) async -> PMNode? {
-        document(of: page, unsent: try? await owner.unsentChanges.read(PMNode.self, key: CacheKey.unsentDocument(page.id)))
+        let key = CacheKey.unsentDocument(page.id)
+        guard let written = await owner.unsentChanges.written(key: key),
+              page.updatedAt.map({ $0 - owner.client.serverClockOffset <= written }) ?? true else { return document(of: page, unsent: nil) }
+        return document(of: page, unsent: try? await owner.unsentChanges.read(PMNode.self, key: key))
     }
 
     /// What `page` shows until its engine sends its own: the document a page closed just now left (`LiveDocuments`),

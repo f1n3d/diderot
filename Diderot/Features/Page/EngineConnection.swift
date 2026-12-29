@@ -77,8 +77,8 @@ final class EngineConnection {
     @ObservationIgnored private var suspendsAfterUploads = false
     /// The engine was opened again after an error (`EngineFailure.engineError`); another one leaves the page read-only.
     @ObservationIgnored private var restartedAfterError = false
-    /// The open engine's last document, for `LiveDocuments` where a failed engine gives none.
-    @ObservationIgnored private var lastSent: PMNode?
+    /// The open engine's last document and when it came, for `LiveDocuments` where a failed engine gives none.
+    @ObservationIgnored private var lastSent: (document: PMNode, date: Date)?
 
     init(page: Page, engine: (any DocumentEngine)?, readOnlyReason: DocumentModel.ReadOnlyReason?) {
         self.page = page
@@ -259,7 +259,7 @@ final class EngineConnection {
     private func engineSent(_ incoming: PMNode) {
         guard lifecycle == .opening || lifecycle == .live else { return }
         lifecycle = .live
-        lastSent = incoming
+        lastSent = (incoming, .now)
         owner?.connectionSent(incoming)
     }
 
@@ -330,8 +330,9 @@ final class EngineConnection {
         await owner?.connectionWritesInput()
         if let engine {
             // None before the engine's first document (after the sync): its empty editor would hide the page.
-            if let liveOwner = owner?.dependencies.liveOwner, let latest = await engine.currentDocument() ?? lastSent {
-                LiveDocuments.store(latest, for: page.id, owner: liveOwner)
+            if let liveOwner = owner?.dependencies.liveOwner,
+               let (latest, date) = await engine.currentDocument().map({ ($0, Date.now) }) ?? lastSent {
+                LiveDocuments.store(latest, for: page.id, owner: liveOwner, at: date)
             }
             lastSent = nil
             await engine.close()
