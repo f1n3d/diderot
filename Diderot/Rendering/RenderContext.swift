@@ -48,9 +48,11 @@ struct RenderContext: Sendable {
         try await perform { try await $0.send(endpoint) }
     }
 
-    /// `authToken` cookie for AVFoundation (the server checks the cookie before the bearer header).
-    func authCookie() -> HTTPCookie? {
-        HTTPCookie.docmostAuth(token: token, serverURL: baseURL)
+    /// `authToken` cookie for AVFoundation (the server checks the cookie before the bearer header), nil unless `url` is on
+    /// the server: a cookie knows its host but not its port, so a video from another service on that host got the token.
+    func authCookie(for url: URL) -> HTTPCookie? {
+        guard let baseURL, WebNavigationLimit.sameOrigin(url, baseURL) else { return nil }
+        return HTTPCookie.docmostAuth(token: token, serverURL: baseURL)
     }
 
     /// Content media `src` resolved against the server URL (nil without a server).
