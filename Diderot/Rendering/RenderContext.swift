@@ -141,6 +141,44 @@ extension EnvironmentValues {
     /// The synced blocks shown around a view ("sourcePageId/transclusionId", outermost first): one that contains itself
     /// would load and nest forever.
     @Entry var syncedBlockChain: [String] = []
+    /// Set on a page (`DocumentBody`); elsewhere a block keeps what it loaded itself.
+    @Entry var blockValues: BlockValues?
+}
+
+/// What a page's blocks loaded, as long as the page shows. Its lazy list drops a block's own state once it is scrolled
+/// about a screen away: a synced block came back as a spinner, the page jumped as it grew, and without network an error
+/// took the place of text that was readable a moment ago. Back in view, a block shows this and loads again behind it.
+/// Blocks that load the same share it, so they load with `loadsBlock`.
+@MainActor
+final class BlockValues {
+    private struct Key: Hashable {
+        let type: ObjectIdentifier
+        let query: AnyHashable
+    }
+
+    private var values: [Key: AnyObject] = [:]
+
+    func value<Value: Sendable>(for query: some Hashable) -> RemoteValue<Value> {
+        let key = Key(type: ObjectIdentifier(Value.self), query: query)
+        if let value = values[key] as? RemoteValue<Value> { return value }
+        let value = RemoteValue<Value>(isShared: true)
+        values[key] = value
+        return value
+    }
+
+    /// The next look loads anew, with a spinner ("Refresh").
+    func forget<Value: Sendable>(_ type: Value.Type, for query: some Hashable) {
+        values[Key(type: ObjectIdentifier(type), query: query)] = nil
+    }
+}
+
+extension View {
+    /// `task(id:)` for a block that loads into `BlockValues`: the load goes on to its end once the block scrolls away.
+    /// Cancelled there, it had already overtaken the load of another block with the same value, whose answer was dropped:
+    /// that one's spinner never ended.
+    func loadsBlock(id: some Hashable, _ load: @escaping @MainActor () async -> Void) -> some View {
+        task(id: id) { await Task { await load() }.value }
+    }
 }
 
 /// Navigation stack of a tab (`MainTabView`); the reader pushes internal links, mentions and subpages onto it.

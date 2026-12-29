@@ -110,7 +110,7 @@ struct DiagramView: View {
     }
 
     private func load() async {
-        // Back in view (scrolling, returning to the page): keep the diagram instead of reloading.
+        // Back from another page: keep the diagram instead of reloading.
         guard html == nil else { return }
         guard let loader = context.mediaLoader, let url = context.mediaURL(media.src) else { return standIn = .failed(reason: nil) }
         if let waits = gate.standIn(before: url, in: context) { return standIn = waits }
@@ -172,7 +172,7 @@ struct VideoBlockView: View {
         }
         .modifier(MediaPlacement(width: media.width, align: media.align))
         .task(id: "\(media.src ?? "")|\(loadsFromOtherServer)") {
-            // Back in view: keep the player where it paused; retry one that failed to load (offline).
+            // Back from another page: keep the player where it paused; retry one that failed to load (offline).
             guard let url = context.mediaURL(media.src), context.loadsByItself(url) || loadsFromOtherServer,
                   player?.currentItem?.status == .failed || (player?.currentItem?.asset as? AVURLAsset)?.url != url else { return }
             var options: [String: Any] = [:]
@@ -262,7 +262,7 @@ struct PDFBlockView: View {
     }
 
     private func load() async {
-        // Back in view: keep the PDF at its current page instead of reloading.
+        // Back from another page: keep the PDF at its current page instead of reloading.
         guard document == nil else { return }
         guard let loader = context.mediaLoader, let url = context.mediaURL(media.src) else { return standIn = .failed(reason: nil) }
         if let waits = gate.standIn(before: url, in: context) { return standIn = waits }
@@ -498,7 +498,10 @@ struct SubpagesBlockView: View {
     /// While editing, a tap beside the pages and the sort menu selects the list, as on the web, and its menu shows
     /// (`BlockMenu`); VoiceOver gets there from the heading, or from the pages without one.
     @Environment(\.selectBlock) private var selectBlock
-    @State private var subpages = RemoteValue<[SidebarPage]>()
+    @Environment(\.blockValues) private var kept
+    @State private var own = RemoteValue<[SidebarPage]>()
+
+    private var subpages: RemoteValue<[SidebarPage]> { kept?.value(for: context.pageId) ?? own }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -529,7 +532,7 @@ struct SubpagesBlockView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.themeBlock, in: RoundedRectangle(cornerRadius: 10))
         .selectsBlockAround(selectBlock)
-        .task(id: context.pageId) { await load() }
+        .loadsBlock(id: context.pageId) { await load() }
     }
 
     private func header(count: Int?) -> some View {
@@ -660,9 +663,19 @@ struct TransclusionReferenceView: View {
     var showsIcon = true
     @Environment(\.renderContext) private var context
     @Environment(\.syncedBlockChain) private var chain
-    @State private var state: LoadState<ContentDocument> = .idle
+    @Environment(\.blockValues) private var kept
+    @State private var own = RemoteValue<Answer>()
 
-    private var reference: String { "\(sourcePageId ?? "")/\(transclusionId ?? "")" }
+    /// Refused (the source is gone, or no longer to be read) is an answer, too: as a failed load, it would leave the text
+    /// that showed before.
+    enum Answer: Sendable {
+        case content(ContentDocument)
+        case refused(APIError)
+    }
+
+    private var answer: RemoteValue<Answer> { kept?.value(for: reference) ?? own }
+    private var reference: String { Self.reference(sourcePageId, transclusionId) }
+    static func reference(_ sourcePageId: String?, _ transclusionId: String?) -> String { "\(sourcePageId ?? "")/\(transclusionId ?? "")" }
     /// Inside itself (directly or through others; also when made by mistake): shown once, not again inside. Deep chains
     /// stop too.
     private var repeats: Bool { chain.contains(reference) || chain.count >= 8 }
@@ -682,22 +695,21 @@ struct TransclusionReferenceView: View {
                 content
             }
         }
-        .task(id: key) {
+        .loadsBlock(id: "\(reference)/\(refreshToken)") {
             guard !repeats else { return }
             await load()
         }
-        // Another reference landing here (blocks shifted by an edit) or "Refresh" shows the spinner, not old content.
-        // The new load has already begun: a failure it set at once (incomplete reference) stays.
-        .onChange(of: key) { if state.value != nil { state = .idle } }
     }
 
     @ViewBuilder private var content: some View {
-        switch state {
+        switch answer.state {
         case .idle, .loading:
             ProgressView().frame(maxWidth: .infinity, minHeight: 32)
         case .failed(let error):
             Text(error.userMessage).font(.subheadline).foregroundStyle(.secondary)
-        case .loaded(let document):
+        case .loaded(.refused(let error)):
+            Text(error.userMessage).font(.subheadline).foregroundStyle(.secondary)
+        case .loaded(.content(let document)):
             if document.isEmpty {
                 Text("Synced block is empty.").font(.subheadline).foregroundStyle(.secondary)
             } else {
@@ -708,25 +720,20 @@ struct TransclusionReferenceView: View {
         }
     }
 
-    private var key: String { "\(reference)/\(refreshToken)" }
-
     private func load() async {
         guard context.canRequest, let sourcePageId, let transclusionId else {
-            state = .failed(APIError.notFound(message: String(localized: "Synced block reference is incomplete.")))
+            answer.show(.refused(.notFound(message: String(localized: "Synced block reference is incomplete."))))
             return
         }
-        if state.value == nil { state = .loading }
-        do {
+        // Another reference landing here (blocks shifted by an edit) shows the spinner, not old content.
+        await answer.load(for: reference) {
             let lookup = try await context.send(Endpoints.Transclusions.lookup([.init(sourcePageId: sourcePageId, transclusionId: transclusionId)]))
-            guard let item = lookup.items.first else { state = .loaded(.empty); return }
-            switch item.status {
-            case "not_found": state = .failed(APIError.notFound(message: String(localized: "The synced block source no longer exists.")))
-            case "no_access": state = .failed(APIError.forbidden(message: String(localized: "You don't have access to the synced block source.")))
-            default: state = .loaded(ContentDocument(json: item.content))
+            guard let item = lookup.items.first else { return .content(.empty) }
+            return switch item.status {
+            case "not_found": .refused(.notFound(message: String(localized: "The synced block source no longer exists.")))
+            case "no_access": .refused(.forbidden(message: String(localized: "You don't have access to the synced block source.")))
+            default: .content(ContentDocument(json: item.content))
             }
-        } catch is CancellationError {
-        } catch {
-            if state.value == nil { state = .failed(error) }
         }
     }
 }
