@@ -5,6 +5,7 @@ import DocmostKit
 struct DocumentBody: View {
     static let spacing: CGFloat = 12
     let model: DocumentModel
+    @State private var values = BlockValues()
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: Self.spacing) {
@@ -24,6 +25,7 @@ struct DocumentBody: View {
         .mediaViewer { ContentParser.parse(model.document) }
         .blockPresentations()
         .keepsDownloads()
+        .environment(\.blockValues, values)
     }
 }
 

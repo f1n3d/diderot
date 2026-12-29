@@ -43,8 +43,8 @@ struct MediaGate: Hashable {
         context.loadsByItself(url) || loadsFromOtherServer ? nil : .otherServer(url)
     }
 
-    /// Whether a file still waits for a tap this gate hasn't taken. Its view coming back into view doesn't ask the
-    /// server again: it would name the same size, behind a spinner each time.
+    /// Whether a file still waits for a tap this gate hasn't taken. Its view showing again after another page doesn't ask
+    /// the server again: it would name the same size, behind a spinner each time.
     func stillWaits(_ standIn: MediaStandIn) -> Bool {
         standIn == .large && !loadsLargeFile
     }

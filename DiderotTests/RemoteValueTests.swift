@@ -43,6 +43,31 @@ struct RemoteValueTests {
         #expect(value.value == 2)
     }
 
+    /// Two blocks that load the same share one value: the first one's answer was dropped for the second one's error.
+    @Test(.timeLimit(.minutes(1))) func anOvertakenAnswerShowsWhereNothingDoes() async {
+        let value = RemoteValue<Int>(isShared: true)
+        let early = HeldLoad()
+        await early.start(on: value, answer: 1)
+        await value.load { throw URLError(.notConnectedToInternet) }
+        await early.finish()
+        #expect(value.value == 1)
+
+        // Not where the later load can mean that the content changed.
+        let own = RemoteValue<Int>()
+        let before = HeldLoad()
+        await before.start(on: own, answer: 1)
+        await own.load { throw URLError(.notConnectedToInternet) }
+        await before.finish()
+        #expect(own.value == nil)
+
+        // Not one for another query.
+        let other = HeldLoad()
+        await other.start(on: value, answer: 2)
+        await value.load(for: "other") { throw URLError(.notConnectedToInternet) }
+        await other.finish()
+        #expect(value.value == nil)
+    }
+
     @Test func theSavedCopyShowsFirstAndTheAnswerIsSaved() async {
         let value = RemoteValue<[String]>()
         var saved: [String]?
