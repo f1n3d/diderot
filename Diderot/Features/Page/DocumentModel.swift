@@ -3296,7 +3296,31 @@ final class DocumentModel {
         show(latest)
         // Input typed meanwhile stays: its save goes onto the undone block (`rebase`). Adopted, it became its own base, and
         // the engine saw nothing typed.
-        if let active, session.overrides[active.ref.identity] != nil { followMovedBlocks() } else { adoptActiveBlock() }
+        if inputGoesOntoTheStep() { followMovedBlocks() } else { adoptActiveBlock() }
+    }
+
+    /// Whether there is input the engine puts onto the active block as an undo or redo left it: same type, and another
+    /// stretch of the line changed (`rebase` in Engine/src/rebase.ts). Elsewhere the save would replace the block whole and
+    /// take the step back. A block without an id could be its neighbour by now.
+    private func inputGoesOntoTheStep() -> Bool {
+        guard let active, active.ref.id != nil, session.overrides[active.ref.identity] != nil,
+              let base = session.base, let local = session.currentNode(),
+              let current = engineDocument?.locate(active.ref)?.node, current.type == base.type, local.type == base.type
+        else { return false }
+        let mine = Self.changedStretch(of: base, to: local), theirs = Self.changedStretch(of: base, to: current)
+        return mine.upperBound <= theirs.lowerBound || theirs.upperBound <= mine.lowerBound
+    }
+
+    /// The stretch of `old`'s content that differs in `new`, character by character with its marks; empty at the end
+    /// without a difference.
+    private static func changedStretch(of old: PMNode, to new: PMNode) -> Range<Int> {
+        let units = { (node: PMNode) in
+            node.children.flatMap { child in child.text?.map { PMNode(type: child.type, marks: child.marks, text: String($0)) } ?? [child] }
+        }
+        let old = units(old), new = units(new), shorter = min(old.count, new.count)
+        let prefix = zip(old, new).prefix { $0 == $1 }.count
+        let suffix = zip(old.reversed(), new.reversed()).prefix(shorter - prefix).prefix { $0 == $1 }.count
+        return prefix..<(old.count - suffix)
     }
 
     /// Adopts the active block's type, attrs and content from the document; ends editing if it is gone. After undo or redo
