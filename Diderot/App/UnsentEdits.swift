@@ -35,11 +35,24 @@ final class UnsentEdits {
     private var waitingForCells: [CheckedContinuation<Void, Never>] = []
     /// The fields (`UnsentCell.id`) whose own save is out: kept already, `sendCells` leaves them to it. Sent twice, the
     /// slower request could overwrite a correction that went out after the faster one.
-    /// Also the one still being typed in, kept as the app left the front (`BaseModel.holdInput`).
     var cellsBeingSaved: Set<UUID> = []
-    /// The pages whose title is still being typed, kept as the app left the front (`PageTitleEdit.hold`): `sendTitles`
-    /// leaves it, or half a title would show for everyone as the app is back.
-    var titlesBeingTyped: Set<String> = []
+
+    /// The changes to what is held, one after another.
+    private var holding: Task<Void, Never>?
+
+    /// Changes what `store` holds of the text still being typed (`HeldInput`).
+    @discardableResult
+    func hold(in store: UnsentStore, _ change: @escaping @Sendable (inout HeldInput) -> Void) -> Task<Void, Never> {
+        let previous = holding
+        let task = Task {
+            await previous?.value
+            do { try await store.hold(change) } catch {
+                AppLog.session.error("Text being typed not held: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        holding = task
+        return task
+    }
 
     /// Keeps a page title for `sendTitles`. False if it couldn't be kept (the kept titles can't be read, or not written):
     /// then nothing may promise it a later try.
@@ -58,7 +71,8 @@ final class UnsentEdits {
 
     /// The page's kept title, if it still waits for the server.
     static func title(pageId: String, in store: UnsentStore) async -> String? {
-        (try? await store.read([String: UnsentTitle].self, key: CacheKey.unsentTitles))?[pageId]?.title
+        try? await store.takeOverHeld()
+        return (try? await store.read([String: UnsentTitle].self, key: CacheKey.unsentTitles))?[pageId]?.title
     }
 
     /// Drops the page's kept title: it, or a newer one, reached the server. With `title`, only while it is still that one:
@@ -84,6 +98,7 @@ final class UnsentEdits {
         }
         let titles: [String: UnsentTitle]
         do {
+            try await store.takeOverHeld()
             titles = try await store.read([String: UnsentTitle].self, key: CacheKey.unsentTitles) ?? [:]
         } catch {
             AppLog.session.error("Kept titles unreadable: \(error.localizedDescription, privacy: .public)")
@@ -92,8 +107,7 @@ final class UnsentEdits {
         var spaces: [String] = [], dropped: [DroppedChange] = []
         for (pageId, kept) in titles {
             // A newer title saved meanwhile replaced or dropped this one.
-            guard !titlesBeingTyped.contains(pageId),
-                  (try? await store.read([String: UnsentTitle].self, key: CacheKey.unsentTitles))?[pageId]?.title == kept.title
+            guard (try? await store.read([String: UnsentTitle].self, key: CacheKey.unsentTitles))?[pageId]?.title == kept.title
             else { continue }
             do {
                 try await send(pageId, kept.title)
@@ -125,6 +139,7 @@ final class UnsentEdits {
         }
         let cells: [String: UnsentCell]
         do {
+            try await store.takeOverHeld()
             cells = try await store.read([String: UnsentCell].self, key: CacheKey.unsentCells) ?? [:]
         } catch {
             AppLog.session.error("Kept fields unreadable: \(error.localizedDescription, privacy: .public)")
@@ -133,8 +148,8 @@ final class UnsentEdits {
         var dropped: [DroppedChange] = []
         for (key, kept) in cells {
             // A newer input saved or kept meanwhile replaced or dropped this one.
-            guard kept.id.map(cellsBeingSaved.contains) != true,
-                  (try? await store.read([String: UnsentCell].self, key: CacheKey.unsentCells))?[key] == kept
+            guard (try? await store.read([String: UnsentCell].self, key: CacheKey.unsentCells))?[key] == kept,
+                  kept.id.map(cellsBeingSaved.contains) != true
             else { continue }
             do {
                 try await send(kept)
@@ -160,5 +175,39 @@ final class UnsentEdits {
         let resumed = waiting
         waiting = []
         for continuation in resumed { continuation.resume() }
+    }
+}
+
+/// Titles and database fields still being typed as the app left the front. In the app switcher the app can end without
+/// getting to the background, where they are saved; the server doesn't get them half typed while the person only looks
+/// elsewhere. Apart from what waits for the server (`UnsentTitle`, `UnsentCell`): back in the app, or saved, it goes, and
+/// what waited before stays.
+nonisolated struct HeldInput: Codable, Sendable {
+    /// This run of the app, whose fields still have their text.
+    static let thisRun = UUID()
+
+    var run = HeldInput.thisRun
+    /// By page id.
+    var titles: [String: UnsentTitle] = [:]
+    /// By `UnsentCell.key`.
+    var cells: [String: UnsentCell] = [:]
+}
+
+extension UnsentStore {
+    func hold(_ change: @Sendable (inout HeldInput) -> Void) throws {
+        try takeOverHeld()
+        try update(HeldInput.self, key: CacheKey.heldInput, initial: HeldInput(), change)
+    }
+
+    /// What an earlier run of the app held as it ended waits for the server from here on, over what waited before it.
+    func takeOverHeld() throws {
+        guard let held = try read(HeldInput.self, key: CacheKey.heldInput), held.run != HeldInput.thisRun else { return }
+        if !held.titles.isEmpty {
+            try update([String: UnsentTitle].self, key: CacheKey.unsentTitles, initial: [:]) { $0.merge(held.titles) { $1 } }
+        }
+        if !held.cells.isEmpty {
+            try update([String: UnsentCell].self, key: CacheKey.unsentCells, initial: [:]) { $0.merge(held.cells) { $1 } }
+        }
+        try remove(key: CacheKey.heldInput)
     }
 }

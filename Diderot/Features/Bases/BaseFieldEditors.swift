@@ -171,7 +171,7 @@ private struct BaseDraftModifier: ViewModifier {
         content
             .onAppear(perform: showStored)
             .onChange(of: focused) { _, isFocused in
-                if !isFocused { commit() }
+                if !isFocused { save() }
             }
             .onChange(of: stored) { _, _ in
                 // Once typed in, the input wins. Until then it takes the newer value, also with the cursor in it: the next
@@ -179,22 +179,32 @@ private struct BaseDraftModifier: ViewModifier {
                 guard !focused || !draft.isTyped else { return }
                 showStored()
             }
-            .onDisappear(perform: commit)
+            .onDisappear(perform: save)
             // Typed but not yet committed when the app leaves: iOS may end it in the background before the input loses
-            // focus. On the way there, in the app switcher, the text is only kept.
+            // focus. On the way there, in the app switcher, the text is only held.
             .onChange(of: scenePhase) { old, phase in
-                if phase == .background, focused { commit() } else if old == .active, focused { hold() }
-                if phase == .active { Task { await model.dropHeldInput() } }
+                switch phase {
+                case .background: if focused { save() }
+                case .active: model.dropHeldInput(rowId: rowId, propertyId: propertyId)
+                default: if old == .active, focused { hold() }
+                }
             }
     }
 
     /// Not an emptied input (someone types it anew), nor one that isn't a value yet ("-").
     private func hold() {
         guard draft.isTyped, !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              case .value(let cellValue) = value(draft.text) else { return }
-        let model = model, rowId = rowId, propertyId = propertyId, typed = draft.text
-        BackgroundWork.run("Keep database field") {
-            await model.holdInput(rowId: rowId, propertyId: propertyId, value: cellValue, typed: typed)
+              case .value(let cellValue) = value(draft.text),
+              let holding = model.holdInput(rowId: rowId, propertyId: propertyId, value: cellValue, typed: draft.text) else { return }
+        BackgroundWork.run("Hold database field") { await holding.value }
+    }
+
+    /// Held until the save is through: without it, the device had nothing for a moment.
+    private func save() {
+        let saving = commit(), model = model, rowId = rowId, propertyId = propertyId
+        BackgroundWork.run("Drop held field") {
+            await saving?.value
+            await model.dropHeldInput(rowId: rowId, propertyId: propertyId)?.value
         }
     }
 
@@ -205,17 +215,18 @@ private struct BaseDraftModifier: ViewModifier {
         draft.text = model.unsavedDraft(rowId: rowId, propertyId: propertyId) ?? stored
     }
 
-    private func commit() {
-        guard draft.isTyped else { return }
+    private func commit() -> Task<Void, Never>? {
+        guard draft.isTyped else { return nil }
         switch value(draft.text) {
         case .invalid(let message):
             draft.text = draft.original
             model.toast = message
+            return nil
         case .value(let cellValue):
             draft.original = draft.text
             let model = model, rowId = rowId, propertyId = propertyId, typed = draft.text
             // Finished in the background too, when the app is leaving.
-            BackgroundWork.run("Save database field") {
+            return BackgroundWork.run("Save database field") {
                 await model.setCell(rowId: rowId, propertyId: propertyId, to: cellValue, typed: typed)
             }
         }

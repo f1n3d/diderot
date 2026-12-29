@@ -138,42 +138,55 @@ extension AppSessionRaceTests {
         }
 
         /// A title still being typed as the app leaves the front, where the app switcher can end it, is on the device, and
-        /// only there: half typed, it would show for everyone after a look at the notifications. Back, it is the field's
-        /// again; from the background it goes out. An emptied one isn't kept.
-        @Test(.timeLimit(.minutes(1))) func aTitleBeingTypedIsKeptAsTheAppLeavesTheFront() async throws {
+        /// only there: half typed, it would show for everyone after a look at the notifications. What waited for the server
+        /// before stays, and goes once the app is back; the app's next run sends the held one instead.
+        @Test(.timeLimit(.minutes(1))) func aTitleBeingTypedIsHeldAsTheAppLeavesTheFront() async throws {
             let session = try await sessionOnA()
-            defer { UnsentChanges.removeAll(server: a) }
+            defer {
+                UnsentChanges.removeAll(server: a)
+                StubURLProtocol.body.withLock { $0 = nil }
+            }
             let onA = try #require(session.ready)
             let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id": "p1", "title": "Alt", "spaceId": "s1"}"#.utf8))
             let edit = PageTitleEdit()
             edit.show(page, typing: false)
             func updates() -> Int { StubURLProtocol.requests.withLock { $0 }.count { $0.contains("pages/update") } }
+            func held() async throws -> [String] {
+                try await onA.unsentChanges.read(HeldInput.self, key: CacheKey.heldInput)?.titles.values.map(\.title) ?? []
+            }
             StubURLProtocol.requests.withLock { $0 = [] }
 
             edit.text = "Pro"
             await edit.hold(page, in: onA, session: session)?.value
-            #expect(await session.unsentTitle(pageId: "p1") == "Pro")
+            #expect(try await held() == ["Pro"])
             #expect(await session.sendUnsentTitles().spaces.isEmpty && updates() == 0, "half typed, it stays off the server")
-            await edit.dropHeld(page, in: onA, session: session)
-            #expect(await session.unsentTitle(pageId: "p1") == nil)
+            await edit.dropHeld(page, in: onA, session: session)?.value
+            #expect(try await held().isEmpty)
             #expect(edit.text == "Pro" && edit.isTyped)
-
             for text in ["", " ", "Alt "] {
                 edit.text = text
-                #expect(edit.hold(page, in: onA, session: session) == nil, "“\(text)” is kept")
+                #expect(edit.hold(page, in: onA, session: session) == nil, "“\(text)” is held")
             }
 
-            // On to the background: saved, and no longer dropped on the return.
-            edit.text = "Projekt"
-            await edit.hold(page, in: onA, session: session)?.value
+            // Over one that waits.
             StubURLProtocol.offline.withLock { $0 = true }
+            edit.text = "Projekt"
             await edit.commit(page, in: onA, session: session, changes: ContentChanges(), sent: {}, report: { _ in })?.value
             StubURLProtocol.offline.withLock { $0 = false }
-            await edit.dropHeld(page, in: onA, session: session)
+            #expect(edit.hold(page, in: onA, session: session) == nil, "unchanged since it was kept")
+            edit.text = "Projekt X"
+            await edit.hold(page, in: onA, session: session)?.value
             #expect(await session.unsentTitle(pageId: "p1") == "Projekt")
-            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "p1", "title": "Projekt"}}"# }
-            defer { StubURLProtocol.body.withLock { $0 = nil } }
+            await edit.dropHeld(page, in: onA, session: session)?.value
+            #expect(await session.unsentTitle(pageId: "p1") == "Projekt")
+
+            // The app ends in the app switcher.
+            await edit.hold(page, in: onA, session: session)?.value
+            try await onA.unsentChanges.update(HeldInput.self, key: CacheKey.heldInput, initial: HeldInput()) { $0.run = UUID() }
+            #expect(await session.unsentTitle(pageId: "p1") == "Projekt X")
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "p1", "title": "Projekt X"}}"# }
             #expect(await session.sendUnsentTitles().spaces == ["s1"])
+            #expect(await session.unsentTitle(pageId: "p1") == nil)
             await removeCaches()
         }
 

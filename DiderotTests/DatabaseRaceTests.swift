@@ -112,10 +112,11 @@ extension AppSessionRaceTests {
         }
 
         /// A field still being typed in as the app leaves the front, where the app switcher can end it, is on the device,
-        /// and only there; back, it is the field's again, and from the background it goes out. Not one that is emptied or
-        /// isn't a value yet. The text was only kept once the app was in the background.
-        @Test(.timeLimit(.minutes(1))) func aFieldBeingTypedInIsKeptAsTheAppLeavesTheFront() async throws {
+        /// and only there: the app's next run sends it. Back, or saved from the background, it is no longer held, and what
+        /// waited for the server before still does. Not one that is emptied, isn't a value yet or has the stored value.
+        @Test(.timeLimit(.minutes(1))) func aFieldBeingTypedInIsHeldAsTheAppLeavesTheFront() async throws {
             let (model, session) = try await editableBase()
+            let store = try #require(session.ready?.unsentChanges)
             defer { UnsentChanges.removeAll(server: a) }
             let field = TypedField()
             let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
@@ -128,42 +129,61 @@ extension AppSessionRaceTests {
                 window.layoutIfNeeded()
             }
             func updates() -> Int { StubURLProtocol.requests.withLock { $0 }.count { $0.contains("rows/update") } }
-            func keeps(_ typed: [String]) async throws -> Bool {
+            func holds(_ typed: [String]) async throws -> Bool {
                 for _ in 0..<200 {
-                    if try await keptCells(session).map(\.typed) == typed { return true }
+                    if try await store.read(HeldInput.self, key: CacheKey.heldInput)?.cells.values.map(\.typed) ?? [] == typed { return true }
                     try await Task.sleep(for: .milliseconds(10))
                 }
                 return false
             }
             StubURLProtocol.requests.withLock { $0 = [] }
             turn(.active)
+            let stored = field.draft.text
 
-            field.draft.text = "Zeile 1\n"
+            field.draft.text = "Zeile 1"
             turn(.inactive)
-            #expect(try await keeps(["Zeile 1\n"]))
+            #expect(try await holds(["Zeile 1"]))
             #expect(await session.sendUnsentCells().isEmpty && updates() == 0, "half typed, it stays off the server")
             turn(.active)
-            #expect(try await keeps([]))
-            #expect(field.draft.text == "Zeile 1\n" && updates() == 0)
+            #expect(try await holds([]))
+            #expect(field.draft.text == "Zeile 1" && updates() == 0)
 
-            for text in ["", "-"] {
+            for text in ["", "-", stored + " "] {
                 field.draft.text = text
                 turn(.inactive)
                 try await Task.sleep(for: .milliseconds(50))
-                #expect(try await keptCells(session).isEmpty, "“\(text)” is kept")
+                #expect(try await holds([]), "“\(text)” is held")
                 turn(.active)
             }
 
             field.draft.text = "Zeile 2"
             turn(.inactive)
-            #expect(try await keeps(["Zeile 2"]))
+            #expect(try await holds(["Zeile 2"]))
             StubURLProtocol.offline.withLock { $0 = true }
             turn(.background)
             #expect(await until { model.unsavedDraft(rowId: "r1", propertyId: "p1") == "Zeile 2" }, "the save has failed")
             StubURLProtocol.offline.withLock { $0 = false }
+            #expect(try await holds([]))
             turn(.active)
-            try await Task.sleep(for: .milliseconds(50))
-            #expect(try await keptCells(session).map(\.typed) == ["Zeile 2"], "it still waits for the server")
+
+            // Over one that waits.
+            field.draft.text = "Zeile 23"
+            turn(.inactive)
+            #expect(try await holds(["Zeile 23"]))
+            #expect(try await keptCells(session).map(\.typed) == ["Zeile 2"])
+            turn(.active)
+            #expect(try await holds([]))
+            #expect(try await keptCells(session).map(\.typed) == ["Zeile 2"])
+
+            // The app ends in the app switcher.
+            turn(.inactive)
+            #expect(try await holds(["Zeile 23"]))
+            try await store.update(HeldInput.self, key: CacheKey.heldInput, initial: HeldInput()) { $0.run = UUID() }
+            StubURLProtocol.requests.withLock { $0 = [] }
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "Zeile 23"}}}"# }
+            #expect(await session.sendUnsentCells().isEmpty && updates() == 1)
+            #expect(try await keptCells(session).isEmpty)
+            StubURLProtocol.body.withLock { $0 = nil }
             await removeCaches()
         }
 
@@ -1391,7 +1411,7 @@ extension AppSessionRaceTests {
     }
 }
 
-/// A field being typed in, which takes no "-", for `aFieldBeingTypedInIsKeptAsTheAppLeavesTheFront`.
+/// A field being typed in, which takes no "-", for `aFieldBeingTypedInIsHeldAsTheAppLeavesTheFront`.
 @Observable
 private final class TypedField {
     var draft = BaseDraft()

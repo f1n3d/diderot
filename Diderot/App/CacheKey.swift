@@ -1,7 +1,7 @@
 import Foundation
 
 /// Keys in a server's offline cache (`DiskCache`) and in its unsent changes (`UnsentChanges`).
-enum CacheKey {
+nonisolated enum CacheKey {
     static let currentUser = "users/me"
     static let entitlements = "workspace/entitlements"
     /// The server's last known Docmost version.
@@ -22,6 +22,8 @@ enum CacheKey {
     static let unsentTitles = "unsentTitles"
     /// Database fields the server didn't get, by `UnsentCell.key`.
     static let unsentCells = "unsentCells"
+    /// What is still being typed as the app leaves the front (`HeldInput`).
+    static let heldInput = "heldInput"
     /// The note being written for the page in "Append Note" (`NoteDraft`).
     static func noteDraft(_ pageId: String) -> String { "noteDraft/\(pageId)" }
     static func breadcrumbs(_ pageId: String) -> String { "breadcrumbs/\(pageId)" }

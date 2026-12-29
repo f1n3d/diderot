@@ -106,8 +106,8 @@ final class BaseModel {
     /// The drafts the device keeps for the server (`UnsentCell`). One it no longer keeps went to the server meanwhile, or
     /// was dropped for good (`UnsentEdits.sendCells`): it stops showing at the next load, and doesn't go out again.
     @ObservationIgnored private var keptDraftKeys: Set<String> = []
-    /// The input `holdInput` keeps, and the write that does.
-    @ObservationIgnored private var heldInput: (TypedInput, Task<Bool, Never>)?
+    /// The fields `holdInput` holds, by "rowId/propertyId".
+    @ObservationIgnored private var heldInputs: Set<String> = []
     /// The sign-in this database was opened with. Its requests and cache stay with it: after a switch or sign-out a
     /// queued write doesn't reach the new server, and a late answer doesn't go into its cache.
     @ObservationIgnored private let owner: ReadySession?
@@ -980,26 +980,24 @@ final class BaseModel {
 
     // MARK: - Kept for the server
 
-    /// Keeps a field's text as the app leaves the front while it is typed in, and no more: an app swiped away in the app
-    /// switcher never gets to the background, where the field is saved, and at its next start the text goes out. Half
-    /// typed, it stays off the server while the person only looks elsewhere (`dropHeldInput`).
-    func holdInput(rowId: String, propertyId: String, value: JSONValue?, typed: String) async {
-        let input = TypedInput(rowId: rowId, propertyId: propertyId, text: typed)
-        session.unsentEdits.cellsBeingSaved.insert(input.id)
-        // It takes the place of an input kept before.
-        keptDraftKeys.remove(input.key)
-        let keeping = Task { await keepUnsent(input, value: value ?? .null) }
-        heldInput = (input, keeping)
-        _ = await keeping.value
+    /// Holds a field's text on the device as the app leaves the front while it is typed in (`HeldInput`). Not one unchanged
+    /// since it was saved or kept.
+    func holdInput(rowId: String, propertyId: String, value: JSONValue?, typed: String) -> Task<Void, Never>? {
+        let key = "\(rowId)/\(propertyId)", kept = unsavedDrafts[key]
+        guard let store = owner?.unsentChanges, let current = row(id: rowId), typed != kept,
+              current.cells[propertyId] ?? .null != value ?? .null || kept != nil else { return nil }
+        let cell = UnsentCell(basePageId: pageId, rowId: rowId, propertyId: propertyId, value: value ?? .null, typed: typed,
+                              propertyName: base?.property(id: propertyId)?.name ?? "", id: UUID())
+        heldInputs.insert(key)
+        return session.unsentEdits.hold(in: store) { $0.cells[cell.key] = cell }
     }
 
-    /// The person is back and types on: the field saves its text itself.
-    func dropHeldInput() async {
-        guard let (input, keeping) = heldInput else { return }
-        heldInput = nil
-        _ = await keeping.value
-        await forgetUnsent(rowId: input.rowId, propertyId: input.propertyId, id: input.id)
-        session.unsentEdits.cellsBeingSaved.remove(input.id)
+    /// The app is back, or the field saved its text.
+    @discardableResult
+    func dropHeldInput(rowId: String, propertyId: String) -> Task<Void, Never>? {
+        guard heldInputs.remove("\(rowId)/\(propertyId)") != nil, let store = owner?.unsentChanges else { return nil }
+        let key = UnsentCell.key(basePageId: pageId, rowId: rowId, propertyId: propertyId)
+        return session.unsentEdits.hold(in: store) { $0.cells[key] = nil }
     }
 
     /// The field shows a failed save's text (`unsavedDrafts`), which waits on the device: it goes once the server can be
@@ -1068,6 +1066,7 @@ final class BaseModel {
     private func keptCells() async -> [String: UnsentCell]? {
         guard let store = owner?.unsentChanges else { return nil }
         do {
+            try await store.takeOverHeld()
             return try await store.read([String: UnsentCell].self, key: CacheKey.unsentCells) ?? [:]
         } catch {
             AppLog.ui.error("Kept fields unreadable: \(error.localizedDescription, privacy: .public)")

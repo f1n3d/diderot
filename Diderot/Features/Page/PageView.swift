@@ -400,7 +400,7 @@ struct PageView: View {
             if enabled { Task { await loadWebHTML() } }
         }
         .onChange(of: titleFocused) { _, focused in
-            if focused { model?.deselectBlock() } else { commitTitle() }
+            if focused { model?.deselectBlock() } else { saveTitle() }
         }
         // Back online: a page opened offline (read-only) becomes editable by itself; before, it stayed read-only until
         // pulled down or opened again.
@@ -431,17 +431,15 @@ struct PageView: View {
         .onChange(of: model?.heldChanges) { answerHeldChanges() }
         // Back in the app: an editor that failed to open, or whose web process ended while opening, tries again.
         .onChange(of: scenePhase) { old, phase in
+            if phase == .active { dropHeldTitle() }
             if phase == .active, isOnScreen { model?.resume() }
             // A page paused for its verification asks again, as the web does once the browser is back.
             if phase == .active, isOnScreen, model?.readOnlyReason == .verificationUnavailable { Task { await load(force: true) } }
             // iOS may end the app in the background, and an app swiped away in the app switcher never gets there: keep
-            // unsent changes as leaving the page would. A title being typed is kept too, and goes to the server from the
-            // background, also on a database page.
-            if let page = state.value, let pageSession, phase == .active {
-                Task { await titleEdit.dropHeld(page, in: pageSession, session: session) }
-            }
+            // unsent changes as leaving the page would. A title being typed is held there, and goes from the background
+            // (kept first, see `commitTitle`), also on a database page.
             if phase != .active {
-                let savingTitle = !titleFocused ? nil : phase == .background ? commitTitle() : old == .active ? holdTitle() : nil
+                let savingTitle = !titleFocused ? nil : phase == .background ? saveTitle() : old == .active ? holdTitle() : nil
                 BackgroundWork.run("Keep unsent changes") {
                     await model?.saveUnsentChanges()
                     await savingTitle?.value
@@ -451,7 +449,7 @@ struct PageView: View {
         .onDisappear {
             isOnScreen = false
             // The page can leave while its title still has focus (no `onChange` then): save the edit, like the web.
-            if titleFocused { commitTitle() }
+            if titleFocused { saveTitle() }
             // The camera's full-screen cover is the page's own picker: the page stays live under it, for the photo.
             if showsCamera { model?.deactivate() } else { model?.leave() }
         }
@@ -1194,9 +1192,26 @@ struct PageView: View {
                                 sent: { await load(force: true) }, report: { toast = $0 })
     }
 
+    /// The same for the title being typed, which the device may hold: until the save is through, or it had nothing for a
+    /// moment.
+    @discardableResult
+    private func saveTitle() -> Task<Void, Never>? {
+        let saving = commitTitle()
+        return Task {
+            await saving?.value
+            await dropHeldTitle()?.value
+        }
+    }
+
     private func holdTitle() -> Task<Void, Never>? {
         guard let page = state.value, let pageSession else { return nil }
         return titleEdit.hold(page, in: pageSession, session: session)
+    }
+
+    @discardableResult
+    private func dropHeldTitle() -> Task<Void, Never>? {
+        guard let page = state.value, let pageSession else { return nil }
+        return titleEdit.dropHeld(page, in: pageSession, session: session)
     }
 
     /// "Get started with" (`GetStartedRow`), as on the web: databases need the `bases` license feature, templates the
