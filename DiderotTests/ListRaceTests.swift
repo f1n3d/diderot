@@ -385,6 +385,15 @@ extension AppSessionRaceTests {
             await comments.keepDraftNow()
             #expect(await opened().draft == "Halb")
 
+            // The comment being edited is gone: its text is a new comment, and kept as one.
+            comments.startEdit(of: first, text: "Alt")
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [], "meta": {"hasNextPage": false}}}"# }
+            await comments.load()
+            comments.dropGoneTarget()
+            await comments.keepDraftNow()
+            #expect(await opened().draft == "Halb\n\nAlt")
+            comments.cancel()
+
             StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "c2"}}"# }
             #expect(await comments.send() == .new(thread: "c2"))
             #expect(await opened().draft.isEmpty, "sent")

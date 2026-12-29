@@ -42,6 +42,25 @@ struct NoteDraftTests {
         #expect(await NoteDraft(key: CacheKey.noteDraft("p1"), store: store).kept() == "Halb geschrieben")
     }
 
+    /// Sent or cancelled while the app keeps it on the way to the background, the note goes: it came back.
+    @Test func aNoteEmptiedWhileItIsKeptGoes() async {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let draft = NoteDraft(key: CacheKey.noteDraft("p1"), store: store, clock: TestClock())
+        let keeping = Task { await draft.keepNow("Notiz") }
+        await Task.yield()
+        await draft.keepNow("")
+        await keeping.value
+        #expect(await draft.kept() == nil)
+    }
+
+    /// A note that couldn't be read isn't dropped for the empty text its sheet shows then.
+    @Test func anEmptyTextDropsNoNoteItDidntRead() async {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        await NoteDraft(key: CacheKey.noteDraft("p1"), store: store).keepNow("Notiz")
+        await NoteDraft(key: CacheKey.noteDraft("p1"), store: store).keepNow("")
+        #expect(await NoteDraft(key: CacheKey.noteDraft("p1"), store: store).kept() == "Notiz")
+    }
+
     /// Appended or cancelled, the note goes, also when a keep still waits to write it; emptied, it goes as well.
     @Test func anAppendedOrEmptiedNoteGoes() async {
         defer { try? FileManager.default.removeItem(at: directory) }

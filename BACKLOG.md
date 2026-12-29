@@ -207,7 +207,7 @@ Also open: Docmost's answer to a refused cell, `{"message": "Cell validation fai
 
 Deliberately not yet like the web (found in the code review on October 13, 2026):
 
-- A comment or reply being written stays on the device when its page closes (December 29, 2026). A reply comes back as a new comment, without its "Replying to": the kept text doesn't name its thread. An edit's text is still lost, on purpose.
+- A comment or reply being written stays on the device when its page closes (December 29, 2026). A reply comes back as a new comment, without its "Replying to": the kept text doesn't name its thread. An edit's text is still lost, on purpose. A comment on its way when iOS ends the app shows up again even if the server got it.
 - If a space allows comments by readers, readers can also comment on selected text on the web (inline comments). The app doesn't offer readers inline comments.
 - Postponed in the code review of November 6, 2026:
   - A new inline comment whose passage a collaborator deleted meanwhile is made without a mark, and the sheet closes without a word (V39). Rare.

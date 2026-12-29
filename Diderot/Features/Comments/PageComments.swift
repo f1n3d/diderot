@@ -66,7 +66,7 @@ final class PageComments {
     /// What the comment sheet's composer writes, and its text: kept here rather than in the sheet, so closing it (Done,
     /// a swipe, a link, Show on Page) doesn't lose a comment being written. Cleared once it is sent. The device keeps it
     /// too (`restoreDraft`): leaving the page, or iOS ending the app, lost it.
-    var composing = Composing.new
+    var composing = Composing.new { didSet { keptDraft?.keep(unsent) } }
     var draft = "" { didSet { keptDraft?.keep(unsent) } }
     /// The comment or reply being written when an edit began: the composer takes it up again after the edit.
     private var setAside: (composing: Composing, draft: String)?
@@ -93,7 +93,7 @@ final class PageComments {
         let text = await kept.kept()
         keptDraft = kept
         // Typed before it arrived, both stay.
-        if let text { draft = draft.isEmpty ? text : text + "\n\n" + draft }
+        if let text { draft = draft.isEmpty ? text : text + "\n\n" + draft } else { kept.keep(unsent) }
     }
 
     /// Keeps the comment being written at once: the app leaves, or it was sent and must not come back.
