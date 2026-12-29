@@ -451,7 +451,7 @@ struct PageView: View {
             // The page can leave while its title still has focus (no `onChange` then): save the edit, like the web.
             if titleFocused { commitTitle() }
             // The camera's full-screen cover is the page's own picker: the page stays live under it, for the photo.
-            if showsCamera { model?.deactivate() } else { model?.leave() }
+            if showsCamera { model?.deactivate() } else { model?.leave(title: titleEdit.text) }
         }
         // No automatic keyboard avoidance (it jumps before centering runs); `CentersAboveKeyboard` handles the keyboard.
         .ignoresSafeArea(.keyboard, edges: .bottom)
