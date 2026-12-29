@@ -1269,6 +1269,37 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A date is changed in the cell as the server has it: the app wrote back the end it had loaded, and the one a
+        /// collaborator had set since was gone.
+        @Test func aDateChangesOnTheServersDate() async throws {
+            let (model, session) = try await editableBase()
+            let update = "a.example.com/api/bases/rows/update"
+            func sent(server: String, _ change: @escaping @MainActor @Sendable (BaseDateCell?) -> JSONValue?) async -> JSONValue? {
+                StubURLProtocol.bodies.withLock { $0[update] = nil }
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": \#(server)}}}"# }
+                await model.changeDate(rowId: "r1", propertyId: "p1", change)
+                let body = StubURLProtocol.bodies.withLock { $0[update] }.flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: $0) }
+                return body?["cells"]?["p1"]
+            }
+            let day: JSONValue = ["start": "2026-12-28"]
+            func moved(to start: String) throws -> @MainActor @Sendable (BaseDateCell?) -> JSONValue? {
+                let start = try #require(BaseDateCell(["start": .string(start)])).start
+                return { BaseDateCell(start: start, end: $0?.end).value(asObject: true) }
+            }
+            // Shown empty; someone else added the date meanwhile.
+            #expect(await sent(server: #"{"start": "2026-12-28"}"#) { current in
+                if current != nil { return nil }
+                return ["start": "2026-12-29"]
+            } == day)
+            #expect(await sent(server: #"{"start": "2026-12-28"}"#, try moved(to: "2026-12-28")) == nil, "nothing changes")
+            // Shown is the day alone; the end came since.
+            #expect(await sent(server: #"{"start": "2026-12-28", "end": "2026-12-31"}"#, try moved(to: "2026-12-27"))
+                    == ["start": "2026-12-27", "end": "2026-12-31"])
+            StubURLProtocol.body.withLock { $0 = nil }
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// The ids of the files in "p1" that the last row update sent; nil if none went out.
         private static func sentFiles(_ path: String) -> [String]? {
             let sent = StubURLProtocol.bodies.withLock { $0[path] }.flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: $0) }

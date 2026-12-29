@@ -759,6 +759,19 @@ final class BaseModel {
         return await write(rowId: rowId, cells: cells(shown), position: nil, onServersRow: cells)
     }
 
+    /// Changes a cell's date as the server has it, for the reason in `changeList`: a new start wrote back the end the
+    /// screen had loaded, and one a collaborator had set since was gone. `change`: nil where nothing changes.
+    func changeDate(rowId: String, propertyId: String, _ change: @escaping @MainActor @Sendable (BaseDateCell?) -> JSONValue?) async {
+        guard let shown = row(id: rowId) else { return }
+        let cells: @MainActor @Sendable (BaseRow) -> [String: JSONValue] = { row in
+            let current = row.cells[propertyId]
+            return [propertyId: change(BaseDateCell(current)) ?? current ?? .null]
+        }
+        let now = cells(shown)
+        guard now[propertyId] != shown.cells[propertyId] ?? .null else { return }
+        await write(rowId: rowId, cells: now, position: nil, onServersRow: cells)
+    }
+
     /// Adds a select or multi-select option (not status, web parity); waits for the server before a cell gets it.
     func addChoice(named name: String, to propertyId: String) async -> BaseChoice? {
         guard canEdit, var base, let property = base.property(id: propertyId),
