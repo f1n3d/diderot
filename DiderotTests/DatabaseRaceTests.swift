@@ -149,7 +149,49 @@ extension AppSessionRaceTests {
             #expect(await until { model.row(id: "r1")?.cells["p1"] == .string("Zeile 1\nZeile 2") })
             window.layoutIfNeeded()
             #expect(fields.text.text == "Zeile 1\nZeile 2\n")
+
+            // Emptied to type it anew: not yet.
+            fields.phase = .active
+            fields.text.text = ""
+            window.layoutIfNeeded()
+            fields.phase = .inactive
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(50))
+            #expect(fields.text.isTyped && model.row(id: "r1")?.cells["p1"] == .string("Zeile 1\nZeile 2"))
             StubURLProtocol.body.withLock { $0 = nil }
+            await removeCaches()
+        }
+
+        /// A field typed back to its stored value after a failed save: the text that waited showed again as the cursor left,
+        /// and still went to the server later.
+        @Test(.timeLimit(.minutes(1))) func aFieldTypedBackDropsTheTextThatWaits() async throws {
+            let (model, session) = try await editableBase()
+            defer { UnsentChanges.removeAll(server: a) }
+            let fields = TypedFields()
+            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+            window.rootViewController = UIHostingController(rootView: TypedFieldsView(fields: fields, model: model))
+            window.isHidden = false
+            defer { window.isHidden = true }
+            window.layoutIfNeeded()
+            let stored = fields.text.original
+            fields.text.text = "Neu"
+            StubURLProtocol.offline.withLock { $0 = true }
+            fields.phase = .inactive
+            #expect(await until { fields.text.waiting == "Neu" })
+            #expect(try await keptCells(session).map(\.typed) == ["Neu"])
+
+            fields.phase = .active
+            fields.text.text = stored
+            fields.isFocused = false
+            window.layoutIfNeeded()
+            var kept = ["Neu"]
+            for _ in 0..<200 where !kept.isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+                kept = try await keptCells(session).map(\.typed)
+            }
+            #expect(kept.isEmpty)
+            #expect(fields.text.text == stored)
+            StubURLProtocol.offline.withLock { $0 = false }
             await removeCaches()
         }
 
@@ -1346,12 +1388,13 @@ extension AppSessionRaceTests {
     }
 }
 
-/// Two fields being typed in, a long text and one that takes no "-", for `fieldsBeingTypedInAreKeptAsTheAppLeavesTheFront`.
+/// Two fields being typed in, a long text and one that takes no "-", for the tests of fields being typed in.
 @Observable
 private final class TypedFields {
     var text = BaseDraft()
     var number = BaseDraft()
     var phase = ScenePhase.active
+    var isFocused = true
 }
 
 private struct TypedFieldsView: View {
@@ -1361,7 +1404,7 @@ private struct TypedFieldsView: View {
     var body: some View {
         let cells = model.row(id: "r1")?.cells
         VStack {
-            Color.clear.baseDraft($fields.text, focused: true, stored: cells?["p1"]?.stringValue ?? "", model: model,
+            Color.clear.baseDraft($fields.text, focused: fields.isFocused, stored: cells?["p1"]?.stringValue ?? "", model: model,
                                   rowId: "r1", propertyId: "p1") { .value(BaseValue.longText($0)) }
             Color.clear.baseDraft($fields.number, focused: true, stored: "", model: model, rowId: "r1", propertyId: "p2") {
                 $0 == "-" ? .invalid(String(localized: "Not a number")) : .value(BaseValue.text($0))

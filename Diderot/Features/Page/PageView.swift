@@ -437,9 +437,10 @@ struct PageView: View {
             // iOS may end the app in the background, and an app swiped away in the app switcher never gets there: keep
             // unsent changes as leaving the page would. A title being typed goes too (kept first, see `commitTitle`), also
             // on a database page: once, as the app leaves the front. Back from the background it could go over a rename
-            // made meanwhile.
+            // made meanwhile. Not one emptied to type it anew.
             if phase != .active {
-                let savingTitle = old == .active && titleFocused ? commitTitle() : nil
+                let typesTitle = titleFocused && !titleEdit.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                let savingTitle = old == .active && typesTitle ? commitTitle() : nil
                 BackgroundWork.run("Keep unsent changes") {
                     await model?.saveUnsentChanges()
                     await savingTitle?.value

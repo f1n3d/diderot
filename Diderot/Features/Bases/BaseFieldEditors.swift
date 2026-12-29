@@ -131,9 +131,11 @@ struct BaseFieldRow: View {
 struct BaseDraft {
     var text = ""
     var original = ""
+    /// The text of a failed save it was given to show. It still waits to go out.
+    var waiting: String?
 
-    /// Whether it differs from the value it started from.
-    var isTyped: Bool { text != original }
+    /// Whether it differs from the value it started from. Typed back to that, it has to replace the text that waits.
+    var isTyped: Bool { text != original || waiting != nil && text != waiting }
 }
 
 /// What a database input's typed text saves as.
@@ -150,10 +152,10 @@ extension View {
     /// finishes in the background (`BackgroundWork`).
     func baseDraft(
         _ draft: Binding<BaseDraft>, focused: Bool, stored: String, model: BaseModel, rowId: String, propertyId: String,
-        value: @escaping (String) -> BaseDraftValue
+        isComplete: @escaping (String) -> Bool = { _ in true }, value: @escaping (String) -> BaseDraftValue
     ) -> some View {
         modifier(BaseDraftModifier(draft: draft, focused: focused, stored: stored, model: model, rowId: rowId,
-                                   propertyId: propertyId, value: value))
+                                   propertyId: propertyId, isComplete: isComplete, value: value))
     }
 }
 
@@ -164,6 +166,7 @@ private struct BaseDraftModifier: ViewModifier {
     let model: BaseModel
     let rowId: String
     let propertyId: String
+    let isComplete: (String) -> Bool
     let value: (String) -> BaseDraftValue
     @Environment(\.scenePhase) private var scenePhase
 
@@ -172,8 +175,12 @@ private struct BaseDraftModifier: ViewModifier {
             .onAppear(perform: showStored)
             .onChange(of: focused) { _, isFocused in
                 guard !isFocused else { return }
-                // Saved while it was typed in, it shows as stored now ("1," as "1").
-                if draft.isTyped { commit() } else { showStored() }
+                if draft.isTyped {
+                    commit()
+                } else if value(stored) == value(draft.text) {
+                    // Saved while it was typed in, it shows as stored now ("1," as "1").
+                    draft = BaseDraft(text: stored, original: stored)
+                }
             }
             .onChange(of: stored) { _, stored in
                 // Once typed in, the input wins. Until then it takes the newer value, also with the cursor in it: the next
@@ -186,17 +193,18 @@ private struct BaseDraftModifier: ViewModifier {
             }
             .onDisappear(perform: commit)
             // Typed but not yet committed when the app leaves the front: an app swiped away in the app switcher never gets
-            // to the background, and iOS may end it there before the input loses focus. A "-" stays: it isn't a value yet.
+            // to the background, and iOS may end it there before the input loses focus. Not what is only half typed: a "-",
+            // half an address, which the server refuses, or an input emptied to type it anew.
             .onChange(of: scenePhase) { old, _ in
-                if old == .active, focused, case .value = value(draft.text) { commit() }
+                if old == .active, focused, isComplete(draft.text), case .value(.some) = value(draft.text) { commit() }
             }
     }
 
     /// The stored value, or the text a failed save didn't get to the server: it stays in the input, the next commit sends
     /// it again. A failed save used to put the old value back.
     private func showStored() {
-        draft.original = stored
-        draft.text = model.unsavedDraft(rowId: rowId, propertyId: propertyId) ?? stored
+        let waiting = model.unsavedDraft(rowId: rowId, propertyId: propertyId)
+        draft = BaseDraft(text: waiting ?? stored, original: stored, waiting: waiting)
     }
 
     private func commit() {
@@ -206,7 +214,7 @@ private struct BaseDraftModifier: ViewModifier {
             draft.text = draft.original
             model.toast = message
         case .value(let cellValue):
-            draft.original = draft.text
+            draft = BaseDraft(text: draft.text, original: draft.text)
             let model = model, rowId = rowId, propertyId = propertyId, typed = draft.text
             // Finished in the background too, when the app is leaving.
             BackgroundWork.run("Save database field") {
@@ -280,7 +288,8 @@ struct BaseTextFieldEditor: View {
             draft.text = taken.text
             if taken.endsInput { focused = false }
         }
-        .baseDraft($draft, focused: focused, stored: storedText, model: model, rowId: rowId, propertyId: property.id, value: value)
+        .baseDraft($draft, focused: focused, stored: storedText, model: model, rowId: rowId, propertyId: property.id,
+                   isComplete: { kind != .email || BaseValue.looksLikeEmail($0) }, value: value)
     }
 
     private var showsFormattedNumber: Bool {

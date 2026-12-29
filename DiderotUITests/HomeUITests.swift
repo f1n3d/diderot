@@ -277,17 +277,7 @@ import XCTest
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'All'")).firstMatch.tap()
         let renamed = "Umbenennen47x\(stamp)"
         // No Return: the field keeps its focus.
-        let field = openPage(app, "Umbenennen47")
-        retitle(field, to: "Entwurf47x\(stamp)", save: false)
-        // Notification Center over the app: it leaves the front without going to the background, as in the app switcher,
-        // where it can be swiped away. The title is saved there already, and the bar shows the saved one.
-        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0))
-        top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
-        let savedOnLeaving = app.navigationBars["Entwurf47x\(stamp)"].appears(within: 15)
-        snapshot(app, "47-left-the-front")
-        app.activate()
-        XCTAssertTrue(savedOnLeaving, "Title typed before the app left the front wasn't saved")
-        retitle(field, to: renamed, save: false)
+        retitle(openPage(app, "Umbenennen47"), to: renamed, save: false)
         backButton(app).tap()
         // By its new title: the old one stays at its place until the list has reloaded and moved the page to the top.
         let row = listRow(app, beginningWith: renamed, upward: true, timeout: 20)

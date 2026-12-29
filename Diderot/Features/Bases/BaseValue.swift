@@ -18,6 +18,11 @@ enum BaseValue {
         return .string(hasScheme(trimmed) ? trimmed : "https://" + trimmed)
     }
 
+    /// Not still being typed: the server refuses half an address.
+    static func looksLikeEmail(_ draft: String) -> Bool {
+        draft.trimmingCharacters(in: .whitespacesAndNewlines).wholeMatch(of: /\S+@\S+\.\S\S+/) != nil
+    }
+
     /// Email: trimmed; empty clears the cell.
     static func email(_ draft: String) -> JSONValue? {
         let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
