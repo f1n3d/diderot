@@ -532,7 +532,7 @@ struct SubpagesBlockView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.themeBlock, in: RoundedRectangle(cornerRadius: 10))
         .selectsBlockAround(selectBlock)
-        .task(id: context.pageId) { await load() }
+        .loadsBlock(id: context.pageId) { await load() }
     }
 
     private func header(count: Int?) -> some View {
@@ -695,7 +695,7 @@ struct TransclusionReferenceView: View {
                 content
             }
         }
-        .task(id: "\(reference)/\(refreshToken)") {
+        .loadsBlock(id: "\(reference)/\(refreshToken)") {
             guard !repeats else { return }
             await load()
         }

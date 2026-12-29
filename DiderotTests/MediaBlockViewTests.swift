@@ -218,6 +218,30 @@ struct MediaBlockViewTests {
         #expect(labels(in: window).contains { $0.contains(text) }, "\(labels(in: window))")
     }
 
+    /// Two blocks of the same source: the second goes away while both load. The first showed its spinner for good, its
+    /// own answer dropped for the second's, whose load was cancelled.
+    @Test func aBlockLoadsOnAsAnotherOfTheSameGoes() async throws {
+        let server = URL(string: "https://twice.docmost.invalid")!
+        let values = BlockValues()
+        func host(_ count: Int) -> some View {
+            VStack { ForEach(0..<count, id: \.self) { _ in TransclusionReferenceView(sourcePageId: "s", transclusionId: "t") } }
+                .environment(\.renderContext, context(server, LateURLProtocol.self)).environment(\.blockValues, values)
+        }
+        let controller = UIHostingController(rootView: host(1))
+        let window = try show(controller)
+        defer { window.isHidden = true }
+        #expect(await until { LateURLProtocol.state.withLock { $0.requests } == 1 })
+        controller.rootView = host(2)
+        #expect(await until { LateURLProtocol.state.withLock { $0.requests } == 2 })
+        controller.rootView = host(1)
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+
+        LateURLProtocol.state.withLock { $0.answers = true }
+        #expect(await until { labels(in: window).contains { $0.contains("Late") } }, "\(labels(in: window))")
+        #expect(!spinner(in: window))
+    }
+
     /// Kept text goes once the server refuses the source: someone who lost access read on as before.
     @Test func aRefusedSyncedBlockLosesItsText() async throws {
         let server = URL(string: "https://refused.docmost.invalid")!
@@ -839,6 +863,28 @@ private nonisolated final class OnceURLProtocol: URLProtocol, @unchecked Sendabl
     }
 
     override func stopLoading() {}
+}
+
+/// Answers with a synced block's text only when told to.
+private nonisolated final class LateURLProtocol: URLProtocol, @unchecked Sendable {
+    static let state = Mutex<(requests: Int, answers: Bool)>((0, false))
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        Self.state.withLock { $0.requests += 1 }
+        let text = #"{"data": {"items": [{"content": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Late"}]}]}}]}}"#
+        Task { @Sendable [self] in
+            while !Self.state.withLock({ $0.answers }) { try await Task.sleep(for: .milliseconds(10)) }
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(text.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
 }
 
 /// Gives a synced block's text once, then refuses it.

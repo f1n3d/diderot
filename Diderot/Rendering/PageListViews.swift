@@ -185,7 +185,7 @@ struct RecentlyUpdatedBlockView: View {
             }
         }
         .accessibilityIdentifier("recently-updated")
-        .task(id: TaskKey(spaceId: context.spaceId, query: query, attempt: attempt, refresh: refreshes)) { await load() }
+        .loadsBlock(id: TaskKey(spaceId: context.spaceId, query: query, attempt: attempt, refresh: refreshes)) { await load() }
     }
 
     /// Without the page's space (a template's preview) the server has nothing to search, as the web says.
@@ -228,7 +228,13 @@ struct PagesByLabelBlockView: View {
     @State private var own = RemoteValue<[LabeledPage]>()
     @State private var attempt = 0
 
-    private var pages: RemoteValue<[LabeledPage]> { kept?.value(for: query) ?? own }
+    private var pages: RemoteValue<[LabeledPage]> {
+        // Only what the server answers: a new heading keeps the rows.
+        var asked = query
+        asked.heading = ""
+        asked.showsSpace = false
+        return kept?.value(for: asked) ?? own
+    }
 
     var body: some View {
         PageListFrame(heading: query.heading.isEmpty ? String(localized: "Pages by Label") : query.heading, state: pages.state,
@@ -240,7 +246,7 @@ struct PagesByLabelBlockView: View {
             }
         }
         .accessibilityIdentifier("pages-by-label")
-        .task(id: TaskKey(pageId: context.pageId, query: query, attempt: attempt, refresh: refreshes)) { await load() }
+        .loadsBlock(id: TaskKey(pageId: context.pageId, query: query, attempt: attempt, refresh: refreshes)) { await load() }
     }
 
     private var message: String? {
