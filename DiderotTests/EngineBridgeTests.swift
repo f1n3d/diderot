@@ -76,6 +76,26 @@ extension AppSessionRaceTests {
             }
         }
 
+        /// A block the app doesn't know, added elsewhere while the page is open (a newer Docmost's web client): the
+        /// engine deleted it for everyone. It stops instead and writes nothing, and the app opens the page again.
+        @MainActor @Test(.timeLimit(.minutes(3))) func contentFromElsewhereThatDoesntFitStays() async throws {
+            try await withEngine { engine, seen in
+                try #require(await until { engine.status == .synced }, "The engine didn't sync: \(engine.status)")
+                // Yjs updates: a paragraph "Eins", and a `futureBlock` after it.
+                _ = try await send("AQQBAAcBB2RlZmF1bHQDCXBhcmFncmFwaAcAAQAGBAABAQRFaW5zKAABAAJpZAF3AXAA", to: engine)
+                _ = try await find("p", in: engine)
+                #expect(seen.failures.isEmpty)
+                #expect(try await send("AQEBB4cBAAMLZnV0dXJlQmxvY2sA", to: engine) == 0, "the engine wrote to the page")
+                #expect(await until { seen.failures == [.engineError] }, "the engine went on: \(seen.failures)")
+            }
+        }
+
+        /// An update from another client, as the stand-in collab server passes it on; returns how many changes the engine
+        /// sent in answer to it.
+        @MainActor private func send(_ update: String, to engine: WebDocumentEngine) async throws -> Int? {
+            try await engine.webPage?.callJavaScript("return window.standInUpdate(update);", arguments: ["update": update]) as? Int
+        }
+
         /// The page's changes the stand-in collab server got (`StandInCollab`): updates, and sync answers with content.
         @MainActor private func changesReceived(by engine: WebDocumentEngine) async -> Int {
             ((try? await engine.webPage?.callJavaScript("return window.standInChanges ?? 0;")) as? Int) ?? -1
@@ -94,6 +114,7 @@ extension AppSessionRaceTests {
             engine.onDocument = { _ in seen.documents += 1 }
             engine.onUnsentChangesKept = { seen.kept.append($0) }
             engine.onHeld = { seen.held.append($0) }
+            engine.onFailure = { seen.failures.append($0) }
             // On GitHub's runners the engine's page didn't always start within the app's 15 s: its web process alone
             // took up to 20 s to launch. So the test waits 40 s. A page that still hasn't started is dropped, and the
             // second attempt opens the engine on a new one: there, a new page started where a stuck one never did. No
@@ -287,6 +308,7 @@ extension AppSessionRaceTests {
             var documents = 0
             var kept: [(any Error)?] = []
             var held: [EngineHold] = []
+            var failures: [EngineFailure] = []
         }
 
         private func paragraph(_ id: String?, _ text: String) -> PMNode {
@@ -391,6 +413,12 @@ enum StandInCollab {
             const message = new Reader(bytes);
             const name = message.string();
             const type = message.uint();
+            window.standInUpdate = (update) => {
+              const bytes = Uint8Array.from(atob(update), (letter) => letter.charCodeAt(0));
+              const before = window.standInChanges ?? 0;
+              this.dispatch("message", { data: new Writer().string(name).uint(sync).uint(syncUpdate).array(bytes).done().buffer });
+              return (window.standInChanges ?? 0) - before;
+            };
             if (type === auth) {
               this.answer(new Writer().string(name).uint(auth).uint(authenticated).string("read-write").done());
             } else if (type === sync) {

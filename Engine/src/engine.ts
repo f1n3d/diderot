@@ -170,8 +170,9 @@ class DocmostEngine {
 
   /**
    * An error once the editor is bound may leave it out of step with the shared document (the binding threw halfway), and
-   * the next edit would write the editor's state over what others wrote. Refuses edits from then on; the app closes the
-   * engine, keeping what the server hasn't confirmed, and opens it again.
+   * the next edit would write the editor's state over what others wrote. So does a change from elsewhere that the schema
+   * can't hold (a block of a newer Docmost, a merge that doesn't fit). Refuses edits from then on; the app closes the
+   * engine, keeping what the server hasn't confirmed, and opens it again: read-only if the page still doesn't fit.
    */
   fail(reason: string) {
     if (!this.editor || this.failed) return;
@@ -593,13 +594,16 @@ class DocmostEngine {
     if (childOrder) installChildOrder(ydoc);
     // UniqueID adds missing block ids on the provider's "synced"; sync is done, so this stand-in fires it at once.
     const synced = { on: (_event: string, run: () => void) => run(), off() {} };
+    // Without `onInvalidContent` the binding deletes what the schema can't hold from the shared document, for everyone.
+    // With it, it keeps that and writes nothing more.
+    const ySyncOptions = { onInvalidContent: (error: Error) => this.fail(`content the schema can't hold: ${error.message}`) };
     try {
       this.editor = new Editor({
         ...editorOptions,
         element: this.host,
         editable: true,
         // After the server's list, as the web client has its own: lists that come to lie next to each other join.
-        extensions: [...pageExtensions(this.docmost0981), ListJoiner, Collaboration.configure({ document: ydoc, provider: synced })],
+        extensions: [...pageExtensions(this.docmost0981), ListJoiner, Collaboration.configure({ document: ydoc, provider: synced, ySyncOptions })],
         onUpdate: () => this.documents.change(documentDelay),
       });
     } catch (error) {

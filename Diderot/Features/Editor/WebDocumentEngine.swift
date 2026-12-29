@@ -174,7 +174,8 @@ enum EngineFailure {
     /// page used to stay editable and show "Saved".
     case readOnly
     /// The engine hit an error once loaded and takes no more edits (`fail` in Engine/src/engine.ts): its editor and the
-    /// page's shared document may no longer match. It is closed by then, with what the server hadn't confirmed kept.
+    /// page's shared document may no longer match, also as someone else added content the bundled schema can't hold. It is
+    /// closed by then, with what the server hadn't confirmed kept.
     case engineError
 }
 
