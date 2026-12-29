@@ -3421,12 +3421,13 @@ struct DocumentModelTests {
         let error = APIError.server(status: 413, message: "Too large")
         uploads.nextError = error
 
-        uploads.start()
+        let upload = uploads.start()
         #expect(model.uploads == 1)
         model.leave()
         while !engine.lifecycle.contains("close") { try await Task.sleep(for: .milliseconds(10)) }
 
         #expect(notices == [String(localized: "Not uploaded: \(error.userMessage)")])
+        #expect(await upload.value == false)
         #expect(engine.inserted.isEmpty)
         #expect(model.uploads == 0)
     }
@@ -3443,10 +3444,14 @@ struct DocumentModelTests {
         let uploads = HeldUploads(model)
         engine.failsNextInsert = true
 
-        uploads.start()
+        let refused = uploads.start()
         try await uploads.finish()
         while notices.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
 
+        #expect(await refused.value == false, "a photo from the camera is then saved")
+        let taken = uploads.start()
+        try await uploads.finish()
+        #expect(await taken.value)
         let title = try #require(page.title)
         #expect(notices == [String(localized: "The upload couldn't be added to “\(title)”.")])
     }
@@ -3473,7 +3478,8 @@ final class HeldUploads {
     }
 
     /// One file, to the end of the page.
-    func start() {
+    @discardableResult
+    func start() -> Task<Bool, Never> {
         model.upload(1, to: MediaTarget(placement: .end, asAttachment: true)) { _, _ in
             UploadFile(fileURL: FileManager.default.temporaryDirectory.appending(path: "held-upload-\(UUID().uuidString)/file"),
                        fileName: "a.pdf", mimeType: "application/pdf")

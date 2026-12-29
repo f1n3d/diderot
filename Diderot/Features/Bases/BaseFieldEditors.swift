@@ -496,8 +496,8 @@ struct BaseFileEditor: View {
         }
         .linkFullScreenCover(isPresented: $showsCamera) {
             CameraPicker { data in
-                upload { try UploadFile.camera(data, server: $0) }
-            }
+                await upload { try UploadFile.camera(data, server: $0) }.value
+            } report: { model.toast = $0 }
             .ignoresSafeArea()
         }
         .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: [.item]) { result in
@@ -512,15 +512,19 @@ struct BaseFileEditor: View {
     }
 
     /// Stages a file in the database's server folder (`UploadFile`) and adds it to the cell; a failure shows as a toast.
-    private func upload(_ stage: @escaping @Sendable (URL) async throws -> UploadFile?) {
-        guard let server = model.serverURL else { return }
+    /// The task tells whether the cell has it.
+    @discardableResult
+    private func upload(_ stage: @escaping @Sendable (URL) async throws -> UploadFile?) -> Task<Bool, Never> {
         Task {
+            guard let server = model.serverURL else { return false }
             do {
-                if let file = try await stage(server) { await model.attachFile(rowId: rowId, propertyId: property.id, file: file) }
+                guard let file = try await stage(server) else { return false }
+                return await model.attachFile(rowId: rowId, propertyId: property.id, file: file)
             } catch is CancellationError {
             } catch {
                 model.toast = error.userMessage
             }
+            return false
         }
     }
 

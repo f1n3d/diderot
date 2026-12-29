@@ -33312,6 +33312,40 @@
         }
       }
     },
+    "The photo wasn't uploaded, so it's saved in Photos.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Foto wurde nicht hochgeladen und liegt jetzt in Fotos."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La foto no se ha subido, así que se ha guardado en Fotos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La photo n’a pas été envoyée : elle est enregistrée dans Photos."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La foto non è stata caricata, quindi è stata salvata in Foto."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zdjęcie nie zostało przesłane, więc zapisano je w aplikacji Zdjęcia."
+          }
+        }
+      }
+    },
     "The public link doesn't open now: access to this page is restricted, or public sharing is turned off.": {
       "localizations": {
         "de": {

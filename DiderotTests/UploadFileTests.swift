@@ -15,6 +15,17 @@ struct UploadFileTests {
         #expect(Int(year) == Calendar(identifier: .gregorian).component(.year, from: .now))
     }
 
+    /// A photo taken in the app that doesn't reach the page, the field or the picture it was taken for goes to Photos: the
+    /// app held the only copy and deleted it. Not one that arrived, and nothing is said of one that couldn't be saved.
+    @Test(arguments: [(arrives: true, saves: true), (false, true), (false, false)]) @MainActor
+    func aPhotoThatDidntArriveGoesToPhotos(arrives: Bool, saves: Bool) async {
+        let photo = Data("photo".utf8)
+        var saved: [Data] = [], said: [String] = []
+        await CameraPicker.deliver(photo, upload: { _ in arrives }, save: { saved.append($0); return saves }, pause: .zero, report: { said.append($0) })
+        #expect(saved == (arrives ? [] : [photo]))
+        #expect(said.count == (!arrives && saves ? 1 : 0))
+    }
+
     /// The photo picker hands photos over with their location; the upload drops it and keeps the rest (date, size,
     /// every pixel: a JPEG isn't recompressed). A photo without a location stays byte for byte.
     @Test func photosLeaveTheirLocationBehind() throws {

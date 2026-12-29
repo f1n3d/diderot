@@ -2500,12 +2500,13 @@ final class DocumentModel {
     /// inserts them together at `target`; `file` stages the one at an index in the server's folder (`UploadFile`). Run
     /// here, not in the page's view: uploads outlive the page by design (`leave`), and their errors went to a toast that
     /// closed with it. They go to the whole app now, as does an upload the page can no longer take (it went to the trash
-    /// or became a database meanwhile, its engine ended).
-    func upload(_ count: Int, to target: MediaTarget, file: @escaping @MainActor (Int, URL) async throws -> UploadFile?) {
+    /// or became a database meanwhile, its engine ended). The task tells whether all of them are in the page.
+    @discardableResult
+    func upload(_ count: Int, to target: MediaTarget, file: @escaping @MainActor (Int, URL) async throws -> UploadFile?) -> Task<Bool, Never> {
         connection.uploadStarted()
-        Task {
+        return Task {
             defer { connection.uploadEnded() }
-            guard let serverURL = dependencies.serverURL, let sendUpload = dependencies.sendUpload else { return }
+            guard let serverURL = dependencies.serverURL, let sendUpload = dependencies.sendUpload else { return false }
             var attachments: [Attachment] = []
             for index in 0..<count {
                 do {
@@ -2516,8 +2517,12 @@ final class DocumentModel {
                     dependencies.postAppNotice?(String(localized: "Not uploaded: \(error.userMessage)"))
                 }
             }
-            guard !attachments.isEmpty, await insertUploads(attachments, to: target) != .applied else { return }
-            dependencies.postAppNotice?(String(localized: "The upload couldn't be added to “\(connection.noticeTitle)”."))
+            guard !attachments.isEmpty else { return false }
+            guard await insertUploads(attachments, to: target) == .applied else {
+                dependencies.postAppNotice?(String(localized: "The upload couldn't be added to “\(connection.noticeTitle)”."))
+                return false
+            }
+            return attachments.count == count
         }
     }
 

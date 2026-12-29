@@ -3,6 +3,7 @@ import SwiftUI
 /// Brief feedback at the bottom edge that dismisses itself. VoiceOver reads it out, and while VoiceOver runs it stays
 /// until dismissed (double-tap): it is the app's main way to say what failed, and 2.5 s were too short to find it.
 struct ToastModifier: ViewModifier {
+    static let duration = Duration.seconds(2.5)
     @Binding var message: String?
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
 
@@ -22,7 +23,7 @@ struct ToastModifier: ViewModifier {
                         .task(id: message) {
                             AccessibilityNotification.Announcement(message).post()
                             guard !voiceOver else { return }
-                            try? await Task.sleep(for: .seconds(2.5))
+                            try? await Task.sleep(for: Self.duration)
                             guard !Task.isCancelled else { return }
                             self.message = nil
                         }

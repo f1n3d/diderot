@@ -709,10 +709,11 @@ final class BaseModel {
     }
 
     /// Uploads a staged file (`UploadFile`) to the database's page and adds it to the cell; the staged copy goes
-    /// afterwards.
-    func attachFile(rowId: String, propertyId: String, file: UploadFile) async {
+    /// afterwards. Returns whether the cell has it.
+    @discardableResult
+    func attachFile(rowId: String, propertyId: String, file: UploadFile) async -> Bool {
         defer { file.remove() }
-        guard canEdit, let owner else { return }
+        guard canEdit, let owner else { return false }
         isUploading = true
         defer { isUploading = false }
         let pageId = pageId
@@ -722,9 +723,10 @@ final class BaseModel {
                 try await $0.uploadAttachment(pageId: pageId, fileName: file.fileName, mimeType: file.mimeType, fileURL: file.fileURL)
             }
             let added = BaseValue.file(attachment, mimeType: mimeType)
-            await changeList(rowId: rowId, propertyId: propertyId) { $0 + [added] }
+            return await changeList(rowId: rowId, propertyId: propertyId) { $0 + [added] }
         } catch {
             toast = error.userMessage
+            return false
         }
     }
 
@@ -743,17 +745,18 @@ final class BaseModel {
 
     /// Changes a cell's list (files, options, people) as the server has it, not as the screen loaded it (there are no live
     /// updates): the server replaces the whole cell, so what someone else, or an upload before this one, added meanwhile
-    /// would go. A row the view no longer holds loads first.
-    private func changeList(rowId: String, propertyId: String, _ change: @escaping @MainActor @Sendable ([JSONValue]) -> [JSONValue]) async {
+    /// would go. A row the view no longer holds loads first. Returns whether the server took it.
+    @discardableResult
+    private func changeList(rowId: String, propertyId: String, _ change: @escaping @MainActor @Sendable ([JSONValue]) -> [JSONValue]) async -> Bool {
         // Deleted while the file uploaded: it has no place to go.
-        guard !deletedRowIds.contains(rowId), await fetchRowIfNeeded(rowId), let shown = row(id: rowId) else { return }
+        guard !deletedRowIds.contains(rowId), await fetchRowIfNeeded(rowId), let shown = row(id: rowId) else { return false }
         let cells: @MainActor @Sendable (BaseRow) -> [String: JSONValue] = { row in
             let current = row.cells[propertyId]
             // One person by itself: from before the property took several.
             let list = change(current?.arrayValue ?? current?.stringValue.map { [.string($0)] } ?? [])
             return [propertyId: list.isEmpty ? .null : .array(list)]
         }
-        await write(rowId: rowId, cells: cells(shown), position: nil, onServersRow: cells)
+        return await write(rowId: rowId, cells: cells(shown), position: nil, onServersRow: cells)
     }
 
     /// Adds a select or multi-select option (not status, web parity); waits for the server before a cell gets it.
@@ -819,11 +822,12 @@ final class BaseModel {
     /// `typed`: a field's text, kept on the device before it is sent (`UnsentCell`), like a page's title, so it survives
     /// the app ending meanwhile; after a failed save its field shows it again (`unsavedDrafts`). `onServersRow`: works out
     /// the cells to send from the row as the server has it, read in the queue right before the write; `cells` show until
-    /// the answer.
+    /// the answer. Returns whether the server took it.
+    @discardableResult
     private func write(rowId: String, cells: [String: JSONValue], position: String?, typed input: TypedInput? = nil,
-                       onServersRow: (@MainActor @Sendable (BaseRow) -> [String: JSONValue])? = nil) async {
+                       onServersRow: (@MainActor @Sendable (BaseRow) -> [String: JSONValue])? = nil) async -> Bool {
         // Not `canEdit`: a field that saves as the database turns read-only offline still tries, so its text is kept.
-        guard let current = row(id: rowId) else { return }
+        guard let current = row(id: rowId) else { return false }
         // At once, not after the writes before this one, whose requests may take until their timeout: an older input for
         // the field can't come back over this one.
         let keeping = input.map { input in
@@ -838,8 +842,9 @@ final class BaseModel {
                 unsavedDrafts[input.key] = input.text
                 if await keeping?.value == true { showKept(input) }
             }
-            return
+            return false
         }
+        var isSaved = false
         let view = selectedView
         let change = pending.begin(current, cells: cells, position: position)
         place(pending.overlay(rowId: rowId))
@@ -851,6 +856,7 @@ final class BaseModel {
                 if let onServersRow { sent = onServersRow(try await self.send(Endpoints.Bases.rowInfo(pageId: pageId, rowId: rowId))) }
                 return try await self.send(Endpoints.Bases.updateRow(pageId: pageId, rowId: rowId, cells: sent, position: position))
             }
+            isSaved = true
             pending.confirm(change, saved: saved)
             if rowsBeingDeleted[rowId] != nil { rowsBeingDeleted[rowId] = pending.overlay(rowId: rowId) }
             if runningLoads > 0 { savedDuringLoad[rowId] = saved }
@@ -874,6 +880,7 @@ final class BaseModel {
         // Switched tabs meanwhile: update the row only where the new view shows it, never add it there.
         if let display = pending.overlay(rowId: rowId), selectedView == view || row(id: rowId) != nil { place(display) }
         if pending.settle(rowId) { await storeSnapshot() }
+        return isSaved
     }
 
     /// The user's new rows, saved and pending changes over a rows answer the server may have given before them; changes

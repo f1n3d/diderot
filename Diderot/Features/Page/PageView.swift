@@ -322,10 +322,10 @@ struct PageView: View {
         }
         .linkFullScreenCover(isPresented: $showsCamera) {
             CameraPicker { data in
-                guard let model else { return }
+                guard let model else { return false }
                 let target = model.takeMediaTarget()
-                model.upload(1, to: target) { try UploadFile.camera(data, server: $1) }
-            }
+                return await model.upload(1, to: target) { try UploadFile.camera(data, server: $1) }.value
+            } report: { notices.post($0) }
             .ignoresSafeArea()
         }
         .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: importTypes, allowsMultipleSelection: true) { result in
