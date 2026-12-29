@@ -472,7 +472,10 @@ struct ToggleNodeView: View {
         self.model = model
         self.node = node
         self.ref = ref
-        self._isExpanded = State(initialValue: model.readerToggles[ref.path] ?? node.bool("open") ?? false)
+        // Not on an editable page, which follows the stored state: opened by the reader before it was editable, a toggle
+        // stored closed would show open there, and its arrow, storing "closed" once more, wouldn't close it.
+        let kept = model.isEditable ? nil : model.readerToggles[ref.path]
+        self._isExpanded = State(initialValue: kept ?? node.bool("open") ?? false)
     }
 
     var body: some View {

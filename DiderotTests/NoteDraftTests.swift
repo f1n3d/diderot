@@ -21,32 +21,51 @@ struct NoteDraftTests {
     @Test func aNoteIsKeptForTheNextSheet() async {
         defer { try? FileManager.default.removeItem(at: directory) }
         let clock = TestClock()
-        let draft = NoteDraft(pageId: "p1", store: store, clock: clock)
+        let draft = NoteDraft(key: CacheKey.noteDraft("p1"), store: store, clock: clock)
         draft.keep("Erste")
         draft.keep("Erste Zeile")
         await clock.advance(by: .milliseconds(499))
-        #expect(await NoteDraft(pageId: "p1", store: store).kept() == nil, "kept before typing paused")
+        #expect(await NoteDraft(key: CacheKey.noteDraft("p1"), store: store).kept() == nil, "kept before typing paused")
         await clock.advance(by: .milliseconds(1))
         await draft.settled()
-        #expect(await NoteDraft(pageId: "p1", store: store).kept() == "Erste Zeile")
-        #expect(await NoteDraft(pageId: "p2", store: store).kept() == nil)
+        #expect(await NoteDraft(key: CacheKey.noteDraft("p1"), store: store).kept() == "Erste Zeile")
+        #expect(await NoteDraft(key: CacheKey.noteDraft("p2"), store: store).kept() == nil)
     }
 
     /// Going to the background, the note is kept at once: iOS may end the app before the wait for more typing ends.
     @Test func theBackgroundKeepsTheNoteAtOnce() async {
         defer { try? FileManager.default.removeItem(at: directory) }
         let clock = TestClock()
-        let draft = NoteDraft(pageId: "p1", store: store, clock: clock)
+        let draft = NoteDraft(key: CacheKey.noteDraft("p1"), store: store, clock: clock)
         draft.keep("Halb geschrieben")
         await draft.keepNow("Halb geschrieben")
-        #expect(await NoteDraft(pageId: "p1", store: store).kept() == "Halb geschrieben")
+        #expect(await NoteDraft(key: CacheKey.noteDraft("p1"), store: store).kept() == "Halb geschrieben")
+    }
+
+    /// Sent or cancelled while the app keeps it on the way to the background, the note goes: it came back.
+    @Test func aNoteEmptiedWhileItIsKeptGoes() async {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let draft = NoteDraft(key: CacheKey.noteDraft("p1"), store: store, clock: TestClock())
+        let keeping = Task { await draft.keepNow("Notiz") }
+        await Task.yield()
+        await draft.keepNow("")
+        await keeping.value
+        #expect(await draft.kept() == nil)
+    }
+
+    /// A note that couldn't be read isn't dropped for the empty text its sheet shows then.
+    @Test func anEmptyTextDropsNoNoteItDidntRead() async {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        await NoteDraft(key: CacheKey.noteDraft("p1"), store: store).keepNow("Notiz")
+        await NoteDraft(key: CacheKey.noteDraft("p1"), store: store).keepNow("")
+        #expect(await NoteDraft(key: CacheKey.noteDraft("p1"), store: store).kept() == "Notiz")
     }
 
     /// Appended or cancelled, the note goes, also when a keep still waits to write it; emptied, it goes as well.
     @Test func anAppendedOrEmptiedNoteGoes() async {
         defer { try? FileManager.default.removeItem(at: directory) }
         let clock = TestClock()
-        let draft = NoteDraft(pageId: "p1", store: store, clock: clock)
+        let draft = NoteDraft(key: CacheKey.noteDraft("p1"), store: store, clock: clock)
         draft.keep("Notiz")
         await clock.advance(by: .milliseconds(500))
         await draft.settled()

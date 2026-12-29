@@ -69,6 +69,7 @@ Finished on October 9, 2026: password, LDAP and SSO in the in-app browser; SSO t
   - Blocks without an ID of their own (code block, toggle title, synced embed; columns, tabs, a callout and a toggle in their own rows of the keyboard bar) are recognized only by position and type. If a block of the same type slides into the old place before the app's copy shows it (about 0.6 s while someone types; two code blocks or toggles in a row), the app still overwrites the neighbor. The real fix: an ID for such blocks, e.g. from the Yjs position. Media, math and diagrams have no ID either: inserting a block above makes the math flash, the PDF jumps to page 1 and a paused video starts over (review finding on F164). What such a block opens over the page (a PDF full screen, an attachment's preview, the sign-in to a service) stays open since review V43: the page presents it.
   - Without a type check remain: deleting columns, replacing empty toggle content on Return, attributes; undo and redo find such blocks only by position.
 - Offline and background (review findings on F182 and F183, October 15, 2026):
+  - Page text written after the network dropped goes out only once its page is open again; titles and database fields go by themselves. Leaving the page says so (since December 29, 2026), but nothing does if the app ends with the page open, nor at the next start. Sending it without the page would take a hidden editor, which shows the person as present on the page and has to ask for a page's verification and for rights lost meanwhile.
   - With the same page open offline in two iPad windows, the second window can delete or overwrite the first one's saved changes when leaving.
   - Changes not yet sent stay on the device after signing out, until the same person signs in there again (October 22, 2026). A server signed out of is no longer in the list, so they can then only be deleted together with the app.
   - A server that doesn't answer without refusing the connection (e.g. behind a disconnected VPN): with saved content the start shows it after 5 s and tries once more in the background (October 26, 2026); after that, only the return to the app or of the network tries again. Without saved content (e.g. iOS cleared the cache) the start waits for the requests' 30 s timeout.
@@ -207,6 +208,7 @@ Also open: Docmost's answer to a refused cell, `{"message": "Cell validation fai
 
 Deliberately not yet like the web (found in the code review on October 13, 2026):
 
+- A comment or reply being written stays on the device when its page closes (December 29, 2026). A reply comes back as a new comment, without its "Replying to": the kept text doesn't name its thread. An edit's text is still lost, on purpose. A comment on its way when iOS ends the app shows up again even if the server got it.
 - If a space allows comments by readers, readers can also comment on selected text on the web (inline comments). The app doesn't offer readers inline comments.
 - Postponed in the code review of November 6, 2026:
   - A new inline comment whose passage a collaborator deleted meanwhile is made without a mark, and the sheet closes without a word (V39). Rare.

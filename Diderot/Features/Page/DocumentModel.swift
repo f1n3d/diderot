@@ -175,6 +175,16 @@ final class DocumentModel {
     var canComment = false
     /// Read-only pages: toggle blocks the reader opened or closed, by path; not saved (web parity).
     var readerToggles: [[Int]: Bool] = [:]
+    /// The tab chosen in each tabs block (`NodeRef.identity`), by the block's path; not saved.
+    var shownTabs: [[Int]: String] = [:]
+
+    /// The toggles opened and tabs chosen on `old`, the page's model before it loaded again, where the same block is still
+    /// at their path.
+    func takeReaderState(of old: DocumentModel) {
+        let stays = { (path: [Int]) in old.document.node(at: path) == self.document.node(at: path) }
+        readerToggles = old.readerToggles.filter { stays($0.key) }
+        shownTabs = old.shownTabs.filter { stays($0.key) }
+    }
 
     /// Offers "Comment" for text selected in the active text block (the toolbar's button, the selection menu). Not while
     /// a sheet (link, comment) has focus: its text fields would get the menu item too.
@@ -318,8 +328,9 @@ final class DocumentModel {
     }
 
     /// The page left the screen (closed, under a pushed page, tab switch); uploads still running keep its engine open.
-    func leave() {
-        connection.leave()
+    /// `title` names the page in what the app says of it from then on.
+    func leave(title: String? = nil) {
+        connection.leave(title: title)
     }
 
     /// Read-only until `resume` reopens the engine.
@@ -3296,7 +3307,33 @@ final class DocumentModel {
         }
         guard let latest = await engine.currentDocument() else { return }
         show(latest)
-        adoptActiveBlock()
+        // Input typed meanwhile stays: its save goes onto the undone block (`rebase`). Adopted, it became its own base, and
+        // the engine saw nothing typed.
+        if inputGoesOntoTheStep() { followMovedBlocks() } else { adoptActiveBlock() }
+    }
+
+    /// Whether there is input the engine puts onto the active block as an undo or redo left it: same type, and another
+    /// stretch of the line changed (`rebase` in Engine/src/rebase.ts). Elsewhere the save would replace the block whole and
+    /// take the step back. A block without an id could be its neighbour by now.
+    private func inputGoesOntoTheStep() -> Bool {
+        guard let active, active.ref.id != nil, session.overrides[active.ref.identity] != nil,
+              let base = session.base, let local = session.currentNode(),
+              let current = engineDocument?.locate(active.ref)?.node, current.type == base.type, local.type == base.type
+        else { return false }
+        let mine = changedStretch(of: base, to: local), theirs = changedStretch(of: base, to: current)
+        return mine.upperBound <= theirs.lowerBound || theirs.upperBound <= mine.lowerBound
+    }
+
+    /// The stretch of `old`'s content that differs in `new`, character by character with its marks, as the editor shows them
+    /// (`looksTheSame`); empty at the end without a difference.
+    private func changedStretch(of old: PMNode, to new: PMNode) -> Range<Int> {
+        let units = { (node: PMNode) in
+            self.shownInlines(node.children).flatMap { child in child.text?.map { PMNode(type: child.type, marks: child.marks, text: String($0)) } ?? [child] }
+        }
+        let old = units(old), new = units(new), shorter = min(old.count, new.count)
+        let prefix = zip(old, new).prefix { $0 == $1 }.count
+        let suffix = zip(old.reversed(), new.reversed()).prefix(shorter - prefix).prefix { $0 == $1 }.count
+        return prefix..<(old.count - suffix)
     }
 
     /// Adopts the active block's type, attrs and content from the document; ends editing if it is gone. After undo or redo
@@ -3457,6 +3494,8 @@ extension DocumentModel: EngineConnectionOwner {
         typeHeldKeys()
         await flush()
     }
+
+    var connectionHasInput: Bool { !session.overrides.isEmpty || typingSwitches > 0 }
 
     func connectionEndsEditing() {
         deactivate()

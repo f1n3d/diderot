@@ -24,6 +24,13 @@ struct TabsNodeView: View {
         var label: String
     }
 
+    init(model: DocumentModel, node: PMNode, ref: NodeRef) {
+        self.model = model
+        self.node = node
+        self.ref = ref
+        self._shown = State(initialValue: model.shownTabs[ref.path])
+    }
+
     private var tabs: [NodeEntry] {
         NodeEntry.entries(node.children, parentPath: ref.path).filter { $0.node.type == "tab" }
     }
@@ -35,7 +42,7 @@ struct TabsNodeView: View {
             TabStrip(
                 tabs: tabs.map { TabStrip.Tab(id: $0.id, label: DocumentModel.tabLabel(of: $0.node)) },
                 selected: tabs.indices.contains(selected) ? tabs[selected].id : nil,
-                select: { shown = $0 },
+                select: { show($0) },
                 decorate: { index, slot in
                     decorated(slot, index: index, of: tabs)
                 },
@@ -71,7 +78,7 @@ struct TabsNodeView: View {
             // The new tab arrived: show it and ask for its name.
             guard let index = added, ids.indices.contains(index) else { return }
             added = nil
-            shown = ids[index]
+            show(ids[index])
             let tab = self.tabs[index]
             renaming = Renaming(ref: tab.ref, label: DocumentModel.tabLabel(of: tab.node))
         }
@@ -85,6 +92,12 @@ struct TabsNodeView: View {
             .accessibilityIdentifier("tab-rename")
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    /// The model keeps it too: the view is made anew when it scrolls back into the page, and showed the first tab again.
+    private func show(_ id: String) {
+        shown = id
+        model.shownTabs[ref.path] = id
     }
 
     private func selectedIndex(in tabs: [NodeEntry]) -> Int {
@@ -168,7 +181,7 @@ struct TabsNodeView: View {
 
     /// Shows the tab that holds `path` (the cursor, find's target), if it lies in this block.
     private func reveal(_ path: [Int]?) {
-        if let tab = Self.tab(holding: path, in: tabs, at: ref.path) { shown = tab.id }
+        if let tab = Self.tab(holding: path, in: tabs, at: ref.path) { show(tab.id) }
     }
 
     /// The tab of the tabs block at `tabsPath` that holds `path`, by its place among the block's children.

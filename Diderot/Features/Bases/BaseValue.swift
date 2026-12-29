@@ -145,6 +145,18 @@ enum BaseValue {
         onDocmost098 || current?.isLegacy == false
     }
 
+    /// The date a new start goes into: the server's, as someone may have changed its end since the one `shown` loaded. With
+    /// time only while it starts on the day shown: the pick is read against that day (another time moves the end along).
+    static func dateToStart(
+        server: BaseDateCell?, shown: BaseDateCell, kind: BaseDateKind, timeZone: TimeZone = .current
+    ) -> BaseDateCell {
+        guard let server else { return shown }
+        if kind == .date { return server }
+        guard case .instant(let theirs) = server.start, case .instant(let ours) = shown.start,
+              CalendarDay(containing: theirs, in: timeZone) == CalendarDay(containing: ours, in: timeZone) else { return shown }
+        return server
+    }
+
     /// The cell after the picker set `picked` (`BaseDateEditor`). In the new form the start is the picked day, or with
     /// time the picked moment; a range keeps its end while that comes after the new start, and moves with the start when
     /// only its time changed (the web's `pickDay` and `setTimeOfDay`). Older servers store the picked day as a string at
@@ -183,6 +195,17 @@ enum BaseValue {
         }
         let end: BaseDateCell.Part = kind == .datetime ? .instant(picked) : .day(day)
         return BaseDateCell(start: start, end: end).value(asObject: true)
+    }
+
+    /// `end` in the date the server has, for a pick made on the one `shown`. Where theirs has moved, the pick could turn
+    /// from an end into a new start, or the other way round, or vanish: then it counts as it showed.
+    static func end(_ picked: Date, kind: BaseDateKind, server: BaseDateCell?, shown: BaseDateCell, timeZone: TimeZone = .current) -> JSONValue {
+        let asShown = end(picked, kind: kind, of: shown, timeZone: timeZone)
+        let value = server.map { end(picked, kind: kind, of: $0, timeZone: timeZone) }
+        guard let server, let value, let seen = BaseDateCell(asShown), let merged = BaseDateCell(value) else { return asShown }
+        let movesShown = seen.start.day(in: timeZone) != shown.start.day(in: timeZone)
+        let movesTheirs = merged.start.day(in: timeZone) != server.start.day(in: timeZone)
+        return movesShown == movesTheirs && (movesShown || merged.end == seen.end) ? value : asShown
     }
 
     /// The cell once "End Date" is turned on or off (Docmost 0.98), nil where nothing changes: off ends a range; on gives

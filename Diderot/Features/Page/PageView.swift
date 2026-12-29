@@ -441,6 +441,7 @@ struct PageView: View {
                 let savingTitle = phase == .background && titleFocused ? commitTitle() : nil
                 BackgroundWork.run("Keep unsent changes") {
                     await model?.saveUnsentChanges()
+                    await comments?.keepDraftNow()
                     await savingTitle?.value
                 }
             }
@@ -450,7 +451,7 @@ struct PageView: View {
             // The page can leave while its title still has focus (no `onChange` then): save the edit, like the web.
             if titleFocused { commitTitle() }
             // The camera's full-screen cover is the page's own picker: the page stays live under it, for the photo.
-            if showsCamera { model?.deactivate() } else { model?.leave() }
+            if showsCamera { model?.deactivate() } else { model?.leave(title: titleEdit.text) }
         }
         // No automatic keyboard avoidance (it jumps before centering runs); `CentersAboveKeyboard` handles the keyboard.
         .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -1074,9 +1075,12 @@ struct PageView: View {
         }
         // Load comments right away for the button badge; database pages have none.
         if page.isBase != true, comments?.pageId != page.id {
-            let store = PageComments(pageId: page.id, session: session)
+            let store = PageComments.of(pageId: page.id, session: session)
             comments = store
-            Task { await store.load() }
+            Task {
+                await store.restoreDraft()
+                await store.load()
+            }
         }
         model?.canComment = canComment(on: page)
         // Turned into a database ("Get started with"): the text editor stops, the page shows the rows.
@@ -1111,6 +1115,9 @@ struct PageView: View {
             // A pasted link is recognized only with the workspace's integrations known.
             Task { await previews.loadInstalled() }
         }
+        // A read-only page gets a new model at each load, also on return from a linked page: the toggles opened and the
+        // tabs chosen there stay.
+        if let model { created.takeReaderState(of: model) }
         model = created
         // A page that loaded after it left the screen (e.g. offline, back online under a pushed page) connects when it
         // shows again (`onAppear`), not hidden.
