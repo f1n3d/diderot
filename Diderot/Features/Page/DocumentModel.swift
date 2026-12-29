@@ -3294,7 +3294,9 @@ final class DocumentModel {
         }
         guard let latest = await engine.currentDocument() else { return }
         show(latest)
-        adoptActiveBlock()
+        // Input typed meanwhile stays: its save goes onto the undone block (`rebase`). Adopted, it became its own base, and
+        // the engine saw nothing typed.
+        if let active, session.overrides[active.ref.identity] != nil { followMovedBlocks() } else { adoptActiveBlock() }
     }
 
     /// Adopts the active block's type, attrs and content from the document; ends editing if it is gone. After undo or redo

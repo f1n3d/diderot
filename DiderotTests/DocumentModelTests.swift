@@ -1319,6 +1319,29 @@ struct DocumentModelTests {
         #expect(model.notice == nil)
     }
 
+    /// A letter typed while an undo is on its way: its save starts from the line before the letter, so the engine puts the
+    /// letter onto the undone line. The save named the line with the letter as its base, and the letter was gone.
+    @Test func aLetterTypedDuringAnUndoStays() async throws {
+        func line(_ text: String) -> PMNode {
+            PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: text)])
+        }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line("Eins zwei")]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line("Eins zwei")), node: line("Eins zwei"))
+        engine.whileReading = {
+            engine.whileReading = nil
+            engine.document = PMNode(type: "doc", content: [line("Eins")])
+            model.activeText.append(AttributedString("!"))
+            model.activeTextChanged()
+        }
+
+        await model.undo()
+        await model.flush()
+
+        #expect(engine.saved.last?.plainText == "Eins zwei!")
+        #expect(engine.bases.last??.plainText == "Eins zwei")
+    }
+
     /// Checking a task reaches a task item only (by path alone it set `checked` on whatever block a collaborator moved
     /// there), and a refusal is said; it used to go unanswered.
     @Test func refusedTaskCheckSaysSo() async throws {
