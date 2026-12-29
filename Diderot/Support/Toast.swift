@@ -20,17 +20,20 @@ struct ToastModifier: ViewModifier {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .accessibilityAction { self.message = nil }
                         .accessibilityHint(Text("Double-tap to dismiss."))
-                        .task(id: message) {
-                            // What an upload says in the background waits for the person to be back.
-                            await BackgroundWork.untilBack()
-                            guard !Task.isCancelled else { return }
-                            AccessibilityNotification.Announcement(message).post()
-                            guard !voiceOver else { return }
-                            try? await Task.sleep(for: Self.duration)
-                            guard !Task.isCancelled else { return }
-                            self.message = nil
-                        }
                 }
+            }
+            // Not on the text: said again while it still slides out, it is the same view with the same id, so the task
+            // didn't start again and the toast stayed.
+            .task(id: message) {
+                guard let message else { return }
+                // What an upload says in the background waits for the person to be back.
+                await BackgroundWork.untilBack()
+                guard !Task.isCancelled else { return }
+                AccessibilityNotification.Announcement(message).post()
+                guard !voiceOver else { return }
+                try? await Task.sleep(for: Self.duration)
+                guard !Task.isCancelled else { return }
+                self.message = nil
             }
             .animation(.default, value: message)
     }

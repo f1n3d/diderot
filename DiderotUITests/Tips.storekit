@@ -1,0 +1,75 @@
+{
+  "identifier": "D1DE2070",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "2.99",
+      "familyShareable": false,
+      "internalID": "D1DE2071",
+      "localizations": [
+        {
+          "description": "A one-time thank-you. It unlocks nothing.",
+          "displayName": "Small Tip",
+          "locale": "en_US"
+        },
+        {
+          "description": "Ein einmaliges Danke. Schaltet nichts frei.",
+          "displayName": "Kleines Trinkgeld",
+          "locale": "de"
+        }
+      ],
+      "productID": "io.github.f1n3d.diderot.tip.small",
+      "referenceName": "Tip small",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "5.99",
+      "familyShareable": false,
+      "internalID": "D1DE2072",
+      "localizations": [
+        {
+          "description": "A one-time thank-you. It unlocks nothing.",
+          "displayName": "Medium Tip",
+          "locale": "en_US"
+        },
+        {
+          "description": "Ein einmaliges Danke. Schaltet nichts frei.",
+          "displayName": "Mittleres Trinkgeld",
+          "locale": "de"
+        }
+      ],
+      "productID": "io.github.f1n3d.diderot.tip.medium",
+      "referenceName": "Tip medium",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "10.99",
+      "familyShareable": false,
+      "internalID": "D1DE2073",
+      "localizations": [
+        {
+          "description": "A one-time thank-you. It unlocks nothing.",
+          "displayName": "Large Tip",
+          "locale": "en_US"
+        },
+        {
+          "description": "Ein einmaliges Danke. Schaltet nichts frei.",
+          "displayName": "Großes Trinkgeld",
+          "locale": "de"
+        }
+      ],
+      "productID": "io.github.f1n3d.diderot.tip.large",
+      "referenceName": "Tip large",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_locale": "de",
+    "_storefront": "DEU"
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

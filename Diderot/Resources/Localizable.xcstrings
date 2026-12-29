@@ -10085,6 +10085,40 @@
     "Diderot": {
       "shouldTranslate": false
     },
+    "Diderot is free and open source. If you enjoy it, you can support its development with a tip.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diderot ist kostenlos und Open Source. Wenn dir die App gefällt, kannst du ihre Entwicklung mit einem Trinkgeld unterstützen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diderot es gratuita y de código abierto. Si te gusta, puedes apoyar su desarrollo con una propina."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diderot est gratuite et open source. Si elle vous plaît, vous pouvez soutenir son développement par un pourboire."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diderot è gratuita e open source. Se ti piace, puoi sostenerne lo sviluppo con una mancia."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diderot jest bezpłatny i ma otwarty kod. Jeśli Ci się podoba, możesz wesprzeć jego rozwój napiwkiem."
+          }
+        }
+      }
+    },
     "Direct": {
       "localizations": {
         "de": {
@@ -31848,6 +31882,40 @@
         }
       }
     },
+    "Support Diderot": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diderot unterstützen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apoyar Diderot"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Soutenir Diderot"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sostieni Diderot"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wesprzyj Diderot"
+          }
+        }
+      }
+    },
     "Swipe to sign out another device.": {
       "localizations": {
         "de": {
@@ -32797,6 +32865,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tekstury"
+          }
+        }
+      }
+    },
+    "Thank you for your support!": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danke für deine Unterstützung!"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¡Gracias por tu apoyo!"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merci pour votre soutien !"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grazie per il tuo sostegno!"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dziękujemy za wsparcie!"
           }
         }
       }
@@ -35214,6 +35316,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tytuł"
+          }
+        }
+      }
+    },
+    "Tips aren't available right now.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trinkgelder sind gerade nicht verfügbar."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las propinas no están disponibles en este momento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les pourboires ne sont pas disponibles pour le moment."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le mance non sono disponibili al momento."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Napiwki są teraz niedostępne."
           }
         }
       }
@@ -39080,6 +39216,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie zapisano „%@”: %@"
+          }
+        }
+      }
+    },
+    "Your tip is waiting for approval.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Trinkgeld wartet noch auf die Genehmigung."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu propina está pendiente de aprobación."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre pourboire est en attente d’approbation."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La tua mancia è in attesa di approvazione."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twój napiwek czeka na zatwierdzenie."
           }
         }
       }

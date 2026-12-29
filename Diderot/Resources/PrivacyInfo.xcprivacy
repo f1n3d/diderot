@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The app collects nothing and tracks nobody: what it sends goes only to the user's own Docmost server.
+<!-- The app collects nothing and tracks nobody: what it sends goes only to the user's own Docmost server, and to Apple for a tip.
      The APIs below need a declared reason (Apple's "required reason APIs"). -->
 <plist version="1.0">
 <dict>
