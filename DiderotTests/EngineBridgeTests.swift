@@ -86,7 +86,9 @@ extension AppSessionRaceTests {
                 _ = try await find("p", in: engine)
                 #expect(seen.failures.isEmpty)
                 #expect(try await send("AQEBB4cBAAMLZnV0dXJlQmxvY2sA", to: engine) == 0, "the engine wrote to the page")
-                #expect(await until { seen.failures == [.engineError] }, "the engine went on: \(seen.failures)")
+                let documents = seen.documents
+                #expect(await until { seen.failures == [.contentStoppedFitting] }, "the engine went on: \(seen.failures)")
+                #expect(seen.documents == documents, "the page without the block reached the app")
             }
         }
 

@@ -280,10 +280,11 @@ final class EngineConnection {
             owner?.connectionSays(String(localized: "You can no longer edit this page. Changes the server didn't take stay on this device until you can edit it again."))
         // As after a web process that ended, once per page: a reopened engine binds the shared document afresh, and
         // input it hadn't saved goes in once it is back. Again, or before the page was live: read-only until `resume`.
-        case .engineError:
+        // Content that stopped fitting opens it each time: only a change from elsewhere brings that.
+        case .engineError, .contentStoppedFitting:
             owner?.connectionKeepsInput()
-            if isLive, !restartedAfterError {
-                restartedAfterError = true
+            if isLive, failure == .contentStoppedFitting || !restartedAfterError {
+                if failure == .engineError { restartedAfterError = true }
                 restart()
             } else {
                 owner?.connectionEndsEditing()
