@@ -175,6 +175,16 @@ final class DocumentModel {
     var canComment = false
     /// Read-only pages: toggle blocks the reader opened or closed, by path; not saved (web parity).
     var readerToggles: [[Int]: Bool] = [:]
+    /// The tab chosen in each tabs block (`NodeRef.identity`), by the block's path; not saved.
+    var shownTabs: [[Int]: String] = [:]
+
+    /// The toggles opened and tabs chosen on `old`, the page's model before it loaded again, where the same block is still
+    /// at their path.
+    func takeReaderState(of old: DocumentModel) {
+        let stays = { (path: [Int]) in old.document.node(at: path) == self.document.node(at: path) }
+        readerToggles = old.readerToggles.filter { stays($0.key) }
+        shownTabs = old.shownTabs.filter { stays($0.key) }
+    }
 
     /// Offers "Comment" for text selected in the active text block (the toolbar's button, the selection menu). Not while
     /// a sheet (link, comment) has focus: its text fields would get the menu item too.

@@ -1115,6 +1115,9 @@ struct PageView: View {
             // A pasted link is recognized only with the workspace's integrations known.
             Task { await previews.loadInstalled() }
         }
+        // A read-only page gets a new model at each load, also on return from a linked page: the toggles opened and the
+        // tabs chosen there stay.
+        if let model { created.takeReaderState(of: model) }
         model = created
         // A page that loaded after it left the screen (e.g. offline, back online under a pushed page) connects when it
         // shows again (`onAppear`), not hidden.
