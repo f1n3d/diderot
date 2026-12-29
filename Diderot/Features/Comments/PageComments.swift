@@ -20,6 +20,30 @@ final class PageComments {
         self.session = session
     }
 
+    private struct Open {
+        weak var comments: PageComments?
+    }
+
+    private struct Key: Hashable {
+        let owner: LiveDocuments.Owner
+        let pageId: String
+    }
+
+    private static var open: [Key: Open] = [:]
+
+    /// The page's comments, the same for each place it is open at (two windows, or again behind a link), and for a page
+    /// opened again while its comment is still going out: with a composer each, the comment sent from one waited in the
+    /// other to be sent again.
+    static func of(pageId: String, session: AppSession) -> PageComments {
+        guard let ready = session.ready else { return PageComments(pageId: pageId, session: session) }
+        let key = Key(owner: LiveDocuments.Owner(ready), pageId: pageId)
+        if let comments = open[key]?.comments { return comments }
+        let comments = PageComments(pageId: pageId, session: session)
+        open = open.filter { $0.value.comments != nil }
+        open[key] = Open(comments: comments)
+        return comments
+    }
+
     /// Top-level comments (replies hang off them).
     var threads: [PageComment] { (state.value ?? []).filter { !$0.isReply } }
     /// Open comments: the number on the button.
@@ -40,17 +64,42 @@ final class PageComments {
     }
 
     /// What the comment sheet's composer writes, and its text: kept here rather than in the sheet, so closing it (Done,
-    /// a swipe, a link, Show on Page) doesn't lose a comment being written. Cleared once it is sent.
+    /// a swipe, a link, Show on Page) doesn't lose a comment being written. Cleared once it is sent. The device keeps it
+    /// too (`restoreDraft`): leaving the page, or iOS ending the app, lost it.
     var composing = Composing.new
-    var draft = ""
+    var draft = "" { didSet { keptDraft?.keep(unsent) } }
     /// The comment or reply being written when an edit began: the composer takes it up again after the edit.
     private var setAside: (composing: Composing, draft: String)?
+    @ObservationIgnored private var keptDraft: NoteDraft?
+    @ObservationIgnored private var restoresDraft = false
+    /// What the device keeps: the comment or reply being written, also while it waits for an edit's end. Not the edit's
+    /// text, which would come back as a new comment.
+    private var unsent: String {
+        let written = if case .edit = composing { "" } else { draft }
+        return [setAside?.draft ?? "", written].filter { !$0.isEmpty }.joined(separator: "\n\n")
+    }
     /// Why the last send, delete or resolve failed: kept here like the draft, so a sheet closed while sending shows it
     /// when it opens again.
     var error: String?
     /// The draft is going out. Kept here like the draft: in the sheet, one closed while sending opened again with Send
     /// enabled and the same draft, and a tap posted the comment twice.
     private(set) var isSending = false
+
+    /// Takes up the comment kept when the page last closed, a reply as a new comment, and keeps what is written from here on.
+    func restoreDraft() async {
+        guard !restoresDraft, let store = session.ready?.unsentChanges else { return }
+        restoresDraft = true
+        let kept = NoteDraft(key: CacheKey.commentDraft(pageId), store: store)
+        let text = await kept.kept()
+        keptDraft = kept
+        // Typed before it arrived, both stay.
+        if let text { draft = draft.isEmpty ? text : text + "\n\n" + draft }
+    }
+
+    /// Keeps the comment being written at once: the app leaves, or it was sent and must not come back.
+    func keepDraftNow() async {
+        await keptDraft?.keepNow(unsent)
+    }
 
     /// Writes a reply to `comment`: a comment or reply being written becomes it rather than vanishing.
     func startReply(to comment: PageComment) {
@@ -78,8 +127,10 @@ final class PageComments {
 
     /// The composer after a send or Cancel: empty, or with what an edit set aside.
     private func startOver() {
-        (composing, draft) = setAside ?? (.new, "")
+        let next = setAside ?? (.new, "")
+        // First: until then `unsent` counts it beside the draft.
         setAside = nil
+        (composing, draft) = next
         dropGoneTarget()
     }
 
@@ -113,6 +164,7 @@ final class PageComments {
             }
             if draft.trimmingCharacters(in: .whitespacesAndNewlines) == text {
                 startOver()
+                await keepDraftNow()
             }
             return sent
         } catch {
