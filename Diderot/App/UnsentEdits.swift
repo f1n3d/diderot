@@ -214,12 +214,15 @@ extension UnsentStore {
 
     /// What an earlier run of the app held as it ended waits for the server from here on, over what waited before it.
     func takeOverHeld() throws {
-        guard let held = try read(HeldInput.self, key: CacheKey.heldInput), held.run != HeldInput.thisRun else { return }
+        guard var held = try read(HeldInput.self, key: CacheKey.heldInput), held.run != HeldInput.thisRun else { return }
         if !held.titles.isEmpty {
-            try update([String: UnsentTitle].self, key: CacheKey.unsentTitles, initial: [:]) { $0.merge(held.titles) { $1 } }
+            try update([String: UnsentTitle].self, key: CacheKey.unsentTitles, initial: [:]) { [titles = held.titles] in $0.merge(titles) { $1 } }
+            // Each part once: where the fields can't be taken over, the titles went out again with every try.
+            held.titles = [:]
+            if !held.cells.isEmpty { try write(held, key: CacheKey.heldInput) }
         }
         if !held.cells.isEmpty {
-            try update([String: UnsentCell].self, key: CacheKey.unsentCells, initial: [:]) { $0.merge(held.cells) { $1 } }
+            try update([String: UnsentCell].self, key: CacheKey.unsentCells, initial: [:]) { [cells = held.cells] in $0.merge(cells) { $1 } }
         }
         try remove(key: CacheKey.heldInput)
     }

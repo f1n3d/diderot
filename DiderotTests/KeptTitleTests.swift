@@ -205,6 +205,13 @@ extension AppSessionRaceTests {
             // One that can't be taken over holds up nothing that waits.
             try await onA.unsentChanges.writeJSON(Data("[]".utf8), key: CacheKey.heldInput)
             #expect(await session.sendUnsentTitles().spaces == ["s1"])
+
+            // Nor do fields that can't be, and the title goes out only once.
+            let cell = UnsentCell(basePageId: "b", rowId: "r", propertyId: "p", value: .null, typed: "x", propertyName: "", id: UUID())
+            try await onA.unsentChanges.write(HeldInput(run: UUID(), titles: ["p1": old], cells: [cell.key: cell]), key: CacheKey.heldInput)
+            try await onA.unsentChanges.writeJSON(Data("[]".utf8), key: CacheKey.unsentCells)
+            #expect(await session.sendUnsentTitles().spaces == ["s1"])
+            #expect(await session.sendUnsentTitles().spaces.isEmpty)
             await removeCaches()
         }
 
