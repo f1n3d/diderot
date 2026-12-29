@@ -161,7 +161,7 @@ final class BlockValues {
     func value<Value: Sendable>(for query: some Hashable) -> RemoteValue<Value> {
         let key = Key(type: ObjectIdentifier(Value.self), query: query)
         if let value = values[key] as? RemoteValue<Value> { return value }
-        let value = RemoteValue<Value>()
+        let value = RemoteValue<Value>(isShared: true)
         values[key] = value
         return value
     }
