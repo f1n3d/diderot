@@ -109,6 +109,8 @@ nonisolated struct UnsentCell: Codable, Sendable, Equatable {
     var typed: String
     /// The property's name, for the message when the server refuses it for good.
     var propertyName: String
+    /// Tells this input from a later one with the same text; nil in one an older version of the app kept.
+    var id: UUID?
 
     /// Its key in the kept list.
     var key: String { Self.key(basePageId: basePageId, rowId: rowId, propertyId: propertyId) }

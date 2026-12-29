@@ -502,7 +502,7 @@ final class AppSession {
 
     // MARK: - Unsent page titles and database fields
 
-    @ObservationIgnored private let unsentEdits = UnsentEdits()
+    @ObservationIgnored let unsentEdits = UnsentEdits()
 
     /// Keeps a page title the server didn't get; `sendUnsentTitles` sends it once the server answers. False if it couldn't
     /// be kept: then nothing may promise it a later try (`UnsentEdits.keepTitle`).
