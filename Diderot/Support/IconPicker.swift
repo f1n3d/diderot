@@ -43,8 +43,10 @@ struct IconPicker<Icon: View>: View {
             pick { try await CoverImage.file(from: item, for: .icon) }
         }
         .linkFullScreenCover(isPresented: $showsCamera) {
-            CameraPicker { data in pick { try await CoverImage.file(from: data, name: nil, for: .icon) } }
-                .ignoresSafeArea()
+            CameraPicker { data in
+                await pick { try await CoverImage.file(from: data, name: nil, for: .icon) }.value
+            } report: { report($0) }
+            .ignoresSafeArea()
         }
         .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: [.image]) { result in
             switch result {
@@ -54,23 +56,28 @@ struct IconPicker<Icon: View>: View {
         }
     }
 
-    /// A photo that doesn't come (nil) changes nothing.
-    private func pick(_ prepare: @escaping @Sendable () async throws -> CoverImage.File?) {
+    /// A photo that doesn't come (nil) changes nothing. The task tells whether the image was saved.
+    @discardableResult
+    private func pick(_ prepare: @escaping @Sendable () async throws -> CoverImage.File?) -> Task<Bool, Never> {
         change {
             guard let file = try await prepare() else { throw CancellationError() }
             return file
         }
     }
 
-    private func change(_ file: @escaping () async throws -> CoverImage.File?) {
+    @discardableResult
+    private func change(_ file: @escaping () async throws -> CoverImage.File?) -> Task<Bool, Never> {
         isSaving = true
-        Task {
+        return Task {
             defer { isSaving = false }
             do {
                 try await save(try await file())
+                return true
             } catch is CancellationError {
+                return false
             } catch {
                 report(error.userMessage)
+                return error is SavedUnseen
             }
         }
     }

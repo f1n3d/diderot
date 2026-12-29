@@ -405,6 +405,29 @@ extension AppSessionRaceTests {
             return view as? UITextView ?? view.subviews.lazy.compactMap { input(in: $0) }.first
         }
 
+        /// Whether a file is in its cell: a photo from the camera that isn't goes to Photos.
+        @Test func anAttachedFileSaysWhetherItArrived() async throws {
+            let (model, session) = try await editableBase()
+            defer { StubURLProtocol.beforeNextAnswerFor.withLock { $0 = nil } }
+            StubURLProtocol.status.withLock { $0 = 500 }
+            #expect(await !model.attachFile(rowId: "r1", propertyId: "p1", file: try UploadFile.camera(Data("x".utf8), server: a)))
+            StubURLProtocol.status.withLock { $0 = 200 }
+
+            StubURLProtocol.body.withLock { $0 = #"{"id": "f1", "fileName": "Foto.jpg"}"# }
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/bases/rows/info" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = {
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": [{"id": "f1"}]}}}"# }
+            } }
+            #expect(await model.attachFile(rowId: "r1", propertyId: "p1", file: try UploadFile.camera(Data("x".utf8), server: a)))
+
+            // On the server, but its cell couldn't be saved.
+            StubURLProtocol.body.withLock { $0 = #"{"id": "f2", "fileName": "Foto.jpg"}"# }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { StubURLProtocol.status.withLock { $0 = 500 } } }
+            #expect(await !model.attachFile(rowId: "r1", propertyId: "p1", file: try UploadFile.camera(Data("x".utf8), server: a)))
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// A kept input the server refuses, as Docmost does a value of the wrong kind (a 400 that names no status), doesn't
         /// hold back the others: which one came first was chance, and those after it stayed on the device.
         @Test func aRefusedKeptInputLetsTheOthersGo() async throws {
