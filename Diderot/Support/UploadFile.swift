@@ -31,7 +31,7 @@ nonisolated struct UploadFile: Sendable {
 
     private static func staged(_ data: Data, fileName: String, mimeType: String, server: URL) throws -> UploadFile {
         let url = try newFolder(in: folder(server: server)).appending(path: "file")
-        try data.write(to: url, options: .completeFileProtection)
+        try data.write(to: url, options: .completeFileProtectionUntilFirstUserAuthentication)
         return UploadFile(fileURL: url, fileName: fileName, mimeType: mimeType)
     }
 
@@ -131,7 +131,7 @@ nonisolated struct UploadFile: Sendable {
             try await export.export(to: output, as: fileType)
             try? FileManager.default.removeItem(at: input)
             // Best effort, as the export picks its own: the simulator refuses to set it.
-            try? (output as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
+            try? (output as NSURL).setResourceValue(URLFileProtection.completeUntilFirstUserAuthentication, forKey: .fileProtectionKey)
             return output
         } catch {
             AppLog.ui.error("Video location not removed: \(error.localizedDescription, privacy: .public)")
@@ -155,7 +155,7 @@ nonisolated struct UploadFile: Sendable {
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let copy = try newFolder(in: folder(server: server)).appending(path: "file")
         try FileManager.default.copyItem(at: url, to: copy)
-        try? (copy as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
+        try? (copy as NSURL).setResourceValue(URLFileProtection.completeUntilFirstUserAuthentication, forKey: .fileProtectionKey)
         let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         return UploadFile(fileURL: copy, fileName: url.lastPathComponent, mimeType: mime)
     }

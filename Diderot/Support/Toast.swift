@@ -21,6 +21,9 @@ struct ToastModifier: ViewModifier {
                         .accessibilityAction { self.message = nil }
                         .accessibilityHint(Text("Double-tap to dismiss."))
                         .task(id: message) {
+                            // What an upload says in the background waits for the person to be back.
+                            await BackgroundWork.untilBack()
+                            guard !Task.isCancelled else { return }
                             AccessibilityNotification.Announcement(message).post()
                             guard !voiceOver else { return }
                             try? await Task.sleep(for: Self.duration)

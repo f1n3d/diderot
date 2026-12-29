@@ -548,7 +548,7 @@ struct BaseFileEditor: View {
     /// The task tells whether the cell has it.
     @discardableResult
     private func upload(_ stage: @escaping @Sendable (URL) async throws -> UploadFile?) -> Task<Bool, Never> {
-        Task {
+        BackgroundWork.run("Upload") {
             guard let server = model.serverURL else { return false }
             do {
                 guard let file = try await stage(server) else { return false }
