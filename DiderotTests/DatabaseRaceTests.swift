@@ -189,9 +189,10 @@ extension AppSessionRaceTests {
             StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "Zeile 23"}}}"# }
             #expect(await session.sendUnsentCells().isEmpty && updates() == 1)
             #expect(try await keptCells(session).isEmpty)
-            // Nothing typed is left: the field would save it as the window goes, after the session.
+            // Nothing typed or held is left: as the window goes, after the session, the field would save or drop it.
             field.draft.text = field.draft.original
-            window.layoutIfNeeded()
+            turn(.active)
+            #expect(model.heldInput(rowId: "r1", propertyId: "p1") == nil)
             StubURLProtocol.body.withLock { $0 = nil }
             await removeCaches()
         }
