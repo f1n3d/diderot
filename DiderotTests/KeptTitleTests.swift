@@ -196,6 +196,15 @@ extension AppSessionRaceTests {
             StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "p1", "title": "Projekt XY"}}"# }
             #expect(await session.sendUnsentTitles().spaces == ["s1"])
             #expect(await session.unsentTitle(pageId: "p1") == nil)
+
+            // Renamed before that run's text was taken over: the newer title stays.
+            let old = UnsentTitle(title: "Alt gehalten", spaceId: "s1")
+            try await onA.unsentChanges.write(HeldInput(run: UUID(), titles: ["p1": old]), key: CacheKey.heldInput)
+            #expect(await UnsentEdits.keepTitle("Neu", pageId: "p1", spaceId: "s1", in: onA.unsentChanges))
+            #expect(await session.unsentTitle(pageId: "p1") == "Neu")
+            // One that can't be taken over holds up nothing that waits.
+            try await onA.unsentChanges.writeJSON(Data("[]".utf8), key: CacheKey.heldInput)
+            #expect(await session.sendUnsentTitles().spaces == ["s1"])
             await removeCaches()
         }
 

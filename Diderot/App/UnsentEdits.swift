@@ -54,9 +54,19 @@ final class UnsentEdits {
         return task
     }
 
+    /// What an earlier run of the app held waits for the server from here on (`UnsentStore.takeOverHeld`): before anything
+    /// kept is read, and before something newer is kept, which it would replace later. If it fails (full disk), what waits
+    /// already still goes out.
+    static func takeOverHeld(in store: UnsentStore) async {
+        do { try await store.takeOverHeld() } catch {
+            AppLog.session.error("Held text not taken over: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// Keeps a page title for `sendTitles`. False if it couldn't be kept (the kept titles can't be read, or not written):
     /// then nothing may promise it a later try.
     static func keepTitle(_ title: String, pageId: String, spaceId: String?, in store: UnsentStore) async -> Bool {
+        await takeOverHeld(in: store)
         do {
             // In one step: a title kept or sent meanwhile (another window) isn't lost.
             try await store.update([String: UnsentTitle].self, key: CacheKey.unsentTitles, initial: [:]) {
@@ -71,7 +81,7 @@ final class UnsentEdits {
 
     /// The page's kept title, if it still waits for the server.
     static func title(pageId: String, in store: UnsentStore) async -> String? {
-        try? await store.takeOverHeld()
+        await takeOverHeld(in: store)
         return (try? await store.read([String: UnsentTitle].self, key: CacheKey.unsentTitles))?[pageId]?.title
     }
 
@@ -96,9 +106,9 @@ final class UnsentEdits {
             isSendingTitles = false
             Self.resume(&waitingForTitles)
         }
+        await Self.takeOverHeld(in: store)
         let titles: [String: UnsentTitle]
         do {
-            try await store.takeOverHeld()
             titles = try await store.read([String: UnsentTitle].self, key: CacheKey.unsentTitles) ?? [:]
         } catch {
             AppLog.session.error("Kept titles unreadable: \(error.localizedDescription, privacy: .public)")
@@ -137,9 +147,9 @@ final class UnsentEdits {
             isSendingCells = false
             Self.resume(&waitingForCells)
         }
+        await Self.takeOverHeld(in: store)
         let cells: [String: UnsentCell]
         do {
-            try await store.takeOverHeld()
             cells = try await store.read([String: UnsentCell].self, key: CacheKey.unsentCells) ?? [:]
         } catch {
             AppLog.session.error("Kept fields unreadable: \(error.localizedDescription, privacy: .public)")

@@ -1021,6 +1021,7 @@ final class BaseModel {
         let held = heldInput(rowId: input.rowId, propertyId: input.propertyId)
         let cell = UnsentCell(basePageId: pageId, rowId: input.rowId, propertyId: input.propertyId, value: value, typed: input.text,
                               propertyName: base?.property(id: input.propertyId)?.name ?? "", id: input.id)
+        await UnsentEdits.takeOverHeld(in: store)
         do {
             try await store.update([String: UnsentCell].self, key: CacheKey.unsentCells, initial: [:]) { $0[cell.key] = cell }
             // Before it is sent: held on, the app's next run could send it once more, over what others changed since.
@@ -1074,8 +1075,8 @@ final class BaseModel {
     /// The fields the device keeps for the server, of every database; nil when they can't be read.
     private func keptCells() async -> [String: UnsentCell]? {
         guard let store = owner?.unsentChanges else { return nil }
+        await UnsentEdits.takeOverHeld(in: store)
         do {
-            try await store.takeOverHeld()
             return try await store.read([String: UnsentCell].self, key: CacheKey.unsentCells) ?? [:]
         } catch {
             AppLog.ui.error("Kept fields unreadable: \(error.localizedDescription, privacy: .public)")
