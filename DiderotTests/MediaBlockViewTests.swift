@@ -225,7 +225,8 @@ struct MediaBlockViewTests {
         let window = try show(model)
         defer { window.isHidden = true }
         #expect(await until { labels(in: window).contains("Alpha") })
-        #expect(await tap("Two", in: window) { labels(in: window).contains("Beta") })
+        // The model learns the choice just after the view shows it.
+        #expect(await tap("Two", in: window) { labels(in: window).contains("Beta") && !model.shownTabs.isEmpty })
 
         window.rootViewController = UIHostingController(rootView: DocumentBody(model: model))
         #expect(await until { labels(in: window).contains { ["Alpha", "Beta"].contains($0) } })
