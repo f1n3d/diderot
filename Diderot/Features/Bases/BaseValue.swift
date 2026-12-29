@@ -135,6 +135,13 @@ enum BaseValue {
         onDocmost098 || current?.isLegacy == false
     }
 
+    /// The date a new start goes into: the server's, as someone may have changed its end since the one `shown` loaded. With
+    /// time only while it starts as shown: the pick is read against that start (another time that day moves the end along).
+    static func dateToStart(server: BaseDateCell?, shown: BaseDateCell, kind: BaseDateKind) -> BaseDateCell {
+        guard let server, kind == .date || server.start == shown.start else { return shown }
+        return server
+    }
+
     /// The cell after the picker set `picked` (`BaseDateEditor`). In the new form the start is the picked day, or with
     /// time the picked moment; a range keeps its end while that comes after the new start, and moves with the start when
     /// only its time changed (the web's `pickDay` and `setTimeOfDay`). Older servers store the picked day as a string at
@@ -173,6 +180,17 @@ enum BaseValue {
         }
         let end: BaseDateCell.Part = kind == .datetime ? .instant(picked) : .day(day)
         return BaseDateCell(start: start, end: end).value(asObject: true)
+    }
+
+    /// `end` in the date the server has, for a pick made on the one `shown`. If theirs starts after the end picked by now,
+    /// or holds another kind of date, the pick would become a new start or vanish: then it counts as it showed.
+    static func end(_ picked: Date, kind: BaseDateKind, server: BaseDateCell?, shown: BaseDateCell, timeZone: TimeZone = .current) -> JSONValue {
+        let asShown = end(picked, kind: kind, of: shown, timeZone: timeZone)
+        guard let server, let seen = BaseDateCell(asShown) else { return asShown }
+        let value = end(picked, kind: kind, of: server, timeZone: timeZone)
+        // Before the start shown, the pick is a new start on the screen too.
+        let isEnd = seen.start.day(in: timeZone) == shown.start.day(in: timeZone)
+        return isEnd && BaseDateCell(value)?.end != seen.end ? asShown : value
     }
 
     /// The cell once "End Date" is turned on or off (Docmost 0.98), nil where nothing changes: off ends a range; on gives

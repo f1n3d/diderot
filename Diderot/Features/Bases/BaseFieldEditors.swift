@@ -346,19 +346,23 @@ struct BaseDateEditor: View {
         if let cell = BaseDateCell(stored) {
             let asObject = BaseValue.writesDateObject(onDocmost098: model.hasDocmost098Features, replacing: cell)
             let withTime = kind == .datetime && asObject
+            let kind = kind, onDocmost098 = model.hasDocmost098Features
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     DatePicker("Date", selection: Binding {
                         BaseValue.pickerDate(cell, withTime: withTime)
                     } set: { picked in
-                        save(BaseValue.date(picked, kind: kind, replacing: cell, onDocmost098: model.hasDocmost098Features))
+                        change {
+                            BaseValue.date(picked, kind: kind, replacing: BaseValue.dateToStart(server: $0, shown: cell, kind: kind),
+                                           onDocmost098: onDocmost098)
+                        }
                     }, displayedComponents: withTime ? [.date, .hourAndMinute] : .date)
                         .labelsHidden()
                         .accessibilityIdentifier("base-date-\(property.id)")
                     Spacer(minLength: 0)
                     Button {
                         addingEnd = false
-                        save(nil)
+                        Task { await model.setCell(rowId: rowId, propertyId: property.id, to: nil) }
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
@@ -371,7 +375,7 @@ struct BaseDateEditor: View {
                     let showsEnd = cell.end != nil || addingEnd
                     Toggle("End Date", isOn: Binding { showsEnd } set: { on in
                         addingEnd = on
-                        if let value = BaseValue.endShown(on, kind: kind, of: cell) { save(value) }
+                        change { BaseValue.endShown(on, kind: kind, of: $0 ?? cell) }
                     })
                     .font(.subheadline)
                     .accessibilityIdentifier("base-date-end-toggle-\(property.id)")
@@ -379,7 +383,7 @@ struct BaseDateEditor: View {
                         DatePicker("End", selection: Binding {
                             BaseValue.pickerDate(BaseDateCell(start: cell.end ?? cell.start), withTime: withTime)
                         } set: { picked in
-                            save(BaseValue.end(picked, kind: kind, of: cell))
+                            change { BaseValue.end(picked, kind: kind, server: $0, shown: cell) }
                         }, displayedComponents: withTime ? [.date, .hourAndMinute] : .date)
                             .font(.subheadline)
                             .accessibilityIdentifier("base-date-end-\(property.id)")
@@ -388,15 +392,21 @@ struct BaseDateEditor: View {
             }
         } else {
             Button("Add Date", systemImage: "calendar.badge.plus") {
-                save(BaseValue.today(kind: kind, onDocmost098: model.hasDocmost098Features))
+                let today = BaseValue.today(kind: kind, onDocmost098: model.hasDocmost098Features)
+                change { current in
+                    // Someone else added one meanwhile. Not `current == nil ? today : nil`: see `BaseValue.endShown`.
+                    if current != nil { return nil }
+                    return today
+                }
             }
             .buttonStyle(.borderless)
             .accessibilityIdentifier("base-add-date-\(property.id)")
         }
     }
 
-    private func save(_ value: JSONValue?) {
-        Task { await model.setCell(rowId: rowId, propertyId: property.id, to: value) }
+    /// `value`: the cell's new date from the one the server has, nil where nothing changes.
+    private func change(_ value: @escaping @MainActor @Sendable (BaseDateCell?) -> JSONValue?) {
+        Task { await model.changeDate(rowId: rowId, propertyId: property.id, value) }
     }
 }
 
