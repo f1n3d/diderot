@@ -269,7 +269,7 @@ struct BaseDateTests {
     @Test func newStartKeepsTheServersEnd() throws {
         func start(_ picked: String, _ kind: BaseDateKind, on shown: JSONValue, server: JSONValue?) throws -> JSONValue {
             let shown = try #require(BaseDateCell(shown))
-            let current = BaseValue.dateToStart(server: BaseDateCell(server), shown: shown, kind: kind)
+            let current = BaseValue.dateToStart(server: BaseDateCell(server), shown: shown, kind: kind, timeZone: berlin)
             return BaseValue.date(try instant(picked), kind: kind, replacing: current, onDocmost098: true, timeZone: berlin)
         }
         #expect(try start("2026-10-02T10:00:00.000Z", .date, on: ["start": "2026-10-03"], server: ["start": "2026-10-03", "end": "2026-10-09"])
@@ -284,6 +284,10 @@ struct BaseDateTests {
         #expect(try start("2026-10-01T10:30:00.000Z", .datetime, on: shown,
                           server: ["start": "2026-10-01T10:00:00.000Z", "end": "2026-10-01T15:00:00.000Z"])
                 == ["start": "2026-10-01T10:30:00.000Z", "end": "2026-10-01T15:30:00.000Z"])
+        // They changed its time that day too.
+        #expect(try start("2026-10-01T12:00:00.000Z", .datetime, on: ["start": "2026-10-01T10:00:00.000Z"],
+                          server: ["start": "2026-10-01T12:00:00.000Z", "end": "2026-10-03T17:00:00.000Z"])
+                == ["start": "2026-10-01T12:00:00.000Z", "end": "2026-10-03T17:00:00.000Z"])
         #expect(try start("2026-10-01T12:00:00.000Z", .datetime, on: shown,
                           server: ["start": "2026-10-05T10:00:00.000Z", "end": "2026-10-05T11:00:00.000Z"])
                 == ["start": "2026-10-01T12:00:00.000Z", "end": "2026-10-01T13:00:00.000Z"])
@@ -304,6 +308,9 @@ struct BaseDateTests {
         // Before the start shown it is a new start, with the end the server has.
         #expect(try end("2026-09-28T10:00:00.000Z", .date, on: shown, server: ["start": "2026-10-01", "end": "2026-10-12"])
                 == ["start": "2026-09-28", "end": "2026-10-12"])
+        // They moved the range before that: still the new start.
+        #expect(try end("2026-09-28T10:00:00.000Z", .date, on: shown, server: ["start": "2026-09-20", "end": "2026-09-25"])
+                == ["start": "2026-09-28", "end": "2026-10-03"])
         // Days on the server by now, times shown.
         #expect(try end("2026-10-05T10:00:00.000Z", .datetime, on: ["start": "2026-10-01T10:00:00.000Z"], server: shown)
                 == ["start": "2026-10-01T10:00:00.000Z", "end": "2026-10-05T10:00:00.000Z"])
