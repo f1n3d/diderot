@@ -59,6 +59,11 @@ enum UnsentChanges {
             : String(localized: "Changes to “\(title)” may be lost: they couldn't be kept on this device.")
     }
 
+    /// The app's notice when they were kept as their page closed: only the page's engine sends them, once it opens again.
+    static func waitsNotice(title: String) -> String {
+        String(localized: "Not sent yet: changes to “\(title)” go to the server once you open the page again.")
+    }
+
     /// A full disk (or quota), the likely reason. The messages above say it in words: Foundation's own names the store's
     /// file ("…-3f2a9c.bin").
     static func isOutOfSpace(_ error: any Error) -> Bool {

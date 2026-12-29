@@ -1988,6 +1988,60 @@ struct DocumentModelTests {
         #expect(model.unsentNotKept == nil)
     }
 
+    /// Unsent changes kept as their page is left tell the whole app, naming the page: they go out only once it is open
+    /// again, and someone who wrote on without network took them for sent.
+    @Test(.timeLimit(.minutes(1))) func unsentChangesKeptOnLeavingTellTheApp() async throws {
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p","title":"Projektplan"}"#.utf8))
+        let model = DocumentModel(page: page, initialDocument: nil, engine: engine, readOnlyReason: nil)
+        engine.sendDocument()
+        var notices: [String] = []
+        model.dependencies.postAppNotice = { notices.append($0) }
+        engine.unconfirmedChanges = 1
+        model.leave()
+        await until { engine.lifecycle.contains("close") }
+        let title = "Projektplan"
+        #expect(notices == [String(localized: "Not sent yet: changes to “\(title)” go to the server once you open the page again.")])
+    }
+
+    /// No such notice where it would be wrong: nothing waits, the page closes for another reason or is back at once,
+    /// nobody could type yet (a connect counts as a change), or opening the page again wouldn't send them.
+    @Test(.timeLimit(.minutes(1))) func otherClosesDontTellOfKeptChanges() async throws {
+        let cases: [(String, (DocumentModel, FakeDocumentEngine) -> Void)] = [
+            ("confirmed", { model, engine in
+                engine.sendDocument()
+                engine.unconfirmedChanges = 0
+                model.leave()
+            }),
+            ("closed, not left", { model, engine in
+                engine.sendDocument()
+                model.suspend()
+            }),
+            ("back at once", { model, engine in
+                engine.sendDocument()
+                model.leave()
+                model.resume()
+            }),
+            ("before the first document", { model, _ in model.leave() }),
+            ("write access lost", { model, engine in
+                engine.sendDocument()
+                engine.onFailure?(.readOnly)
+                model.leave()
+            }),
+        ]
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
+        for (name, closes) in cases {
+            let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
+            let model = DocumentModel(page: page, initialDocument: nil, engine: engine, readOnlyReason: nil)
+            var notices: [String] = []
+            model.dependencies.postAppNotice = { notices.append($0) }
+            engine.unconfirmedChanges = 1
+            closes(model, engine)
+            await until { engine.lifecycle.contains("close") }
+            #expect(notices.isEmpty, "\(name)")
+        }
+    }
+
     /// A full disk is said in words, also behind another error; other failures get the general sentence. Foundation's
     /// own message names the store's file.
     @Test func fullStorageIsSaidInWords() {
@@ -3411,10 +3465,11 @@ struct DocumentModelTests {
     }
 
     /// An upload's error goes to the whole app, where it shows also once the page has closed: it went to the page's toast,
-    /// which closed with it.
+    /// which closed with it. Changes that wait for the page don't take its place: the app shows one notice at a time.
     @Test(.timeLimit(.minutes(1))) func uploadErrorIsToldAppWide() async throws {
         let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
         let model = try Self.model(engine)
+        engine.unconfirmedChanges = 1
         var notices: [String] = []
         model.dependencies.postAppNotice = { notices.append($0) }
         let uploads = HeldUploads(model)

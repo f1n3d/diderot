@@ -73,6 +73,9 @@ final class EngineConnection {
     @ObservationIgnored private var pendingCloses = 0
     /// The page left while uploads ran (`leave`): the last one to end closes the engine.
     @ObservationIgnored private var suspendsAfterUploads = false
+    /// The page left while live (`leave`): what its closing engine keeps waits on the device until the page opens again,
+    /// which the whole app says (`unsentChangesKept`).
+    @ObservationIgnored private var tellsOfKept = false
     /// The engine was opened again after an error (`EngineFailure.engineError`); another one leaves the page read-only.
     @ObservationIgnored private var restartedAfterError = false
 
@@ -103,6 +106,8 @@ final class EngineConnection {
         // its document); the unsent changes' save needs only the engine.
         let owner = self.owner
         suspendsAfterUploads = false
+        // Back on the page, its reopened engine sends what the close still on its way keeps.
+        tellsOfKept = false
         let previous = engineStep, lastClose = pageKey.flatMap { Self.closes[$0] }
         engineStep = Task {
             await previous?.value
@@ -132,6 +137,9 @@ final class EngineConnection {
     /// the engine stays open until the last one is in; otherwise as `suspend`.
     func leave() {
         guard uploads > 0 else {
+            // Not before the engine's first document, when the connect alone counts as a change, nor without write access:
+            // opening the page again wouldn't send them. Nor after uploads (below): it would cover their errors.
+            if isLive, readOnlyReason != .noPermission { tellsOfKept = true }
             suspend()
             return
         }
@@ -238,10 +246,14 @@ final class EngineConnection {
     }
 
     /// A save of the unsent changes ended (`DocumentEngine.onUnsentChangesKept`). The page on screen says so in its
-    /// banner until a save keeps them; one that left (its engine closing) tells the whole app, as it shows nothing more.
+    /// banner until a save keeps them; one that left (its engine closing) tells the whole app, as it shows nothing more,
+    /// also that kept ones wait for the page: nothing said so, and they seemed sent.
     private func unsentChangesKept(_ error: (any Error)?) {
         guard let error else {
             unsentNotKept = nil
+            if tellsOfKept, lifecycle == .closing {
+                owner?.dependencies.postAppNotice?(UnsentChanges.waitsNotice(title: noticeTitle))
+            }
             return
         }
         if lifecycle == .closing || lifecycle == .closed {
