@@ -111,87 +111,59 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
-        /// Fields still being typed in as the app leaves the front, where the app switcher can end it: kept at once, with
-        /// their text left alone. A half-typed number lost its comma there and a new line vanished, and a text went only
-        /// once the app was in the background.
-        @Test(.timeLimit(.minutes(1))) func fieldsBeingTypedInAreKeptAsTheAppLeavesTheFront() async throws {
+        /// A field still being typed in as the app leaves the front, where the app switcher can end it, is on the device,
+        /// and only there; back, it is the field's again, and from the background it goes out. Not one that is emptied or
+        /// isn't a value yet. The text was only kept once the app was in the background.
+        @Test(.timeLimit(.minutes(1))) func aFieldBeingTypedInIsKeptAsTheAppLeavesTheFront() async throws {
             let (model, session) = try await editableBase()
             defer { UnsentChanges.removeAll(server: a) }
-            let fields = TypedFields()
+            let field = TypedField()
             let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
-            window.rootViewController = UIHostingController(rootView: TypedFieldsView(fields: fields, model: model))
+            window.rootViewController = UIHostingController(rootView: TypedFieldView(field: field, model: model))
             window.isHidden = false
             defer { window.isHidden = true }
-            window.layoutIfNeeded()
-            fields.text.text = "Zeile 1\n"
-            fields.number.text = "-"
-            StubURLProtocol.offline.withLock { $0 = true }
-
-            fields.phase = .inactive
-            var kept: [String] = []
-            for _ in 0..<200 where kept.isEmpty {
-                kept = try await keptCells(session).map(\.typed)
-                try await Task.sleep(for: .milliseconds(10))
+            func turn(_ phase: ScenePhase) {
+                window.layoutIfNeeded()
+                field.phase = phase
+                window.layoutIfNeeded()
             }
-            #expect(kept == ["Zeile 1\n"], "the lone minus isn't a value yet")
-            #expect(await until { model.unsavedDraft(rowId: "r1", propertyId: "p1") != nil }, "the save has failed")
-            #expect(fields.text.text == "Zeile 1\n")
-            #expect(fields.number.text == "-")
-            #expect(model.toast != String(localized: "Not a number"))
+            func updates() -> Int { StubURLProtocol.requests.withLock { $0 }.count { $0.contains("rows/update") } }
+            func keeps(_ typed: [String]) async throws -> Bool {
+                for _ in 0..<200 {
+                    if try await keptCells(session).map(\.typed) == typed { return true }
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                return false
+            }
+            StubURLProtocol.requests.withLock { $0 = [] }
+            turn(.active)
 
-            // Online again, the same text saved: it comes back trimmed, and the new line stays while the cursor is there.
+            field.draft.text = "Zeile 1\n"
+            turn(.inactive)
+            #expect(try await keeps(["Zeile 1\n"]))
+            #expect(await session.sendUnsentCells().isEmpty && updates() == 0, "half typed, it stays off the server")
+            turn(.active)
+            #expect(try await keeps([]))
+            #expect(field.draft.text == "Zeile 1\n" && updates() == 0)
+
+            for text in ["", "-"] {
+                field.draft.text = text
+                turn(.inactive)
+                try await Task.sleep(for: .milliseconds(50))
+                #expect(try await keptCells(session).isEmpty, "“\(text)” is kept")
+                turn(.active)
+            }
+
+            field.draft.text = "Zeile 2"
+            turn(.inactive)
+            #expect(try await keeps(["Zeile 2"]))
+            StubURLProtocol.offline.withLock { $0 = true }
+            turn(.background)
+            #expect(await until { model.unsavedDraft(rowId: "r1", propertyId: "p1") == "Zeile 2" }, "the save has failed")
             StubURLProtocol.offline.withLock { $0 = false }
-            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "Zeile 1\nZeile 2"}}}"# }
-            fields.phase = .active
-            fields.text.text = "Zeile 1\nZeile 2\n"
-            window.layoutIfNeeded()
-            fields.phase = .inactive
-            #expect(await until { model.row(id: "r1")?.cells["p1"] == .string("Zeile 1\nZeile 2") })
-            window.layoutIfNeeded()
-            #expect(fields.text.text == "Zeile 1\nZeile 2\n")
-
-            // Emptied to type it anew: not yet.
-            fields.phase = .active
-            fields.text.text = ""
-            window.layoutIfNeeded()
-            fields.phase = .inactive
-            window.layoutIfNeeded()
+            turn(.active)
             try await Task.sleep(for: .milliseconds(50))
-            #expect(fields.text.isTyped && model.row(id: "r1")?.cells["p1"] == .string("Zeile 1\nZeile 2"))
-            StubURLProtocol.body.withLock { $0 = nil }
-            await removeCaches()
-        }
-
-        /// A field typed back to its stored value after a failed save: the text that waited showed again as the cursor left,
-        /// and still went to the server later.
-        @Test(.timeLimit(.minutes(1))) func aFieldTypedBackDropsTheTextThatWaits() async throws {
-            let (model, session) = try await editableBase()
-            defer { UnsentChanges.removeAll(server: a) }
-            let fields = TypedFields()
-            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
-            window.rootViewController = UIHostingController(rootView: TypedFieldsView(fields: fields, model: model))
-            window.isHidden = false
-            defer { window.isHidden = true }
-            window.layoutIfNeeded()
-            let stored = fields.text.original
-            fields.text.text = "Neu"
-            StubURLProtocol.offline.withLock { $0 = true }
-            fields.phase = .inactive
-            #expect(await until { fields.text.waiting == "Neu" })
-            #expect(try await keptCells(session).map(\.typed) == ["Neu"])
-
-            fields.phase = .active
-            fields.text.text = stored
-            fields.isFocused = false
-            window.layoutIfNeeded()
-            var kept = ["Neu"]
-            for _ in 0..<200 where !kept.isEmpty {
-                try await Task.sleep(for: .milliseconds(10))
-                kept = try await keptCells(session).map(\.typed)
-            }
-            #expect(kept.isEmpty)
-            #expect(fields.text.text == stored)
-            StubURLProtocol.offline.withLock { $0 = false }
+            #expect(try await keptCells(session).map(\.typed) == ["Zeile 2"], "it still waits for the server")
             await removeCaches()
         }
 
@@ -1419,28 +1391,23 @@ extension AppSessionRaceTests {
     }
 }
 
-/// Two fields being typed in, a long text and one that takes no "-", for the tests of fields being typed in.
+/// A field being typed in, which takes no "-", for `aFieldBeingTypedInIsKeptAsTheAppLeavesTheFront`.
 @Observable
-private final class TypedFields {
-    var text = BaseDraft()
-    var number = BaseDraft()
+private final class TypedField {
+    var draft = BaseDraft()
     var phase = ScenePhase.active
-    var isFocused = true
 }
 
-private struct TypedFieldsView: View {
-    @Bindable var fields: TypedFields
+private struct TypedFieldView: View {
+    @Bindable var field: TypedField
     let model: BaseModel
 
     var body: some View {
-        let cells = model.row(id: "r1")?.cells
-        VStack {
-            Color.clear.baseDraft($fields.text, focused: fields.isFocused, stored: cells?["p1"]?.stringValue ?? "", model: model,
-                                  rowId: "r1", propertyId: "p1") { .value(BaseValue.longText($0)) }
-            Color.clear.baseDraft($fields.number, focused: true, stored: "", model: model, rowId: "r1", propertyId: "p2") {
-                $0 == "-" ? .invalid(String(localized: "Not a number")) : .value(BaseValue.text($0))
+        Color.clear
+            .baseDraft($field.draft, focused: true, stored: model.row(id: "r1")?.cells["p1"]?.stringValue ?? "", model: model,
+                       rowId: "r1", propertyId: "p1") {
+                $0 == "-" ? .invalid(String(localized: "Not a number")) : .value(BaseValue.longText($0))
             }
-        }
-        .environment(\.scenePhase, fields.phase)
+            .environment(\.scenePhase, field.phase)
     }
 }

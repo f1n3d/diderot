@@ -147,10 +147,4 @@ struct BaseValueTests {
         #expect(BaseValue.personIds(["u1", "u2"]) == ["u1", "u2"])
         #expect(BaseValue.personIds(nil) == [])
     }
-
-    /// Saved as the app leaves the front only once it can be one: the server refuses "foo@", and the text was gone.
-    @Test func halfAnEmailIsNotComplete() {
-        #expect(BaseValue.looksLikeEmail(" a.b@example.org "))
-        for draft in ["foo", "foo@", "foo@bar", "foo@bar.", "@bar.org", "foo@bar.d"] { #expect(!BaseValue.looksLikeEmail(draft), "\(draft)") }
-    }
 }

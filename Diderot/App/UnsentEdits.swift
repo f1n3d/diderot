@@ -35,7 +35,11 @@ final class UnsentEdits {
     private var waitingForCells: [CheckedContinuation<Void, Never>] = []
     /// The fields (`UnsentCell.id`) whose own save is out: kept already, `sendCells` leaves them to it. Sent twice, the
     /// slower request could overwrite a correction that went out after the faster one.
+    /// Also the one still being typed in, kept as the app left the front (`BaseModel.holdInput`).
     var cellsBeingSaved: Set<UUID> = []
+    /// The pages whose title is still being typed, kept as the app left the front (`PageTitleEdit.hold`): `sendTitles`
+    /// leaves it, or half a title would show for everyone as the app is back.
+    var titlesBeingTyped: Set<String> = []
 
     /// Keeps a page title for `sendTitles`. False if it couldn't be kept (the kept titles can't be read, or not written):
     /// then nothing may promise it a later try.
@@ -88,7 +92,8 @@ final class UnsentEdits {
         var spaces: [String] = [], dropped: [DroppedChange] = []
         for (pageId, kept) in titles {
             // A newer title saved meanwhile replaced or dropped this one.
-            guard (try? await store.read([String: UnsentTitle].self, key: CacheKey.unsentTitles))?[pageId]?.title == kept.title
+            guard !titlesBeingTyped.contains(pageId),
+                  (try? await store.read([String: UnsentTitle].self, key: CacheKey.unsentTitles))?[pageId]?.title == kept.title
             else { continue }
             do {
                 try await send(pageId, kept.title)
@@ -128,8 +133,8 @@ final class UnsentEdits {
         var dropped: [DroppedChange] = []
         for (key, kept) in cells {
             // A newer input saved or kept meanwhile replaced or dropped this one.
-            guard (try? await store.read([String: UnsentCell].self, key: CacheKey.unsentCells))?[key] == kept,
-                  kept.id.map(cellsBeingSaved.contains) != true
+            guard kept.id.map(cellsBeingSaved.contains) != true,
+                  (try? await store.read([String: UnsentCell].self, key: CacheKey.unsentCells))?[key] == kept
             else { continue }
             do {
                 try await send(kept)

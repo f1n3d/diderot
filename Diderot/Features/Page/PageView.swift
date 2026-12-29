@@ -435,12 +435,13 @@ struct PageView: View {
             // A page paused for its verification asks again, as the web does once the browser is back.
             if phase == .active, isOnScreen, model?.readOnlyReason == .verificationUnavailable { Task { await load(force: true) } }
             // iOS may end the app in the background, and an app swiped away in the app switcher never gets there: keep
-            // unsent changes as leaving the page would. A title being typed goes too (kept first, see `commitTitle`), also
-            // on a database page: once, as the app leaves the front. Back from the background it could go over a rename
-            // made meanwhile. Not one emptied to type it anew.
+            // unsent changes as leaving the page would. A title being typed is kept too, and goes to the server from the
+            // background, also on a database page.
+            if let page = state.value, let pageSession, phase == .active {
+                Task { await titleEdit.dropHeld(page, in: pageSession, session: session) }
+            }
             if phase != .active {
-                let typesTitle = titleFocused && !titleEdit.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                let savingTitle = old == .active && typesTitle ? commitTitle() : nil
+                let savingTitle = !titleFocused ? nil : phase == .background ? commitTitle() : old == .active ? holdTitle() : nil
                 BackgroundWork.run("Keep unsent changes") {
                     await model?.saveUnsentChanges()
                     await savingTitle?.value
@@ -1191,6 +1192,11 @@ struct PageView: View {
         guard let page = state.value, let pageSession else { return nil }
         return titleEdit.commit(page, in: pageSession, session: session, changes: changes,
                                 sent: { await load(force: true) }, report: { toast = $0 })
+    }
+
+    private func holdTitle() -> Task<Void, Never>? {
+        guard let page = state.value, let pageSession else { return nil }
+        return titleEdit.hold(page, in: pageSession, session: session)
     }
 
     /// "Get started with" (`GetStartedRow`), as on the web: databases need the `bases` license feature, templates the

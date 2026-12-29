@@ -106,6 +106,8 @@ final class BaseModel {
     /// The drafts the device keeps for the server (`UnsentCell`). One it no longer keeps went to the server meanwhile, or
     /// was dropped for good (`UnsentEdits.sendCells`): it stops showing at the next load, and doesn't go out again.
     @ObservationIgnored private var keptDraftKeys: Set<String> = []
+    /// The input `holdInput` keeps, and the write that does.
+    @ObservationIgnored private var heldInput: (TypedInput, Task<Bool, Never>)?
     /// The sign-in this database was opened with. Its requests and cache stay with it: after a switch or sign-out a
     /// queued write doesn't reach the new server, and a late answer doesn't go into its cache.
     @ObservationIgnored private let owner: ReadySession?
@@ -977,6 +979,28 @@ final class BaseModel {
     }
 
     // MARK: - Kept for the server
+
+    /// Keeps a field's text as the app leaves the front while it is typed in, and no more: an app swiped away in the app
+    /// switcher never gets to the background, where the field is saved, and at its next start the text goes out. Half
+    /// typed, it stays off the server while the person only looks elsewhere (`dropHeldInput`).
+    func holdInput(rowId: String, propertyId: String, value: JSONValue?, typed: String) async {
+        let input = TypedInput(rowId: rowId, propertyId: propertyId, text: typed)
+        session.unsentEdits.cellsBeingSaved.insert(input.id)
+        // It takes the place of an input kept before.
+        keptDraftKeys.remove(input.key)
+        let keeping = Task { await keepUnsent(input, value: value ?? .null) }
+        heldInput = (input, keeping)
+        _ = await keeping.value
+    }
+
+    /// The person is back and types on: the field saves its text itself.
+    func dropHeldInput() async {
+        guard let (input, keeping) = heldInput else { return }
+        heldInput = nil
+        _ = await keeping.value
+        await forgetUnsent(rowId: input.rowId, propertyId: input.propertyId, id: input.id)
+        session.unsentEdits.cellsBeingSaved.remove(input.id)
+    }
 
     /// The field shows a failed save's text (`unsavedDrafts`), which waits on the device: it goes once the server can be
     /// reached. Not if a newer input replaced it.

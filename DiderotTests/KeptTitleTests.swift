@@ -137,6 +137,46 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A title still being typed as the app leaves the front, where the app switcher can end it, is on the device, and
+        /// only there: half typed, it would show for everyone after a look at the notifications. Back, it is the field's
+        /// again; from the background it goes out. An emptied one isn't kept.
+        @Test(.timeLimit(.minutes(1))) func aTitleBeingTypedIsKeptAsTheAppLeavesTheFront() async throws {
+            let session = try await sessionOnA()
+            defer { UnsentChanges.removeAll(server: a) }
+            let onA = try #require(session.ready)
+            let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id": "p1", "title": "Alt", "spaceId": "s1"}"#.utf8))
+            let edit = PageTitleEdit()
+            edit.show(page, typing: false)
+            func updates() -> Int { StubURLProtocol.requests.withLock { $0 }.count { $0.contains("pages/update") } }
+            StubURLProtocol.requests.withLock { $0 = [] }
+
+            edit.text = "Pro"
+            await edit.hold(page, in: onA, session: session)?.value
+            #expect(await session.unsentTitle(pageId: "p1") == "Pro")
+            #expect(await session.sendUnsentTitles().spaces.isEmpty && updates() == 0, "half typed, it stays off the server")
+            await edit.dropHeld(page, in: onA, session: session)
+            #expect(await session.unsentTitle(pageId: "p1") == nil)
+            #expect(edit.text == "Pro" && edit.isTyped)
+
+            for text in ["", " ", "Alt "] {
+                edit.text = text
+                #expect(edit.hold(page, in: onA, session: session) == nil, "“\(text)” is kept")
+            }
+
+            // On to the background: saved, and no longer dropped on the return.
+            edit.text = "Projekt"
+            await edit.hold(page, in: onA, session: session)?.value
+            StubURLProtocol.offline.withLock { $0 = true }
+            await edit.commit(page, in: onA, session: session, changes: ContentChanges(), sent: {}, report: { _ in })?.value
+            StubURLProtocol.offline.withLock { $0 = false }
+            await edit.dropHeld(page, in: onA, session: session)
+            #expect(await session.unsentTitle(pageId: "p1") == "Projekt")
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "p1", "title": "Projekt"}}"# }
+            defer { StubURLProtocol.body.withLock { $0 = nil } }
+            #expect(await session.sendUnsentTitles().spaces == ["s1"])
+            await removeCaches()
+        }
+
         /// A title saved while an older one is still on its way goes after it, and the older one's late answer changes
         /// nothing: both went at once, and the older one failing after the newer had gone out marked the older as not sent,
         /// so the field brought it back and the next focus loss sent it over the newer.
