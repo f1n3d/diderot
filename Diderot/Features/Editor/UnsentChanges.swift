@@ -5,7 +5,7 @@ import DocmostKit
 /// Changes a page's engine had made that the server hadn't confirmed when the page closed or the app went to the
 /// background (`CacheKey.unsentChanges`), and the document they make, shown offline (`CacheKey.unsentDocument`); page
 /// titles (`UnsentTitle`) and database fields (`UnsentCell`) whose save didn't reach the server, and the note being
-/// written in "Append Note" (`NoteDraft`). Per
+/// written in "Append Note" and a page's comment being written (`NoteDraft`). Per
 /// server and user, outside the offline cache: clearing or pruning that, iOS purging caches, signing out and another
 /// user's sign-in keep them; removing the server from the app deletes them. Not in backups, like the cache.
 enum UnsentChanges {
@@ -57,6 +57,11 @@ enum UnsentChanges {
         isOutOfSpace(error)
             ? String(localized: "Changes to “\(title)” may be lost: this device's storage is full.")
             : String(localized: "Changes to “\(title)” may be lost: they couldn't be kept on this device.")
+    }
+
+    /// The app's notice when they were kept as their page closed: only the page's engine sends them, once it opens again.
+    static func waitsNotice(title: String) -> String {
+        String(localized: "Not sent yet: changes to “\(title)” go to the server once you open the page again.")
     }
 
     /// A full disk (or quota), the likely reason. The messages above say it in words: Foundation's own names the store's

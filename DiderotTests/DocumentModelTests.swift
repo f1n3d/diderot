@@ -1319,6 +1319,87 @@ struct DocumentModelTests {
         #expect(model.notice == nil)
     }
 
+    /// A letter typed while an undo is on its way: its save starts from the line before the letter, so the engine puts the
+    /// letter onto the undone line. The save named the line with the letter as its base, and the letter was gone.
+    @Test func aLetterTypedDuringAnUndoStays() async throws {
+        func line(_ text: String) -> PMNode {
+            PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: text)])
+        }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line("Eins zwei")]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line("Eins zwei")), node: line("Eins zwei"))
+        engine.whileReading = {
+            engine.whileReading = nil
+            engine.document = PMNode(type: "doc", content: [line("Eins")])
+            model.activeText.append(AttributedString("!"))
+            model.activeTextChanged()
+        }
+
+        await model.undo()
+        await model.flush()
+
+        #expect(engine.saved.last?.plainText == "Eins zwei!")
+        #expect(engine.bases.last??.plainText == "Eins zwei")
+    }
+
+    /// Also in a line with a link: the engine's has a `rel` the app's leaves out, which is no change of the line.
+    @Test func aLetterTypedDuringAnUndoStaysBehindALink() async throws {
+        func line(_ text: String, rel: Bool) -> PMNode {
+            let link = PMMark(type: "link", attrs: rel ? ["href": "https://a.example", "rel": "noopener"] : ["href": "https://a.example"])
+            return PMNode(type: "paragraph", attrs: ["id": "a"], content: [
+                PMNode(type: "text", marks: [link], text: "Link"), PMNode(type: "text", text: text),
+            ])
+        }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line(" eins zwei", rel: false)]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line(" eins zwei", rel: false)), node: line(" eins zwei", rel: false))
+        engine.whileReading = {
+            engine.whileReading = nil
+            engine.document = PMNode(type: "doc", content: [line(" eins", rel: true)])
+            model.activeText.insert(AttributedString("!"), at: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 5))
+            model.activeTextChanged()
+        }
+
+        await model.undo()
+        await model.flush()
+
+        #expect(engine.saved.last?.plainText == "Link !eins zwei")
+        #expect(engine.bases.last??.plainText == "Link eins zwei")
+    }
+
+    /// Where the engine can't put the input onto the undone block, it would take the typed line whole and the undo back: the
+    /// block changed its type or the very text typed in, or, without an id, another one may be in its place. There the
+    /// undo counts: the save names the line with the letter as its base, so the engine changes nothing.
+    @Test func anUndoStaysWhereTheInputDoesntFitIt() async throws {
+        func block(_ type: String, _ text: String, id: String? = "a", bold: Bool = false) -> PMNode {
+            PMNode(type: type, attrs: id.map { ["id": .string($0)] },
+                   content: [PMNode(type: "text", marks: bold ? [PMMark(type: "bold")] : nil, text: text)])
+        }
+        let cases = [
+            ("type", block("heading", "Eins zwei"), block("paragraph", "Eins zwei")),
+            ("same text", block("paragraph", "Eins zwei drei"), block("paragraph", "Eins drei")),
+            ("same marks", block("paragraph", "Eins zwei drei", bold: true), block("paragraph", "Eins zwei drei")),
+            ("no id", block("codeBlock", "Eins zwei drei", id: nil), block("codeBlock", "Null", id: nil)),
+        ]
+        for (name, before, undone) in cases {
+            let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [before]))
+            let model = try Self.model(engine)
+            model.activate(NodeRef(path: [0], node: before), node: before)
+            engine.whileReading = {
+                engine.whileReading = nil
+                engine.document = PMNode(type: "doc", content: [undone])
+                let index = model.activeText.characters.index(model.activeText.startIndex, offsetBy: 7)
+                model.activeText.insert(AttributedString("!", attributes: model.activeText.runs.first?.attributes ?? .init()), at: index)
+                if before.type == "codeBlock" { model.activeCodeChanged() } else { model.activeTextChanged() }
+            }
+
+            await model.undo()
+            await model.flush()
+
+            #expect(engine.saved.last?.children == engine.bases.last??.children, "\(name)")
+        }
+    }
+
     /// Checking a task reaches a task item only (by path alone it set `checked` on whatever block a collaborator moved
     /// there), and a refusal is said; it used to go unanswered.
     @Test func refusedTaskCheckSaysSo() async throws {
@@ -2034,6 +2115,133 @@ struct DocumentModelTests {
         let title = "Projektplan"
         #expect(notices == [String(localized: "Changes to “\(title)” may be lost: this device's storage is full.")])
         #expect(model.unsentNotKept == nil)
+    }
+
+    /// Unsent changes kept as their page is left tell the whole app once, naming the page by its title then: they go out
+    /// only once it is open again, and someone who wrote on without network took them for sent.
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true]) func unsentChangesKeptOnLeavingTellTheApp(typedJustNow: Bool) async throws {
+        let paragraph = PMNode(type: "paragraph", attrs: ["id": "a"])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [paragraph]))
+        let (model, notices) = try Self.leavable(engine)
+        engine.sendDocument()
+        if typedJustNow {
+            model.activate(NodeRef(path: [0], node: paragraph), node: paragraph)
+            model.activeText.append(AttributedString("Neu"))
+            model.activeTextChanged()
+            engine.unconfirmedChanges = 1
+        } else {
+            engine.unconfirmedChanges = 1
+            engine.sendDocument()
+        }
+        model.leave(title: "Projektplan")
+        await until { engine.lifecycle.contains("close") && !notices.texts.isEmpty }
+        let title = "Projektplan"
+        #expect(notices.texts == [String(localized: "Not sent yet: changes to “\(title)” go to the server once you open the page again.")])
+    }
+
+    /// No such notice where it would be wrong.
+    @Test(.timeLimit(.minutes(1))) func otherClosesDontTellOfKeptChanges() async throws {
+        let cases: [(String, (DocumentModel, FakeDocumentEngine) async throws -> Void)] = [
+            ("confirmed as it closes", { model, engine in
+                engine.unconfirmedChanges = 1
+                engine.sendDocument()
+                engine.unconfirmedChanges = 0
+                model.leave()
+            }),
+            ("closed, not left", { model, engine in
+                engine.unconfirmedChanges = 1
+                engine.sendDocument()
+                model.suspend()
+            }),
+            ("back at once", { model, engine in
+                engine.unconfirmedChanges = 1
+                engine.sendDocument()
+                model.leave()
+                model.resume()
+            }),
+            ("open again elsewhere", { model, engine in
+                engine.unconfirmedChanges = 1
+                engine.sendDocument()
+                model.leave()
+                let next = try DocumentModel(page: model.page, initialDocument: nil, engine: FakeDocumentEngine(document: PMNode(type: "doc")), readOnlyReason: nil)
+                next.dependencies.liveOwner = model.dependencies.liveOwner
+                next.resume()
+                await until { engine.lifecycle.contains("close") }
+            }),
+            ("before the first document", { model, engine in
+                engine.unconfirmedChanges = 1
+                model.leave()
+            }),
+            ("only read since it was back, while it connects again", { model, engine in
+                engine.unconfirmedChanges = 1
+                engine.sendDocument()
+                engine.unconfirmedChanges = 0
+                model.leave()
+                await until { engine.lifecycle.contains("close") && !model.isLive }
+                engine.status = .idle
+                model.resume()
+                await until { engine.lifecycle.contains("open") }
+                engine.sendDocument()
+                engine.unconfirmedChanges = 1
+                model.leave()
+                await until { engine.lifecycle.filter { $0 == "close" }.count == 2 }
+            }),
+            ("only read, while it connects again", { model, engine in
+                engine.sendDocument()
+                engine.unconfirmedChanges = 1
+                model.leave()
+            }),
+            ("write access lost", { model, engine in
+                engine.unconfirmedChanges = 1
+                engine.sendDocument()
+                engine.onFailure?(.readOnly)
+                model.leave()
+            }),
+            ("connection refused", { model, engine in
+                engine.unconfirmedChanges = 1
+                engine.sendDocument()
+                engine.onFailure?(.connectionRefused)
+                model.leave()
+            }),
+            ("a save before the close, which finds them confirmed", { model, engine in
+                engine.unconfirmedChanges = 1
+                engine.sendDocument()
+                engine.holdsNextUnsentSave = true
+                let tells = engine.onUnsentChangesKept
+                engine.onUnsentChangesKept = {
+                    tells?($0)
+                    engine.unconfirmedChanges = 0
+                }
+                Task { await model.saveUnsentChanges() }
+                await until { engine.heldUnsentSave != nil }
+                model.leave()
+                engine.heldUnsentSave?.resume()
+            }),
+        ]
+        for (name, closes) in cases {
+            let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
+            let (model, notices) = try Self.leavable(engine)
+            try await closes(model, engine)
+            await until { engine.lifecycle.contains("close") }
+            // What the close says, it says right after.
+            try await Task.sleep(for: .milliseconds(20))
+            #expect(notices.texts.isEmpty, "\(name)")
+        }
+    }
+
+    /// The whole app's notices, collected.
+    private final class Notices {
+        var texts: [String] = []
+    }
+
+    /// A page of a signed-in user, with what it tells the whole app.
+    private static func leavable(_ engine: FakeDocumentEngine) throws -> (DocumentModel, Notices) {
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p","title":"Alt"}"#.utf8))
+        let model = DocumentModel(page: page, initialDocument: nil, engine: engine, readOnlyReason: nil)
+        let notices = Notices()
+        model.dependencies.liveOwner = LiveDocuments.Owner(server: URL(string: "https://wiki.example.com")!, userId: UUID().uuidString)
+        model.dependencies.postAppNotice = { notices.texts.append($0) }
+        return (model, notices)
     }
 
     /// A full disk is said in words, also behind another error; other failures get the general sentence. Foundation's
@@ -3459,10 +3667,11 @@ struct DocumentModelTests {
     }
 
     /// An upload's error goes to the whole app, where it shows also once the page has closed: it went to the page's toast,
-    /// which closed with it.
+    /// which closed with it. Changes that wait for the page don't take its place: the app shows one notice at a time.
     @Test(.timeLimit(.minutes(1))) func uploadErrorIsToldAppWide() async throws {
         let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]))
         let model = try Self.model(engine)
+        engine.unconfirmedChanges = 1
         var notices: [String] = []
         model.dependencies.postAppNotice = { notices.append($0) }
         let uploads = HeldUploads(model)

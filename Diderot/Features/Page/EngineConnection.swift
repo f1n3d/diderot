@@ -11,6 +11,8 @@ protocol EngineConnectionOwner: AnyObject {
     func connectionSent(_ document: PMNode)
     /// The input still waiting for its save goes in: before the engine closes or keeps the unsent changes.
     func connectionWritesInput() async
+    /// Whether typed input is still on its way to the engine, which counts it as a change once it has it.
+    var connectionHasInput: Bool { get }
     /// Editing ends, its input saved: the page leaves or may no longer be edited.
     func connectionEndsEditing()
     /// The engine ended or stopped: the active block's input it hadn't saved goes in once it is back.
@@ -75,6 +77,16 @@ final class EngineConnection {
     @ObservationIgnored private var pendingCloses = 0
     /// The page left while uploads ran (`leave`): the last one to end closes the engine.
     @ObservationIgnored private var suspendsAfterUploads = false
+    /// Pages left with changes made here (`leave`): what the closing engine keeps waits on the device until the page opens
+    /// again, which the whole app says (`stop`). Shared like `closes`: open again already, there is nothing to say.
+    private static var leftWithChanges: Set<PageKey> = []
+    /// Something was changed here that the server hadn't confirmed a moment later (`documentShown`). Not the engine's count
+    /// alone: each connect's sync counts as a change until the server answers, also on a page only read.
+    @ObservationIgnored private var hasOwnChanges = false
+    /// The engine kept unsent changes, as far as the last save of them says.
+    @ObservationIgnored private var keptUnsent = false
+    /// The title as the page was left: it may have got another one since it opened.
+    @ObservationIgnored private var leftTitle: String?
     /// The engine was opened again after an error (`EngineFailure.engineError`); another one leaves the page read-only.
     @ObservationIgnored private var restartedAfterError = false
     /// The open engine's last document and when it came, for `LiveDocuments` where a failed engine gives none.
@@ -98,7 +110,7 @@ final class EngineConnection {
 
     /// The page's title in the app's notices, which outlive it.
     var noticeTitle: String {
-        page.title.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Untitled")
+        [leftTitle, page.title].compactMap(\.self).first { !$0.isEmpty } ?? String(localized: "Untitled")
     }
 
     /// Opens the engine unless it is open: when the page appears, after `suspend`, and to retry a failed start.
@@ -107,6 +119,9 @@ final class EngineConnection {
         // its document); the unsent changes' save needs only the engine.
         let owner = self.owner
         suspendsAfterUploads = false
+        // Back on the page, its reopened engine sends what the close still on its way keeps.
+        // Opened offline, it has no engine and sends nothing.
+        if engine != nil, let pageKey { Self.leftWithChanges.remove(pageKey) }
         let previous = engineStep, lastClose = pageKey.flatMap { Self.closes[$0] }
         engineStep = Task {
             await previous?.value
@@ -134,8 +149,14 @@ final class EngineConnection {
 
     /// The page left the screen (closed, under a pushed page, tab switch). An upload still running goes into this page, so
     /// the engine stays open until the last one is in; otherwise as `suspend`.
-    func leave() {
+    func leave(title: String? = nil) {
+        leftTitle = title
         guard uploads > 0 else {
+            // Not on a page that is read-only by now: opening it again may not send them. Nor after uploads (below): it
+            // would cover their errors. Also while the engine starts again, after an error offline.
+            if hasOwnChanges || owner?.connectionHasInput == true, readOnlyReason == nil, let pageKey {
+                Self.leftWithChanges.insert(pageKey)
+            }
             suspend()
             return
         }
@@ -195,7 +216,9 @@ final class EngineConnection {
     /// The page showed a document of the engine. Every local change brings one, also those that bypass the page's saves
     /// (inserts, moves, undo), and the engine counts it as unconfirmed before.
     func documentShown() {
-        if let engine, engine.unconfirmedChanges > 0 { scheduleUnsentSave() }
+        guard let engine, engine.unconfirmedChanges > 0 else { return }
+        hasOwnChanges = true
+        scheduleUnsentSave()
     }
 
     /// The page's changes may go out on `hold`'s connect (`DocumentEngine.release`); a later connect holds again.
@@ -235,7 +258,11 @@ final class EngineConnection {
             let previous = engineStep
             engineStep = Task {
                 await previous?.value
-                guard self.isLive, let engine = self.engine, engine.unconfirmedChanges > 0 else { return }
+                guard self.isLive, let engine = self.engine else { return }
+                guard engine.unconfirmedChanges > 0 else {
+                    self.hasOwnChanges = false
+                    return
+                }
                 await engine.saveUnsentChanges()
             }
         }
@@ -246,6 +273,7 @@ final class EngineConnection {
     private func unsentChangesKept(_ error: (any Error)?) {
         guard let error else {
             unsentNotKept = nil
+            keptUnsent = true
             return
         }
         if lifecycle == .closing || lifecycle == .closed {
@@ -335,7 +363,14 @@ final class EngineConnection {
                 LiveDocuments.store(latest, for: page.id, owner: liveOwner, at: date)
             }
             lastSent = nil
+            keptUnsent = false
             await engine.close()
+            hasOwnChanges = keptUnsent
+            // Said nowhere before, they seemed sent. Only here: a save before it doesn't know yet what the close still gets
+            // confirmed.
+            if let key = pageKey, Self.leftWithChanges.remove(key) != nil, keptUnsent {
+                owner?.dependencies.postAppNotice?(UnsentChanges.waitsNotice(title: noticeTitle))
+            }
         }
     }
 }
