@@ -52,6 +52,8 @@ struct TipsView: View {
                 }
             }
         }
+        // With VoiceOver a toast stays, and the same thanks again wouldn't be read out.
+        .onInAppPurchaseStart { _ in toast = nil }
         .onInAppPurchaseCompletion { _, result in toast = await Tips.complete(result) }
         .toast($toast)
         .themedScreen()
