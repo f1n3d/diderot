@@ -1342,6 +1342,31 @@ struct DocumentModelTests {
         #expect(engine.bases.last??.plainText == "Eins zwei")
     }
 
+    /// Also in a line with a link: the engine's has a `rel` the app's leaves out, which is no change of the line.
+    @Test func aLetterTypedDuringAnUndoStaysBehindALink() async throws {
+        func line(_ text: String, rel: Bool) -> PMNode {
+            let link = PMMark(type: "link", attrs: rel ? ["href": "https://a.example", "rel": "noopener"] : ["href": "https://a.example"])
+            return PMNode(type: "paragraph", attrs: ["id": "a"], content: [
+                PMNode(type: "text", marks: [link], text: "Link"), PMNode(type: "text", text: text),
+            ])
+        }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line(" eins zwei", rel: false)]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line(" eins zwei", rel: false)), node: line(" eins zwei", rel: false))
+        engine.whileReading = {
+            engine.whileReading = nil
+            engine.document = PMNode(type: "doc", content: [line(" eins", rel: true)])
+            model.activeText.insert(AttributedString("!"), at: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 5))
+            model.activeTextChanged()
+        }
+
+        await model.undo()
+        await model.flush()
+
+        #expect(engine.saved.last?.plainText == "Link !eins zwei")
+        #expect(engine.bases.last??.plainText == "Link eins zwei")
+    }
+
     /// Where the engine can't put the input onto the undone block, it would take the typed line whole and the undo back: the
     /// block changed its type or the very text typed in, or, without an id, another one may be in its place. There the
     /// undo counts: the save names the line with the letter as its base, so the engine changes nothing.

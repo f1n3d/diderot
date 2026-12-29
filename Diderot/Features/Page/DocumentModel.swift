@@ -3307,15 +3307,15 @@ final class DocumentModel {
               let base = session.base, let local = session.currentNode(),
               let current = engineDocument?.locate(active.ref)?.node, current.type == base.type, local.type == base.type
         else { return false }
-        let mine = Self.changedStretch(of: base, to: local), theirs = Self.changedStretch(of: base, to: current)
+        let mine = changedStretch(of: base, to: local), theirs = changedStretch(of: base, to: current)
         return mine.upperBound <= theirs.lowerBound || theirs.upperBound <= mine.lowerBound
     }
 
-    /// The stretch of `old`'s content that differs in `new`, character by character with its marks; empty at the end
-    /// without a difference.
-    private static func changedStretch(of old: PMNode, to new: PMNode) -> Range<Int> {
+    /// The stretch of `old`'s content that differs in `new`, character by character with its marks, as the editor shows them
+    /// (`looksTheSame`); empty at the end without a difference.
+    private func changedStretch(of old: PMNode, to new: PMNode) -> Range<Int> {
         let units = { (node: PMNode) in
-            node.children.flatMap { child in child.text?.map { PMNode(type: child.type, marks: child.marks, text: String($0)) } ?? [child] }
+            self.shownInlines(node.children).flatMap { child in child.text?.map { PMNode(type: child.type, marks: child.marks, text: String($0)) } ?? [child] }
         }
         let old = units(old), new = units(new), shorter = min(old.count, new.count)
         let prefix = zip(old, new).prefix { $0 == $1 }.count
