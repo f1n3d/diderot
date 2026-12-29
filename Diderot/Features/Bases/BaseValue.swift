@@ -71,7 +71,9 @@ enum BaseValue {
         case let (comma?, point?):
             // The later one is the decimal mark, the other groups thousands.
             let decimal: Character = comma > point ? "," : "."
-            text = text.filter { $0 != (decimal == "," ? "." : ",") }
+            let mark: Character = decimal == "," ? "." : ","
+            guard isGrouped(text[..<max(comma, point)].split(separator: mark, omittingEmptySubsequences: false)) else { return .invalid }
+            text = text.filter { $0 != mark }
             if decimal == "," { text = text.replacingOccurrences(of: ",", with: ".") }
         case let (mark?, nil), let (nil, mark?):
             // One kind: thousands when it repeats, or when it is the locale's grouping separator between 1–999 and
@@ -80,6 +82,8 @@ enum BaseValue {
             // too, so the app reads its own drafts back.
             let separator = text[mark]
             let groups = text.split(separator: separator, omittingEmptySubsequences: false)
+            // A mark typed twice or in the wrong place is a slip: dropped, it made "1,,5" 15 and "1.000.00" 100000.
+            if groups.count > 2, !isGrouped(groups) { return .invalid }
             let isGrouping = String(separator) == Locale(identifier: locale.identifier).groupingSeparator.map { String($0.map(asciiNumberCharacter)) }
             let lead = Int(groups[0])?.magnitude ?? 0
             let thousands = groups.count > 2 || (isGrouping && groups[1].count == 3 && (1...999).contains(lead))
@@ -89,6 +93,12 @@ enum BaseValue {
         }
         guard let number = Double(text), number.isFinite else { return .invalid }
         return .value(number)
+    }
+
+    /// Whether a number's thousands marks sit where they group digits: three after the last one, two or three between
+    /// (India's "12,34,567").
+    private static func isGrouped(_ groups: [Substring]) -> Bool {
+        groups[0].contains(where: \.isNumber) && groups.last?.count == 3 && groups.dropFirst().allSatisfy { (2...3).contains($0.count) }
     }
 
     /// Characters a typed or pasted number may carry besides its own: spaces and apostrophes grouping thousands
