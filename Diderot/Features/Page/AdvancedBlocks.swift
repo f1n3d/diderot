@@ -158,6 +158,7 @@ struct SyncedReferenceNodeView: View {
     let node: PMNode
     let ref: NodeRef
     @Environment(\.renderContext) private var context
+    @Environment(\.blockValues) private var blockValues
     @Environment(ReaderNavigation.self) private var navigation
     @State private var refreshToken = 0
     @State private var showsUsage = false
@@ -178,7 +179,11 @@ struct SyncedReferenceNodeView: View {
                         if let sourcePageId {
                             Button("Edit Original", systemImage: "pencil") { navigation.open(PageSelection(pageId: sourcePageId)) }
                         }
-                        Button("Refresh", systemImage: "arrow.clockwise") { refreshToken += 1 }
+                        Button("Refresh", systemImage: "arrow.clockwise") {
+                            let reference = TransclusionReferenceView.reference(sourcePageId, transclusionId)
+                            blockValues?.forget(TransclusionReferenceView.Answer.self, for: reference)
+                            refreshToken += 1
+                        }
                         Button("Copy Synced Block", systemImage: "doc.on.doc") { copy() }
                         Button("Pages Using It", systemImage: "doc.text.magnifyingglass") { showsUsage = true }
                         Divider()

@@ -192,6 +192,65 @@ struct MediaBlockViewTests {
         #expect(SelfReferenceURLProtocol.requests.withLock { $0 } == 1)
     }
 
+    /// A block scrolled about a screen away is made anew when it shows again, here in a new host. It shows what the page
+    /// keeps (`BlockValues`) while it loads again; it was a spinner, and without network an error. The server answers once.
+    @Test(arguments: [("subpages", "Child"), ("transclusionReference", "Synced")])
+    func aBlockScrolledBackShowsWhatItLoaded(type: String, text: String) async throws {
+        let server = URL(string: "https://scrolled-\(type).docmost.invalid")!
+        OnceURLProtocol.requests.withLock { $0[server.host()!] = nil }
+        let block = try #require(ContentParser.parse(PMNode(type: "doc", content: [
+            PMNode(type: type, attrs: ["sourcePageId": .string("s"), "transclusionId": .string("t")]),
+        ])).blocks.first)
+        let values = BlockValues()
+        func host() -> UIViewController {
+            UIHostingController(rootView: BlockView(block: block)
+                .environment(\.renderContext, context(server, OnceURLProtocol.self))
+                .environment(\.blockValues, values)
+                .environment(ReaderNavigation()))
+        }
+        let window = try show(host())
+        defer { window.isHidden = true }
+        #expect(await until { !spinner(in: window) && labels(in: window).contains { $0.contains(text) } }, "\(labels(in: window))")
+
+        window.rootViewController = host()
+        #expect(await until { OnceURLProtocol.requests.withLock { $0[server.host()!] } == 2 }, "loads again behind it")
+        #expect(!spinner(in: window))
+        #expect(labels(in: window).contains { $0.contains(text) }, "\(labels(in: window))")
+    }
+
+    /// Kept text goes once the server refuses the source: someone who lost access read on as before.
+    @Test func aRefusedSyncedBlockLosesItsText() async throws {
+        let server = URL(string: "https://refused.docmost.invalid")!
+        RefusedURLProtocol.requests.withLock { $0 = 0 }
+        let values = BlockValues()
+        func host() -> UIViewController {
+            UIHostingController(rootView: TransclusionReferenceView(sourcePageId: "s", transclusionId: "t")
+                .environment(\.renderContext, context(server, RefusedURLProtocol.self)).environment(\.blockValues, values))
+        }
+        let window = try show(host())
+        defer { window.isHidden = true }
+        #expect(await until { labels(in: window).contains { $0.contains("Secret") } })
+
+        window.rootViewController = host()
+        let refusal = String(localized: "You don't have access to the synced block source.")
+        #expect(await until { labels(in: window).contains(refusal) }, "\(labels(in: window))")
+        #expect(!labels(in: window).contains { $0.contains("Secret") })
+    }
+
+    private func context(_ server: URL, _ protocolClass: AnyClass) -> RenderContext {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [protocolClass]
+        let client = APIClient(baseURL: server, configuration: configuration)
+        return RenderContext(baseURL: server, client: client, mediaLoader: MediaLoader(client: client), token: nil, pageId: "p")
+    }
+
+    private func show(_ controller: UIViewController) throws -> UIWindow {
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = controller
+        window.isHidden = false
+        return window
+    }
+
     /// A subpages block where no page is open, as in a template's preview, says there are none, as the web does, and
     /// asks the server nothing. It showed a spinner that never ended.
     @Test func subpagesWithoutAPageSaySo() async throws {
@@ -776,6 +835,25 @@ private nonisolated final class OnceURLProtocol: URLProtocol, @unchecked Sendabl
         }
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+/// Gives a synced block's text once, then refuses it.
+private nonisolated final class RefusedURLProtocol: URLProtocol, @unchecked Sendable {
+    static let requests = Mutex(0)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let isFirst = Self.requests.withLock { $0 += 1; return $0 == 1 }
+        let text = #"{"content": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Secret"}]}]}}"#
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"data": {"items": [\#(isFirst ? text : #"{"status": "no_access"}"#)]}}"#.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 

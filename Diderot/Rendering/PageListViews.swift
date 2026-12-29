@@ -169,8 +169,11 @@ struct RecentlyUpdatedBlockView: View {
     let hidesHeading: Bool
     @Environment(\.renderContext) private var context
     @Environment(\.pageRefreshes) private var refreshes
-    @State private var pages = RemoteValue<[RecentlyUpdatedPage]>()
+    @Environment(\.blockValues) private var kept
+    @State private var own = RemoteValue<[RecentlyUpdatedPage]>()
     @State private var attempt = 0
+
+    private var pages: RemoteValue<[RecentlyUpdatedPage]> { kept?.value(for: query) ?? own }
 
     var body: some View {
         PageListFrame(heading: hidesHeading ? nil : String(localized: "Recently Updated"), state: pages.state, message: message,
@@ -221,8 +224,11 @@ struct PagesByLabelBlockView: View {
     let query: PagesByLabelQuery
     @Environment(\.renderContext) private var context
     @Environment(\.pageRefreshes) private var refreshes
-    @State private var pages = RemoteValue<[LabeledPage]>()
+    @Environment(\.blockValues) private var kept
+    @State private var own = RemoteValue<[LabeledPage]>()
     @State private var attempt = 0
+
+    private var pages: RemoteValue<[LabeledPage]> { kept?.value(for: query) ?? own }
 
     var body: some View {
         PageListFrame(heading: query.heading.isEmpty ? String(localized: "Pages by Label") : query.heading, state: pages.state,
