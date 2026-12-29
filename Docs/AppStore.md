@@ -88,6 +88,11 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > • Write announcements, manage API keys, and set the rules for sharing, security, trash and AI
 > • Owners see in the activity log who did what and when
 >
+> MORE RELIABLE
+> • Photos from the camera, titles and database fields you typed no longer get lost when the network fails or the app ends
+> • Uploads go on for a moment when you leave the app
+> • A comment you began stays until you send it
+>
 > SAY THANKS WITH A TIP
 > • If you enjoy Diderot, you can support its development: Settings › Support Diderot
 > • Tips are voluntary and unlock nothing: everyone has every feature
@@ -170,6 +175,11 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > • Lade Leute ein, ändere Rollen und verwalte Gruppen
 > • Schreibe Ankündigungen, verwalte API-Schlüssel und lege Regeln für Teilen, Sicherheit, Papierkorb und KI fest
 > • Inhaber sehen im Protokoll, wer was wann getan hat
+>
+> ZUVERLÄSSIGER
+> • Fotos aus der Kamera, getippte Titel und Datenbankfelder gehen nicht mehr verloren, wenn das Netz fehlt oder die App endet
+> • Uploads laufen kurz weiter, wenn du die App verlässt
+> • Ein angefangener Kommentar bleibt erhalten, bis du ihn sendest
 >
 > SAG DANKE MIT EINEM TRINKGELD
 > • Wenn dir Diderot gefällt, kannst du die Entwicklung unterstützen: Einstellungen › Diderot unterstützen
