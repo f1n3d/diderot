@@ -2504,7 +2504,7 @@ final class DocumentModel {
     @discardableResult
     func upload(_ count: Int, to target: MediaTarget, file: @escaping @MainActor (Int, URL) async throws -> UploadFile?) -> Task<Bool, Never> {
         connection.uploadStarted()
-        return Task {
+        return BackgroundWork.run("Upload") { [self] in
             defer { connection.uploadEnded() }
             guard let serverURL = dependencies.serverURL, let sendUpload = dependencies.sendUpload else { return false }
             var attachments: [Attachment] = []
@@ -2522,6 +2522,8 @@ final class DocumentModel {
                 dependencies.postAppNotice?(String(localized: "The upload couldn't be added to “\(connection.noticeTitle)”."))
                 return false
             }
+            // Until the page's next save the new block is only in the editor's memory, which iOS may end from here on.
+            if dependencies.isInBackground() { await saveUnsentChanges() }
             return attachments.count == count
         }
     }

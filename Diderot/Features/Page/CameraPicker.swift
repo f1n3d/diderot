@@ -58,7 +58,9 @@ struct CameraPicker: UIViewControllerRepresentable {
             parent.dismiss()
             guard let image = info[.originalImage] as? UIImage else { return }
             let onCapture = parent.onCapture, report = parent.report
-            Task {
+            // As one piece of work in the background: the upload's own time there ends with it, before a photo that didn't
+            // get through is in Photos.
+            BackgroundWork.run("Photo") {
                 // A full-resolution photo takes a while to encode: not on the main thread, where it held up the UI.
                 let data = await Task.detached(priority: .userInitiated) { image.jpegData(compressionQuality: 0.9) }.value
                 if let data { await CameraPicker.deliver(data, upload: onCapture, report: report) }

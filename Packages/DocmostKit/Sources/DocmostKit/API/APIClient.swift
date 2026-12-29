@@ -125,7 +125,8 @@ public actor APIClient {
         let body = fileURL.deletingLastPathComponent().appending(path: "body-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: body) }
         // Its error says why, as reading the file's does: a full disk, or a sign-out that removed the staged file mid-upload.
-        try Data().write(to: body, options: .completeFileProtection)
+        // Readable while the device is locked: the upload goes on for a while after it was put away.
+        try Data().write(to: body, options: .completeFileProtectionUntilFirstUserAuthentication)
         let output = try FileHandle(forWritingTo: body)
         do {
             defer { try? output.close() }
