@@ -147,6 +147,7 @@ extension AppSessionRaceTests {
             turn(.active)
             #expect(try await holds([]))
             #expect(field.draft.text == "Zeile 1" && updates() == 0)
+            #expect(!UnsentChanges.hasEntries(server: a), "nothing waits: removing the server doesn't warn")
 
             for text in ["", "-", stored + " "] {
                 field.draft.text = text
@@ -175,9 +176,14 @@ extension AppSessionRaceTests {
             #expect(try await holds([]))
             #expect(try await keptCells(session).map(\.typed) == ["Zeile 2"])
 
+            // A save that ends late drops what it saved, not what is held since.
+            await model.holdInput(rowId: "r1", propertyId: "p1", value: .string("Zeile 3"), typed: "Zeile 3")?.value
+            let saved = try #require(model.heldInput(rowId: "r1", propertyId: "p1"))
+
             // The app ends in the app switcher.
             turn(.inactive)
             #expect(try await holds(["Zeile 23"]))
+            #expect(model.dropHeldInput(rowId: "r1", propertyId: "p1", id: saved) == nil)
             try await store.update(HeldInput.self, key: CacheKey.heldInput, initial: HeldInput()) { $0.run = UUID() }
             StubURLProtocol.requests.withLock { $0 = [] }
             StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "Zeile 23"}}}"# }

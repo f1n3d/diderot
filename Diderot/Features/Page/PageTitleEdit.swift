@@ -19,8 +19,8 @@ final class PageTitleEdit {
     /// The saves, one after another: one that hangs (up to the request's timeout) and then fails would otherwise come
     /// back over a newer title that went out meanwhile.
     @ObservationIgnored private var queue: Task<Void, Never>?
-    /// The device holds the text being typed (`hold`).
-    @ObservationIgnored private var isHeld = false
+    /// The text being typed that the device holds (`hold`).
+    @ObservationIgnored private var held: UUID?
     /// Counts the saves: only the newest says how it went (`unsent`, a report) and ends `saving`.
     @ObservationIgnored private var latest = 0
 
@@ -54,16 +54,16 @@ final class PageTitleEdit {
     func hold(_ page: Page, in pageSession: ReadySession, session: AppSession) -> Task<Void, Never>? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isTyped, !trimmed.isEmpty, needsSave(trimmed, of: page) else { return nil }
-        isHeld = true
+        held = UUID()
         let id = page.id, title = UnsentTitle(title: trimmed, spaceId: page.spaceId)
         return session.unsentEdits.hold(in: pageSession.unsentChanges) { $0.titles[id] = title }
     }
 
-    /// The app is back, or the title saved.
+    /// The app is back, or the title waits for the server or reached it (`commit`), or it needs no save.
     @discardableResult
     func dropHeld(_ page: Page, in pageSession: ReadySession, session: AppSession) -> Task<Void, Never>? {
-        guard isHeld else { return nil }
-        isHeld = false
+        guard held != nil else { return nil }
+        held = nil
         let id = page.id
         return session.unsentEdits.hold(in: pageSession.unsentChanges) { $0.titles[id] = nil }
     }
@@ -83,10 +83,22 @@ final class PageTitleEdit {
     func commit(_ page: Page, in pageSession: ReadySession, session: AppSession, changes: ContentChanges,
                 sent: @escaping () async -> Void, report: @escaping (String) -> Void) -> Task<Void, Never>? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard needsSave(trimmed, of: page) else { return nil }
+        guard needsSave(trimmed, of: page) else {
+            dropHeld(page, in: pageSession, session: session)
+            return nil
+        }
+        // Only what is held now: a slow save's end would drop what was typed since.
+        let heldNow = held
+        func dropHeldNow() async {
+            if let heldNow, heldNow == held { await dropHeld(page, in: pageSession, session: session)?.value }
+        }
         // Its session ended (401) or a link switched servers: the title waits for the next sign-in there, like the text.
         guard session.isStillCurrent(pageSession) else {
-            return Task { await session.keepUnsentTitle(trimmed, pageId: page.id, spaceId: page.spaceId, in: pageSession.unsentChanges) }
+            return Task {
+                if await session.keepUnsentTitle(trimmed, pageId: page.id, spaceId: page.spaceId, in: pageSession.unsentChanges) {
+                    await dropHeldNow()
+                }
+            }
         }
         saving = trimmed
         shown = text
@@ -97,6 +109,8 @@ final class PageTitleEdit {
             // Replaces an older kept title, which then can't overwrite this one. At once, not after the older title's
             // request, which may take until its timeout.
             let kept = await session.keepUnsentTitle(trimmed, pageId: page.id, spaceId: page.spaceId, in: pageSession.unsentChanges)
+            // Before it is sent: held on, the app's next run could send it once more, over a later rename.
+            if kept { await dropHeldNow() }
             await previous?.value
             do {
                 // With the page's session: a switch while the title was kept would take it to the other server.
@@ -104,6 +118,7 @@ final class PageTitleEdit {
                 // From the store it was kept in: a sign-out or switch meanwhile left it there, to go out again later
                 // over a newer rename.
                 await session.forgetUnsentTitle(pageId: page.id, title: trimmed, in: pageSession.unsentChanges)
+                await dropHeldNow()
                 changes.pageChanged(in: page.spaceId)
                 // Unless a newer title waits to go: the page loads again with that one.
                 if id == latest {
@@ -114,6 +129,7 @@ final class PageTitleEdit {
                 }
             } catch where UnsentChanges.isFinal(error) {
                 await session.forgetUnsentTitle(pageId: page.id, title: trimmed, in: pageSession.unsentChanges)
+                await dropHeldNow()
                 if id == latest { report(error.userMessage) }
             } catch where kept {
                 // Only while it still waits: the app sends kept titles when the network returns, maybe while this

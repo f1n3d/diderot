@@ -400,7 +400,7 @@ struct PageView: View {
             if enabled { Task { await loadWebHTML() } }
         }
         .onChange(of: titleFocused) { _, focused in
-            if focused { model?.deselectBlock() } else { saveTitle() }
+            if focused { model?.deselectBlock() } else { commitTitle() }
         }
         // Back online: a page opened offline (read-only) becomes editable by itself; before, it stayed read-only until
         // pulled down or opened again.
@@ -439,7 +439,7 @@ struct PageView: View {
             // unsent changes as leaving the page would. A title being typed is held there, and goes from the background
             // (kept first, see `commitTitle`), also on a database page.
             if phase != .active {
-                let savingTitle = !titleFocused ? nil : phase == .background ? saveTitle() : old == .active ? holdTitle() : nil
+                let savingTitle = !titleFocused ? nil : phase == .background ? commitTitle() : old == .active ? holdTitle() : nil
                 BackgroundWork.run("Keep unsent changes") {
                     await model?.saveUnsentChanges()
                     await comments?.keepDraftNow()
@@ -450,7 +450,7 @@ struct PageView: View {
         .onDisappear {
             isOnScreen = false
             // The page can leave while its title still has focus (no `onChange` then): save the edit, like the web.
-            if titleFocused { saveTitle() }
+            if titleFocused { commitTitle() }
             // The camera's full-screen cover is the page's own picker: the page stays live under it, for the photo.
             if showsCamera { model?.deactivate() } else { model?.leave(title: titleEdit.text) }
         }
@@ -1197,17 +1197,6 @@ struct PageView: View {
         guard let page = state.value, let pageSession else { return nil }
         return titleEdit.commit(page, in: pageSession, session: session, changes: changes,
                                 sent: { await load(force: true) }, report: { toast = $0 })
-    }
-
-    /// The same for the title being typed, which the device may hold: until the save is through, or it had nothing for a
-    /// moment.
-    @discardableResult
-    private func saveTitle() -> Task<Void, Never>? {
-        let saving = commitTitle()
-        return Task {
-            await saving?.value
-            await dropHeldTitle()?.value
-        }
     }
 
     private func holdTitle() -> Task<Void, Never>? {

@@ -180,11 +180,20 @@ extension AppSessionRaceTests {
             await edit.dropHeld(page, in: onA, session: session)?.value
             #expect(await session.unsentTitle(pageId: "p1") == "Projekt")
 
+            // Saved from the background, it waits there itself.
+            StubURLProtocol.offline.withLock { $0 = true }
+            await edit.hold(page, in: onA, session: session)?.value
+            await edit.commit(page, in: onA, session: session, changes: ContentChanges(), sent: {}, report: { _ in })?.value
+            StubURLProtocol.offline.withLock { $0 = false }
+            #expect(try await held().isEmpty)
+            #expect(await session.unsentTitle(pageId: "p1") == "Projekt X")
+
             // The app ends in the app switcher.
+            edit.text = "Projekt XY"
             await edit.hold(page, in: onA, session: session)?.value
             try await onA.unsentChanges.update(HeldInput.self, key: CacheKey.heldInput, initial: HeldInput()) { $0.run = UUID() }
-            #expect(await session.unsentTitle(pageId: "p1") == "Projekt X")
-            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "p1", "title": "Projekt X"}}"# }
+            #expect(await session.unsentTitle(pageId: "p1") == "Projekt XY")
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "p1", "title": "Projekt XY"}}"# }
             #expect(await session.sendUnsentTitles().spaces == ["s1"])
             #expect(await session.unsentTitle(pageId: "p1") == nil)
             await removeCaches()

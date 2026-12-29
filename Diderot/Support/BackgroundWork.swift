@@ -4,13 +4,12 @@ import UIKit
 /// task ends with the work, or in iOS's expiration handler when the time is up: a task still running then ends the app,
 /// and with it the work's unsaved part.
 enum BackgroundWork {
-    @discardableResult
-    static func run<Value: Sendable>(_ name: String, _ work: @escaping @MainActor () async -> Value) -> Task<Value, Never> {
+    static func run(_ name: String, _ work: @escaping @MainActor () async -> Void) {
         let task = Token()
         task.id = UIApplication.shared.beginBackgroundTask(withName: name) { task.end() }
-        return Task {
-            defer { task.end() }
-            return await work()
+        Task {
+            await work()
+            task.end()
         }
     }
 

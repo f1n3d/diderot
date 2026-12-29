@@ -180,8 +180,8 @@ final class UnsentEdits {
 
 /// Titles and database fields still being typed as the app left the front. In the app switcher the app can end without
 /// getting to the background, where they are saved; the server doesn't get them half typed while the person only looks
-/// elsewhere. Apart from what waits for the server (`UnsentTitle`, `UnsentCell`): back in the app, or saved, it goes, and
-/// what waited before stays.
+/// elsewhere. Apart from what waits for the server (`UnsentTitle`, `UnsentCell`): back in the app, or once it waits there
+/// itself, it goes, and what waited before stays.
 nonisolated struct HeldInput: Codable, Sendable {
     /// This run of the app, whose fields still have their text.
     static let thisRun = UUID()
@@ -196,7 +196,10 @@ nonisolated struct HeldInput: Codable, Sendable {
 extension UnsentStore {
     func hold(_ change: @Sendable (inout HeldInput) -> Void) throws {
         try takeOverHeld()
-        try update(HeldInput.self, key: CacheKey.heldInput, initial: HeldInput(), change)
+        var held = try read(HeldInput.self, key: CacheKey.heldInput) ?? HeldInput()
+        change(&held)
+        // Removed, not written empty: a full disk would keep what is dropped, for the next run to send.
+        if held.titles.isEmpty, held.cells.isEmpty { try remove(key: CacheKey.heldInput) } else { try write(held, key: CacheKey.heldInput) }
     }
 
     /// What an earlier run of the app held as it ended waits for the server from here on, over what waited before it.

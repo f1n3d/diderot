@@ -106,8 +106,8 @@ final class BaseModel {
     /// The drafts the device keeps for the server (`UnsentCell`). One it no longer keeps went to the server meanwhile, or
     /// was dropped for good (`UnsentEdits.sendCells`): it stops showing at the next load, and doesn't go out again.
     @ObservationIgnored private var keptDraftKeys: Set<String> = []
-    /// The fields `holdInput` holds, by "rowId/propertyId".
-    @ObservationIgnored private var heldInputs: Set<String> = []
+    /// The fields `holdInput` holds (`UnsentCell.id`), by "rowId/propertyId".
+    @ObservationIgnored private var heldInputs: [String: UUID] = [:]
     /// The sign-in this database was opened with. Its requests and cache stay with it: after a switch or sign-out a
     /// queued write doesn't reach the new server, and a late answer doesn't go into its cache.
     @ObservationIgnored private let owner: ReadySession?
@@ -981,24 +981,30 @@ final class BaseModel {
     // MARK: - Kept for the server
 
     /// Holds a field's text on the device as the app leaves the front while it is typed in (`HeldInput`). Not one unchanged
-    /// since it was saved or kept.
+    /// since it was saved or kept, nor half an address, which would take the place of a whole one that waits.
     func holdInput(rowId: String, propertyId: String, value: JSONValue?, typed: String) -> Task<Void, Never>? {
         let key = "\(rowId)/\(propertyId)", kept = unsavedDrafts[key]
         guard let store = owner?.unsentChanges, let current = row(id: rowId), typed != kept,
+              BaseValue.isComplete(typed, for: base?.property(id: propertyId)?.kind),
               current.cells[propertyId] ?? .null != value ?? .null || kept != nil else { return nil }
         let cell = UnsentCell(basePageId: pageId, rowId: rowId, propertyId: propertyId, value: value ?? .null, typed: typed,
                               propertyName: base?.property(id: propertyId)?.name ?? "", id: UUID())
-        heldInputs.insert(key)
+        heldInputs[key] = cell.id
         return session.unsentEdits.hold(in: store) { $0.cells[cell.key] = cell }
     }
 
-    /// The app is back, or the field saved its text.
+    /// The app is back, or the text waits for the server (`keepUnsent`), or it needs no save. With `id`, only while it is
+    /// still that one (`heldInput`): a slow save's end would drop what was typed since.
     @discardableResult
-    func dropHeldInput(rowId: String, propertyId: String) -> Task<Void, Never>? {
-        guard heldInputs.remove("\(rowId)/\(propertyId)") != nil, let store = owner?.unsentChanges else { return nil }
+    func dropHeldInput(rowId: String, propertyId: String, id: UUID? = nil) -> Task<Void, Never>? {
+        let field = "\(rowId)/\(propertyId)"
+        guard let held = heldInputs[field], id == nil || id == held, let store = owner?.unsentChanges else { return nil }
+        heldInputs[field] = nil
         let key = UnsentCell.key(basePageId: pageId, rowId: rowId, propertyId: propertyId)
         return session.unsentEdits.hold(in: store) { $0.cells[key] = nil }
     }
+
+    func heldInput(rowId: String, propertyId: String) -> UUID? { heldInputs["\(rowId)/\(propertyId)"] }
 
     /// The field shows a failed save's text (`unsavedDrafts`), which waits on the device: it goes once the server can be
     /// reached. Not if a newer input replaced it.
@@ -1012,10 +1018,13 @@ final class BaseModel {
     /// kept. In the store of the sign-in the database was opened with, also after a switch: it goes once that is back.
     private func keepUnsent(_ input: TypedInput, value: JSONValue) async -> Bool {
         guard let store = owner?.unsentChanges else { return false }
+        let held = heldInput(rowId: input.rowId, propertyId: input.propertyId)
         let cell = UnsentCell(basePageId: pageId, rowId: input.rowId, propertyId: input.propertyId, value: value, typed: input.text,
                               propertyName: base?.property(id: input.propertyId)?.name ?? "", id: input.id)
         do {
             try await store.update([String: UnsentCell].self, key: CacheKey.unsentCells, initial: [:]) { $0[cell.key] = cell }
+            // Before it is sent: held on, the app's next run could send it once more, over what others changed since.
+            if let held { await dropHeldInput(rowId: input.rowId, propertyId: input.propertyId, id: held)?.value }
             return true
         } catch {
             AppLog.ui.error("Field not kept: \(error.localizedDescription, privacy: .public)")
