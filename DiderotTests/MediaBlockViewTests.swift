@@ -225,12 +225,34 @@ struct MediaBlockViewTests {
         let window = try show(model)
         defer { window.isHidden = true }
         #expect(await until { labels(in: window).contains("Alpha") })
-        // The model learns the choice just after the view shows it.
-        #expect(await tap("Two", in: window) { labels(in: window).contains("Beta") && !model.shownTabs.isEmpty })
+        #expect(await tap("Two", in: window) { labels(in: window).contains("Beta") })
 
         window.rootViewController = UIHostingController(rootView: DocumentBody(model: model))
         #expect(await until { labels(in: window).contains { ["Alpha", "Beta"].contains($0) } })
         #expect(labels(in: window).contains("Beta"), "the chosen tab, not the first")
+    }
+
+    /// What the reader opened and chose goes over to the page loaded again, by path; not where another block is there by
+    /// now, as after a collaborator put one above it.
+    @Test func aPageLoadedAgainKeepsWhatTheReaderOpened() throws {
+        func toggle(_ title: String) -> PMNode {
+            PMNode(type: "details", content: [PMNode(type: "detailsSummary", content: [PMNode(type: "text", text: title)])])
+        }
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
+        func model(_ blocks: [PMNode]) -> DocumentModel {
+            DocumentModel(page: page, initialDocument: PMNode(type: "doc", content: blocks), engine: nil, readOnlyReason: .noPermission)
+        }
+        let old = model([toggle("One"), toggle("Two")])
+        old.readerToggles = [[0]: true, [1]: true]
+        old.shownTabs = [[0]: "a", [1]: "b"]
+
+        let same = model([toggle("One"), toggle("Two")])
+        same.takeReaderState(of: old)
+        #expect(same.readerToggles == old.readerToggles && same.shownTabs == old.shownTabs)
+
+        let changed = model([toggle("One"), toggle("New"), toggle("Two")])
+        changed.takeReaderState(of: old)
+        #expect(changed.readerToggles == [[0]: true] && changed.shownTabs == [[0]: "a"])
     }
 
     /// A toggle the reader opened while the page couldn't be edited (offline, say) shows as it is stored once it can, also
