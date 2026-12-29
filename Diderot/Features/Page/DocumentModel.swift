@@ -318,8 +318,9 @@ final class DocumentModel {
     }
 
     /// The page left the screen (closed, under a pushed page, tab switch); uploads still running keep its engine open.
-    func leave() {
-        connection.leave()
+    /// `title` names the page in what the app says of it from then on.
+    func leave(title: String? = nil) {
+        connection.leave(title: title)
     }
 
     /// Read-only until `resume` reopens the engine.
@@ -3455,6 +3456,8 @@ extension DocumentModel: EngineConnectionOwner {
         typeHeldKeys()
         await flush()
     }
+
+    var connectionHasInput: Bool { !session.overrides.isEmpty }
 
     func connectionEndsEditing() {
         deactivate()
