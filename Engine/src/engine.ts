@@ -73,7 +73,10 @@ class DocmostEngine {
   private editor?: Editor;
   private readonly documents = new DocumentSchedule(
     { now: () => Date.now(), setTimeout: (run, ms) => window.setTimeout(run, ms), clearTimeout: (id) => window.clearTimeout(id) },
-    () => emit("document", { document: this.getDocument() }),
+    () => {
+      const document = this.pageAsShown();
+      if (document) emit("document", { document });
+    },
   );
   private host?: HTMLElement;
   /** Set by `fail`: edits are refused from then on. */
@@ -170,19 +173,21 @@ class DocmostEngine {
 
   /**
    * An error once the editor is bound may leave it out of step with the shared document (the binding threw halfway), and
-   * the next edit would write the editor's state over what others wrote. Refuses edits from then on; the app closes the
-   * engine, keeping what the server hasn't confirmed, and opens it again.
+   * the next edit would write the editor's state over what others wrote. So does a change from elsewhere that the schema
+   * can't hold (a block of a newer Docmost, a merge that doesn't fit). Refuses edits from then on; the app closes the
+   * engine, keeping what the server hasn't confirmed, and opens it again: read-only if the page still doesn't fit.
    */
-  fail(reason: string) {
+  fail(reason: string, misfit = false) {
     if (!this.editor || this.failed) return;
     this.failed = true;
-    emit("failed", { error: reason });
+    emit("failed", { error: reason, misfit });
   }
 
   /**
    * After up to 2 s for the server to confirm changes on their way: `changes` "" if it has them all, else the whole
    * document as a base64 Yjs update for the next `open` (a full state, which merges idempotently), with `document`, the
-   * page they make as JSON for the app to keep as it is (null before the first sync); undefined once the page is closed.
+   * page they make as JSON for the app to keep as it is (null before the first sync and once the engine failed);
+   * undefined once the page is closed.
    */
   async unsentChanges(): Promise<{ changes: string; document: string | null } | undefined> {
     // A deadline, not a count of timeouts: timers may run late in a page no view shows, as when the app goes to the
@@ -194,21 +199,29 @@ class DocmostEngine {
     }
     if (!this.provider) return undefined;
     if (!this.provider.hasUnsyncedChanges && !this.hold?.withheld) return { changes: "", document: null };
+    const shown = this.pageAsShown();
     // In the same answer, so the app needn't ask for the document and decode it only to store it again; this runs every
     // 2 s while someone types offline.
-    return { changes: base64(Y.encodeStateAsUpdate(this.provider.document)), document: this.editor ? JSON.stringify(this.editor.getJSON()) : null };
-  }
-
-  getDocument(): JSONContent {
-    return this.editor?.getJSON() ?? { type: "doc", content: [] };
+    return { changes: base64(Y.encodeStateAsUpdate(this.provider.document)), document: shown && JSON.stringify(shown) };
   }
 
   /**
-   * The document now, for the app to read; null before the first sync (the editor is bound then). The pending document
-   * event still goes out: the app takes the document from events, and reading leaves them as they are.
+   * The document now, for the app to read; null before the first sync (the editor is bound then) and once the engine
+   * failed. The pending document event still goes out: the app takes the document from events, and reading leaves them as
+   * they are.
    */
   currentDocument(): JSONContent | null {
-    return this.editor?.getJSON() ?? null;
+    return this.pageAsShown();
+  }
+
+  /**
+   * The editor's document, as long as it is the page: null once the engine failed. With content that doesn't fit, it
+   * lacks that, already before the binding says so (`onInvalidContent`), and the app took the block being typed in for
+   * deleted.
+   */
+  private pageAsShown(): JSONContent | null {
+    if (!this.editor || this.failed || ySyncPluginKey.getState(this.editor.state)?.binding?.invalidContentError) return null;
+    return this.editor.getJSON();
   }
 
   // MARK: Block operations
@@ -593,13 +606,22 @@ class DocmostEngine {
     if (childOrder) installChildOrder(ydoc);
     // UniqueID adds missing block ids on the provider's "synced"; sync is done, so this stand-in fires it at once.
     const synced = { on: (_event: string, run: () => void) => run(), off() {} };
+    // Without `onInvalidContent` the binding deletes what the schema can't hold from the shared document, for everyone.
+    // With it, it keeps that and writes nothing more.
+    const ySyncOptions = {
+      onInvalidContent: (error: Error) => {
+        // On its own: the app keeps it out of its public log, as it can quote the page's text.
+        emit("error", { error: String(error) });
+        this.fail("content the schema can't hold", true);
+      },
+    };
     try {
       this.editor = new Editor({
         ...editorOptions,
         element: this.host,
         editable: true,
         // After the server's list, as the web client has its own: lists that come to lie next to each other join.
-        extensions: [...pageExtensions(this.docmost0981), ListJoiner, Collaboration.configure({ document: ydoc, provider: synced })],
+        extensions: [...pageExtensions(this.docmost0981), ListJoiner, Collaboration.configure({ document: ydoc, provider: synced, ySyncOptions })],
         onUpdate: () => this.documents.change(documentDelay),
       });
     } catch (error) {

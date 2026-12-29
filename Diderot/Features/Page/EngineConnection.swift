@@ -17,6 +17,8 @@ protocol EngineConnectionOwner: AnyObject {
     func connectionEndsEditing()
     /// The engine ended or stopped: the active block's input it hadn't saved goes in once it is back.
     func connectionKeepsInput()
+    /// The engine can't take the page: it shows what was loaded last (`DocumentModel.loaded`).
+    func connectionShowsLoaded()
     /// The page's message about the connection; nil takes it away.
     func connectionSays(_ message: String?)
     /// A connect holds the page's changes (`DocumentEngine.holdsChanges`): the page asks for its verification, then lets
@@ -87,6 +89,10 @@ final class EngineConnection {
     @ObservationIgnored private var leftTitle: String?
     /// The engine was opened again after an error (`EngineFailure.engineError`); another one leaves the page read-only.
     @ObservationIgnored private var restartedAfterError = false
+    /// The engine closed the page for content it can't take, since it was opened last.
+    @ObservationIgnored private(set) var refusedContent = false
+    /// The open engine's last document and when it came, for `LiveDocuments` where a failed engine gives none.
+    @ObservationIgnored private var lastSent: (document: PMNode, date: Date)?
 
     init(page: Page, engine: (any DocumentEngine)?, readOnlyReason: DocumentModel.ReadOnlyReason?) {
         self.page = page
@@ -129,6 +135,7 @@ final class EngineConnection {
             // Read-only until the reopened engine sends its document, even if one arrived while it was closing. Still
             // closing if the page left meanwhile: that `suspend` closes it after this open.
             if pendingCloses == 0 { lifecycle = .opening }
+            refusedContent = false
             if readOnlyReason == .notConnected {
                 readOnlyReason = nil
                 owner?.connectionSays(nil)
@@ -283,6 +290,7 @@ final class EngineConnection {
     private func engineSent(_ incoming: PMNode) {
         guard lifecycle == .opening || lifecycle == .live else { return }
         lifecycle = .live
+        lastSent = (incoming, .now)
         owner?.connectionSent(incoming)
     }
 
@@ -296,6 +304,8 @@ final class EngineConnection {
             owner?.connectionKeepsInput()
             owner?.connectionEndsEditing()
             readOnlyReason = .notConnected
+            refusedContent = true
+            owner?.connectionShowsLoaded()
             owner?.connectionSays(String(localized: "This page has content that this version of the app can't edit yet. You can edit it in the web editor."))
         case .connectionRefused:
             readOnlyReason = .notConnected
@@ -308,11 +318,15 @@ final class EngineConnection {
             owner?.connectionSays(String(localized: "You can no longer edit this page. Changes the server didn't take stay on this device until you can edit it again."))
         // As after a web process that ended, once per page: a reopened engine binds the shared document afresh, and
         // input it hadn't saved goes in once it is back. Again, or before the page was live: read-only until `resume`.
-        case .engineError:
+        // Content that stopped fitting opens it each time: only a change from elsewhere brings that.
+        case .engineError, .contentStoppedFitting:
             owner?.connectionKeepsInput()
-            if isLive, !restartedAfterError {
-                restartedAfterError = true
+            if isLive, failure == .contentStoppedFitting || !restartedAfterError {
+                if failure == .engineError { restartedAfterError = true }
                 restart()
+            } else if failure == .contentStoppedFitting {
+                // Between binding the page and its first document: opened again, it would say so itself.
+                failed(.unsupportedContent)
             } else {
                 owner?.connectionEndsEditing()
                 // It closed itself.
@@ -348,9 +362,11 @@ final class EngineConnection {
         await owner?.connectionWritesInput()
         if let engine {
             // None before the engine's first document (after the sync): its empty editor would hide the page.
-            if let liveOwner = owner?.dependencies.liveOwner, let latest = await engine.currentDocument() {
-                LiveDocuments.store(latest, for: page.id, owner: liveOwner)
+            if let liveOwner = owner?.dependencies.liveOwner,
+               let (latest, date) = await engine.currentDocument().map({ ($0, Date.now) }) ?? lastSent {
+                LiveDocuments.store(latest, for: page.id, owner: liveOwner, at: date)
             }
+            lastSent = nil
             keptUnsent = false
             await engine.close()
             hasOwnChanges = keptUnsent

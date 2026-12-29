@@ -1916,6 +1916,61 @@ struct DocumentModelTests {
         #expect(model.errorMessage == message)
     }
 
+    /// A page the engine can't take shows what the server has, also when that came before the engine said so: it stayed
+    /// with the saved copy it began with. A live engine's document is newer than anything loaded.
+    @Test func aPageTheEngineCantTakeShowsWhatLoadedLast() throws {
+        func doc(_ text: String) -> PMNode {
+            PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: text)])])
+        }
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
+        for failure in [EngineFailure.unsupportedContent, .contentStoppedFitting] {
+            let engine = FakeDocumentEngine(document: doc("Live"))
+            let model = DocumentModel(page: page, initialDocument: doc("Saved"), engine: engine, readOnlyReason: nil)
+            model.loaded(doc("Loaded"))
+            #expect(model.document.plainText == "Saved", "the engine may still send its own")
+            engine.onFailure?(failure)
+            #expect(model.document.plainText == "Loaded")
+            #expect(model.errorMessage == String(localized: "This page has content that this version of the app can't edit yet. You can edit it in the web editor."))
+            model.loaded(doc("Pulled down"))
+            #expect(model.document.plainText == "Pulled down")
+        }
+
+        // Refused by the server, the text written here isn't sent, and still shows.
+        let refused = FakeDocumentEngine(document: doc("Live"))
+        let unsent = DocumentModel(page: page, initialDocument: doc("Unsent"), engine: refused, readOnlyReason: nil)
+        refused.onFailure?(.connectionRefused)
+        unsent.loaded(doc("Loaded"))
+        #expect(unsent.document.plainText == "Unsent")
+
+        let engine = FakeDocumentEngine(document: doc("Live"))
+        let model = DocumentModel(page: page, initialDocument: doc("Saved"), engine: engine, readOnlyReason: nil)
+        model.loaded(doc("Loaded"))
+        engine.sendDocument()
+        model.loaded(doc("Loaded"))
+        engine.onFailure?(.unsupportedContent)
+        #expect(model.document.plainText == "Live")
+    }
+
+    /// Content that stops fitting while the page is open opens its editor again, each time, and what the page showed last
+    /// is there for its next open: the failed engine has no document.
+    @Test(.timeLimit(.minutes(1))) func contentThatStopsFittingOpensTheEditorAgain() async throws {
+        let shown = PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Live")])])
+        let engine = FakeDocumentEngine(document: shown)
+        let model = try Self.model(engine)
+        let owner = LiveDocuments.Owner(server: URL(string: "https://fits.example.com")!, userId: "u")
+        model.dependencies.liveOwner = owner
+        defer { LiveDocuments.removeAll() }
+        for opens in 1...2 {
+            engine.document = nil
+            engine.status = .idle
+            engine.onFailure?(.contentStoppedFitting)
+            while engine.opened.count < opens { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(LiveDocuments.document(for: "p", owner: owner, newerThan: nil, serverClockOffset: 0)?.plainText == "Live")
+            engine.sendDocument(shown)
+            #expect(model.isEditable)
+        }
+    }
+
     /// Changes the server hasn't confirmed go into the store for unsent changes without leaving the page, 2 s after the
     /// last one: they lived only in the engine's web process until the page left or the app reached the background.
     /// Offline, and on a connection that died without notice, where the engine still says "synced" until it notices (it

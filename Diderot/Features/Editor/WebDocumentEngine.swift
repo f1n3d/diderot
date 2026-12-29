@@ -176,6 +176,10 @@ enum EngineFailure {
     /// The engine hit an error once loaded and takes no more edits (`fail` in Engine/src/engine.ts): its editor and the
     /// page's shared document may no longer match. It is closed by then, with what the server hadn't confirmed kept.
     case engineError
+    /// The page changed elsewhere to something the bundled schema can't hold (a newer Docmost's block, a merge that
+    /// doesn't fit), and the engine stopped as after an error. Opened again, it says whether that is still so
+    /// (`unsupportedContent`).
+    case contentStoppedFitting
 }
 
 struct EngineParticipant: Identifiable, Hashable {
@@ -885,7 +889,7 @@ final class WebDocumentEngine: DocumentEngine {
                 await saveUnsentChanges()
                 guard opens == attempt else { return }
                 unload()
-                onFailure?(.engineError)
+                onFailure?(event.misfit == true ? .contentStoppedFitting : .engineError)
             }
         case "unsupported":
             AppLog.ui.error("Engine closed the page: \(event.error ?? "?", privacy: .public)")
@@ -939,6 +943,8 @@ struct EngineEvent: Decodable {
     /// "held": the connect whose changes wait for the app's release, 1 for the first since the engine opened.
     let connect: Int?
     let error: String?
+    /// "failed": the page's content no longer fits the engine's schema.
+    let misfit: Bool?
     let document: PMNode?
     let participants: Participants?
     /// "authenticated": "read-write" or "readonly".

@@ -1007,6 +1007,7 @@ struct PageView: View {
                     await checkVerification(of: page, with: loader)
                 }
                 apply(page: page)
+                if let document = await loader.document(of: page) { model?.loaded(document) }
                 recentlyOpened.record(page)
                 await loader.keep(page)
                 #if DEBUG

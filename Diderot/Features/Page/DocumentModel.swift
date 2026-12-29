@@ -321,6 +321,16 @@ final class DocumentModel {
     /// The engine's document the page shows, without local input over it: a refused save for a block no longer edited
     /// shows the block from it again.
     @ObservationIgnored private var engineDocument: PMNode?
+    /// What `loaded` brought, until the engine sends its own document.
+    @ObservationIgnored private var loadedDocument: PMNode?
+
+    /// The page came from the server while its editor opens or stopped. Where the engine can't take the page, this shows:
+    /// the saved copy the page began with stayed for good, without anyone's later changes. A live engine knows better.
+    func loaded(_ document: PMNode) {
+        guard !isLive else { return }
+        loadedDocument = document
+        if connection.refusedContent { connectionShowsLoaded() }
+    }
 
     /// Opens the engine unless it is open: when the page appears, after `suspend`, and to retry a failed start.
     func resume() {
@@ -3485,6 +3495,7 @@ final class DocumentModel {
 
 extension DocumentModel: EngineConnectionOwner {
     func connectionSent(_ document: PMNode) {
+        loadedDocument = nil
         adopt(document)
     }
 
@@ -3503,6 +3514,10 @@ extension DocumentModel: EngineConnectionOwner {
 
     func connectionKeepsInput() {
         session.keepInput()
+    }
+
+    func connectionShowsLoaded() {
+        if let loadedDocument { document = withOverrides(loadedDocument) }
     }
 
     func connectionSays(_ message: String?) {
