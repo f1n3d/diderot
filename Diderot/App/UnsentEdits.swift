@@ -208,22 +208,32 @@ extension UnsentStore {
         try takeOverHeld()
         var held = try read(HeldInput.self, key: CacheKey.heldInput) ?? HeldInput()
         change(&held)
-        // Removed, not written empty: a full disk would keep what is dropped, for the next run to send.
+        try writeHeld(held)
+    }
+
+    /// Removed, not written empty: a full disk would keep what is dropped, for the next run to send.
+    private func writeHeld(_ held: HeldInput) throws {
         if held.titles.isEmpty, held.cells.isEmpty { try remove(key: CacheKey.heldInput) } else { try write(held, key: CacheKey.heldInput) }
     }
 
     /// What an earlier run of the app held as it ended waits for the server from here on, over what waited before it.
     func takeOverHeld() throws {
-        guard var held = try read(HeldInput.self, key: CacheKey.heldInput), held.run != HeldInput.thisRun else { return }
+        guard let held = try read(HeldInput.self, key: CacheKey.heldInput), held.run != HeldInput.thisRun else { return }
+        // Each part once, also where the other can't be taken over: held on, it went out again with every try.
+        var left = held, failure: (any Error)?
         if !held.titles.isEmpty {
-            try update([String: UnsentTitle].self, key: CacheKey.unsentTitles, initial: [:]) { [titles = held.titles] in $0.merge(titles) { $1 } }
-            // Each part once: where the fields can't be taken over, the titles went out again with every try.
-            held.titles = [:]
-            if !held.cells.isEmpty { try write(held, key: CacheKey.heldInput) }
+            do {
+                try update([String: UnsentTitle].self, key: CacheKey.unsentTitles, initial: [:]) { $0.merge(held.titles) { $1 } }
+                left.titles = [:]
+            } catch { failure = error }
         }
         if !held.cells.isEmpty {
-            try update([String: UnsentCell].self, key: CacheKey.unsentCells, initial: [:]) { [cells = held.cells] in $0.merge(cells) { $1 } }
+            do {
+                try update([String: UnsentCell].self, key: CacheKey.unsentCells, initial: [:]) { $0.merge(held.cells) { $1 } }
+                left.cells = [:]
+            } catch { failure = error }
         }
-        try remove(key: CacheKey.heldInput)
+        try writeHeld(left)
+        if let failure { throw failure }
     }
 }

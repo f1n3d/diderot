@@ -431,7 +431,7 @@ struct PageView: View {
         .onChange(of: model?.heldChanges) { answerHeldChanges() }
         // Back in the app: an editor that failed to open, or whose web process ended while opening, tries again.
         .onChange(of: scenePhase) { old, phase in
-            if phase == .active { dropHeldTitle() }
+            if phase == .active { titleEdit.dropHeld(session: session) }
             if phase == .active, isOnScreen { model?.resume() }
             // A page paused for its verification asks again, as the web does once the browser is back.
             if phase == .active, isOnScreen, model?.readOnlyReason == .verificationUnavailable { Task { await load(force: true) } }
@@ -1202,12 +1202,6 @@ struct PageView: View {
     private func holdTitle() -> Task<Void, Never>? {
         guard let page = state.value, let pageSession else { return nil }
         return titleEdit.hold(page, in: pageSession, session: session)
-    }
-
-    @discardableResult
-    private func dropHeldTitle() -> Task<Void, Never>? {
-        guard let page = state.value, let pageSession else { return nil }
-        return titleEdit.dropHeld(page, in: pageSession, session: session)
     }
 
     /// "Get started with" (`GetStartedRow`), as on the web: databases need the `bases` license feature, templates the

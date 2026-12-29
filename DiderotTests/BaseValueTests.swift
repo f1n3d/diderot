@@ -29,7 +29,8 @@ struct BaseValueTests {
     @Test func halfAnAddressIsNoWholeValue() {
         #expect(BaseValue.isComplete("team@example.com", for: .email) && BaseValue.isComplete("docmost.com", for: .url))
         #expect(!BaseValue.isComplete("team@", for: .email) && !BaseValue.isComplete("team@example.", for: .email))
-        #expect(!BaseValue.isComplete("https://", for: .url) && !BaseValue.isComplete("https://www.", for: .url))
+        #expect(BaseValue.isComplete("http://intranet/wiki", for: .url) && BaseValue.isComplete("tel:+4930123456", for: .url))
+        #expect(!BaseValue.isComplete("https:", for: .url) && !BaseValue.isComplete(" https://", for: .url))
         #expect(BaseValue.isComplete("team@", for: .text) && BaseValue.isComplete("team@", for: nil))
     }
 

@@ -20,7 +20,7 @@ final class PageTitleEdit {
     /// back over a newer title that went out meanwhile.
     @ObservationIgnored private var queue: Task<Void, Never>?
     /// The text being typed that the device holds (`hold`).
-    @ObservationIgnored private var held: UUID?
+    @ObservationIgnored private var held: (id: UUID, pageId: String, store: UnsentStore)?
     /// Counts the saves: only the newest says how it went (`unsent`, a report) and ends `saving`.
     @ObservationIgnored private var latest = 0
 
@@ -54,18 +54,18 @@ final class PageTitleEdit {
     func hold(_ page: Page, in pageSession: ReadySession, session: AppSession) -> Task<Void, Never>? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isTyped, !trimmed.isEmpty, needsSave(trimmed, of: page) else { return nil }
-        held = UUID()
+        held = (UUID(), page.id, pageSession.unsentChanges)
         let id = page.id, title = UnsentTitle(title: trimmed, spaceId: page.spaceId)
         return session.unsentEdits.hold(in: pageSession.unsentChanges) { $0.titles[id] = title }
     }
 
-    /// The app is back, or the title waits for the server or reached it (`commit`), or it needs no save.
+    /// The app is back, or the title waits for the server or reached it (`commit`), or it needs no save. By what was held:
+    /// the page may be gone by then.
     @discardableResult
-    func dropHeld(_ page: Page, in pageSession: ReadySession, session: AppSession) -> Task<Void, Never>? {
-        guard held != nil else { return nil }
-        held = nil
-        let id = page.id
-        return session.unsentEdits.hold(in: pageSession.unsentChanges) { $0.titles[id] = nil }
+    func dropHeld(session: AppSession) -> Task<Void, Never>? {
+        guard let held else { return nil }
+        self.held = nil
+        return session.unsentEdits.hold(in: held.store) { [id = held.pageId] in $0.titles[id] = nil }
     }
 
     /// The loaded title goes again while a newer one is on its way or waits on the device: typed back, it must come
@@ -84,13 +84,13 @@ final class PageTitleEdit {
                 sent: @escaping () async -> Void, report: @escaping (String) -> Void) -> Task<Void, Never>? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard needsSave(trimmed, of: page) else {
-            dropHeld(page, in: pageSession, session: session)
+            dropHeld(session: session)
             return nil
         }
         // Only what is held now: a slow save's end would drop what was typed since.
-        let heldNow = held
+        let heldNow = held?.id
         func dropHeldNow() async {
-            if let heldNow, heldNow == held { await dropHeld(page, in: pageSession, session: session)?.value }
+            if let heldNow, heldNow == held?.id { await dropHeld(session: session)?.value }
         }
         // Its session ended (401) or a link switched servers: the title waits for the next sign-in there, like the text.
         guard session.isStillCurrent(pageSession) else {

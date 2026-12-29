@@ -160,7 +160,7 @@ extension AppSessionRaceTests {
             await edit.hold(page, in: onA, session: session)?.value
             #expect(try await held() == ["Pro"])
             #expect(await session.sendUnsentTitles().spaces.isEmpty && updates() == 0, "half typed, it stays off the server")
-            await edit.dropHeld(page, in: onA, session: session)?.value
+            await edit.dropHeld(session: session)?.value
             #expect(try await held().isEmpty)
             #expect(edit.text == "Pro" && edit.isTyped)
             for text in ["", " ", "Alt "] {
@@ -177,7 +177,7 @@ extension AppSessionRaceTests {
             edit.text = "Projekt X"
             await edit.hold(page, in: onA, session: session)?.value
             #expect(await session.unsentTitle(pageId: "p1") == "Projekt")
-            await edit.dropHeld(page, in: onA, session: session)?.value
+            await edit.dropHeld(session: session)?.value
             #expect(await session.unsentTitle(pageId: "p1") == "Projekt")
 
             // Saved from the background, it waits there itself.
@@ -212,6 +212,11 @@ extension AppSessionRaceTests {
             try await onA.unsentChanges.writeJSON(Data("[]".utf8), key: CacheKey.unsentCells)
             #expect(await session.sendUnsentTitles().spaces == ["s1"])
             #expect(await session.sendUnsentTitles().spaces.isEmpty)
+            try await onA.unsentChanges.remove(key: CacheKey.unsentCells)
+            try await onA.unsentChanges.write(HeldInput(run: UUID(), titles: ["p1": old], cells: [cell.key: cell]), key: CacheKey.heldInput)
+            try await onA.unsentChanges.writeJSON(Data("[]".utf8), key: CacheKey.unsentTitles)
+            await UnsentEdits.takeOverHeld(in: onA.unsentChanges)
+            #expect(try await onA.unsentChanges.read([String: UnsentCell].self, key: CacheKey.unsentCells)?.count == 1)
             await removeCaches()
         }
 
