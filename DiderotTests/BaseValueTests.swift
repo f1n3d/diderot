@@ -25,6 +25,17 @@ struct BaseValueTests {
         #expect(BaseValue.email(" team@example.com ") == .string("team@example.com"))
     }
 
+    /// Half an address isn't held as the app leaves the front (`BaseModel.holdInput`).
+    @Test func halfAnAddressIsNoWholeValue() {
+        #expect(BaseValue.isComplete("team@example.com", for: .email) && BaseValue.isComplete("docmost.com", for: .url))
+        #expect(!BaseValue.isComplete("team@", for: .email) && !BaseValue.isComplete("team@example.", for: .email))
+        #expect(BaseValue.isComplete("http://intranet/wiki", for: .url) && BaseValue.isComplete("tel:+4930123456", for: .url))
+        for half in ["https", "https:", " https://", "https://www", "www.", "tel:"] {
+            #expect(!BaseValue.isComplete(half, for: .url), "“\(half)” is whole")
+        }
+        #expect(BaseValue.isComplete("team@", for: .text) && BaseValue.isComplete("team@", for: nil))
+    }
+
     /// Only a scheme at the start counts: "://" inside a link (a query parameter) used to keep `https://` away, and the
     /// server rejects links without a scheme.
     @Test func schemeOnlyAtTheStart() {

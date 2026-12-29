@@ -48,6 +48,16 @@ enum BaseValue {
         return trimmed.isEmpty ? nil : .string(trimmed)
     }
 
+    /// Whether `draft` can be a whole value of its kind: "bob@" and "https://www." are half typed.
+    /// Other kinds say so themselves, or can't tell.
+    static func isComplete(_ draft: String, for kind: BaseProperty.Kind?) -> Bool {
+        switch kind {
+        case .email: draft.contains(/\S@\S+\.\S/)
+        case .url: !draft.contains(/^\s*(\w+:\/*)?(https?|www\.?)?\s*$/)
+        default: true
+        }
+    }
+
     // MARK: Number
 
     /// Number input: empty clears the cell, unparseable or unreadable input changes nothing.

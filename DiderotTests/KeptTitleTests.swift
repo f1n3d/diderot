@@ -137,6 +137,89 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A title still being typed as the app leaves the front, where the app switcher can end it, is on the device, and
+        /// only there: half typed, it would show for everyone after a look at the notifications. What waited for the server
+        /// before stays, and goes once the app is back; the app's next run sends the held one instead.
+        @Test(.timeLimit(.minutes(1))) func aTitleBeingTypedIsHeldAsTheAppLeavesTheFront() async throws {
+            let session = try await sessionOnA()
+            defer {
+                UnsentChanges.removeAll(server: a)
+                StubURLProtocol.body.withLock { $0 = nil }
+            }
+            let onA = try #require(session.ready)
+            let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id": "p1", "title": "Alt", "spaceId": "s1"}"#.utf8))
+            let edit = PageTitleEdit()
+            edit.show(page, typing: false)
+            func updates() -> Int { StubURLProtocol.requests.withLock { $0 }.count { $0.contains("pages/update") } }
+            func held() async throws -> [String] {
+                try await onA.unsentChanges.read(HeldInput.self, key: CacheKey.heldInput)?.titles.values.map(\.title) ?? []
+            }
+            StubURLProtocol.requests.withLock { $0 = [] }
+
+            edit.text = "Pro"
+            await edit.hold(page, in: onA, session: session)?.value
+            #expect(try await held() == ["Pro"])
+            #expect(await session.sendUnsentTitles().spaces.isEmpty && updates() == 0, "half typed, it stays off the server")
+            await edit.dropHeld(session: session)?.value
+            #expect(try await held().isEmpty)
+            #expect(edit.text == "Pro" && edit.isTyped)
+            for text in ["", " ", "Alt "] {
+                edit.text = text
+                #expect(edit.hold(page, in: onA, session: session) == nil, "“\(text)” is held")
+            }
+
+            // Over one that waits.
+            StubURLProtocol.offline.withLock { $0 = true }
+            edit.text = "Projekt"
+            await edit.commit(page, in: onA, session: session, changes: ContentChanges(), sent: {}, report: { _ in })?.value
+            StubURLProtocol.offline.withLock { $0 = false }
+            #expect(edit.hold(page, in: onA, session: session) == nil, "unchanged since it was kept")
+            edit.text = "Projekt X"
+            await edit.hold(page, in: onA, session: session)?.value
+            #expect(await session.unsentTitle(pageId: "p1") == "Projekt")
+            await edit.dropHeld(session: session)?.value
+            #expect(await session.unsentTitle(pageId: "p1") == "Projekt")
+
+            // Saved from the background, it waits there itself.
+            StubURLProtocol.offline.withLock { $0 = true }
+            await edit.hold(page, in: onA, session: session)?.value
+            await edit.commit(page, in: onA, session: session, changes: ContentChanges(), sent: {}, report: { _ in })?.value
+            StubURLProtocol.offline.withLock { $0 = false }
+            #expect(try await held().isEmpty)
+            #expect(await session.unsentTitle(pageId: "p1") == "Projekt X")
+
+            // The app ends in the app switcher.
+            edit.text = "Projekt XY"
+            await edit.hold(page, in: onA, session: session)?.value
+            try await onA.unsentChanges.update(HeldInput.self, key: CacheKey.heldInput, initial: HeldInput()) { $0.run = UUID() }
+            #expect(await session.unsentTitle(pageId: "p1") == "Projekt XY")
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "p1", "title": "Projekt XY"}}"# }
+            #expect(await session.sendUnsentTitles().spaces == ["s1"])
+            #expect(await session.unsentTitle(pageId: "p1") == nil)
+
+            // Renamed before that run's text was taken over: the newer title stays.
+            let old = UnsentTitle(title: "Alt gehalten", spaceId: "s1")
+            try await onA.unsentChanges.write(HeldInput(run: UUID(), titles: ["p1": old]), key: CacheKey.heldInput)
+            #expect(await UnsentEdits.keepTitle("Neu", pageId: "p1", spaceId: "s1", in: onA.unsentChanges))
+            #expect(await session.unsentTitle(pageId: "p1") == "Neu")
+            // One that can't be taken over holds up nothing that waits.
+            try await onA.unsentChanges.writeJSON(Data("[]".utf8), key: CacheKey.heldInput)
+            #expect(await session.sendUnsentTitles().spaces == ["s1"])
+
+            // Nor do fields that can't be, and the title goes out only once.
+            let cell = UnsentCell(basePageId: "b", rowId: "r", propertyId: "p", value: .null, typed: "x", propertyName: "", id: UUID())
+            try await onA.unsentChanges.write(HeldInput(run: UUID(), titles: ["p1": old], cells: [cell.key: cell]), key: CacheKey.heldInput)
+            try await onA.unsentChanges.writeJSON(Data("[]".utf8), key: CacheKey.unsentCells)
+            #expect(await session.sendUnsentTitles().spaces == ["s1"])
+            #expect(await session.sendUnsentTitles().spaces.isEmpty)
+            try await onA.unsentChanges.remove(key: CacheKey.unsentCells)
+            try await onA.unsentChanges.write(HeldInput(run: UUID(), titles: ["p1": old], cells: [cell.key: cell]), key: CacheKey.heldInput)
+            try await onA.unsentChanges.writeJSON(Data("[]".utf8), key: CacheKey.unsentTitles)
+            await UnsentEdits.takeOverHeld(in: onA.unsentChanges)
+            #expect(try await onA.unsentChanges.read([String: UnsentCell].self, key: CacheKey.unsentCells)?.count == 1)
+            await removeCaches()
+        }
+
         /// A title saved while an older one is still on its way goes after it, and the older one's late answer changes
         /// nothing: both went at once, and the older one failing after the newer had gone out marked the older as not sent,
         /// so the field brought it back and the next focus loss sent it over the newer.
