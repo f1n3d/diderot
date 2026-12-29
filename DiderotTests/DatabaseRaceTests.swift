@@ -111,6 +111,92 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A field still being typed in as the app leaves the front, where the app switcher can end it, is on the device,
+        /// and only there: the app's next run sends it. Back, or saved from the background, it is no longer held, and what
+        /// waited for the server before still does. Not one that is emptied, isn't a value yet or has the stored value.
+        @Test(.timeLimit(.minutes(1))) func aFieldBeingTypedInIsHeldAsTheAppLeavesTheFront() async throws {
+            let (model, session) = try await editableBase()
+            let store = try #require(session.ready?.unsentChanges)
+            defer { UnsentChanges.removeAll(server: a) }
+            let field = TypedField()
+            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+            window.rootViewController = UIHostingController(rootView: TypedFieldView(field: field, model: model))
+            window.isHidden = false
+            defer { window.isHidden = true }
+            func turn(_ phase: ScenePhase) {
+                window.layoutIfNeeded()
+                field.phase = phase
+                window.layoutIfNeeded()
+            }
+            func updates() -> Int { StubURLProtocol.requests.withLock { $0 }.count { $0.contains("rows/update") } }
+            func holds(_ typed: [String]) async throws -> Bool {
+                for _ in 0..<200 {
+                    if try await store.read(HeldInput.self, key: CacheKey.heldInput)?.cells.values.map(\.typed) ?? [] == typed { return true }
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                return false
+            }
+            StubURLProtocol.requests.withLock { $0 = [] }
+            turn(.active)
+            let stored = field.draft.text
+
+            field.draft.text = "Zeile 1"
+            turn(.inactive)
+            #expect(try await holds(["Zeile 1"]))
+            #expect(await session.sendUnsentCells().isEmpty && updates() == 0, "half typed, it stays off the server")
+            turn(.active)
+            #expect(try await holds([]))
+            #expect(field.draft.text == "Zeile 1" && updates() == 0)
+            #expect(!UnsentChanges.hasEntries(server: a), "nothing waits: removing the server doesn't warn")
+
+            for text in ["", "-", stored + " "] {
+                field.draft.text = text
+                turn(.inactive)
+                try await Task.sleep(for: .milliseconds(50))
+                #expect(try await holds([]), "“\(text)” is held")
+                turn(.active)
+            }
+
+            field.draft.text = "Zeile 2"
+            turn(.inactive)
+            #expect(try await holds(["Zeile 2"]))
+            StubURLProtocol.offline.withLock { $0 = true }
+            turn(.background)
+            #expect(await until { model.unsavedDraft(rowId: "r1", propertyId: "p1") == "Zeile 2" }, "the save has failed")
+            StubURLProtocol.offline.withLock { $0 = false }
+            #expect(try await holds([]))
+            turn(.active)
+
+            // Over one that waits.
+            field.draft.text = "Zeile 23"
+            turn(.inactive)
+            #expect(try await holds(["Zeile 23"]))
+            #expect(try await keptCells(session).map(\.typed) == ["Zeile 2"])
+            turn(.active)
+            #expect(try await holds([]))
+            #expect(try await keptCells(session).map(\.typed) == ["Zeile 2"])
+
+            // A save that ends late drops what it saved, not what is held since.
+            await model.holdInput(rowId: "r1", propertyId: "p1", value: .string("Zeile 3"), typed: "Zeile 3")?.value
+            let saved = try #require(model.heldInput(rowId: "r1", propertyId: "p1"))
+
+            // The app ends in the app switcher.
+            turn(.inactive)
+            #expect(try await holds(["Zeile 23"]))
+            #expect(model.dropHeldInput(rowId: "r1", propertyId: "p1", id: saved) == nil)
+            try await store.update(HeldInput.self, key: CacheKey.heldInput, initial: HeldInput()) { $0.run = UUID() }
+            StubURLProtocol.requests.withLock { $0 = [] }
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "Zeile 23"}}}"# }
+            #expect(await session.sendUnsentCells().isEmpty && updates() == 1)
+            #expect(try await keptCells(session).isEmpty)
+            // Nothing typed or held is left: as the window goes, after the session, the field would save or drop it.
+            field.draft.text = field.draft.original
+            turn(.active)
+            #expect(model.heldInput(rowId: "r1", propertyId: "p1") == nil)
+            StubURLProtocol.body.withLock { $0 = nil }
+            await removeCaches()
+        }
+
         /// A field corrected while its first input's request hangs, which then fails: the first input was kept after the
         /// correction had gone out, and overwrote it on the server with the app's next send.
         @Test(.timeLimit(.minutes(1))) func anInputThatFailsLateStaysBehindItsCorrection() async throws {
@@ -1332,5 +1418,26 @@ extension AppSessionRaceTests {
                 await model.loadMoreTable()
             }
         }
+    }
+}
+
+/// A field being typed in, which takes no "-", for `aFieldBeingTypedInIsHeldAsTheAppLeavesTheFront`.
+@Observable
+private final class TypedField {
+    var draft = BaseDraft()
+    var phase = ScenePhase.active
+}
+
+private struct TypedFieldView: View {
+    @Bindable var field: TypedField
+    let model: BaseModel
+
+    var body: some View {
+        Color.clear
+            .baseDraft($field.draft, focused: true, stored: model.row(id: "r1")?.cells["p1"]?.stringValue ?? "", model: model,
+                       rowId: "r1", propertyId: "p1") {
+                $0 == "-" ? .invalid(String(localized: "Not a number")) : .value(BaseValue.longText($0))
+            }
+            .environment(\.scenePhase, field.phase)
     }
 }

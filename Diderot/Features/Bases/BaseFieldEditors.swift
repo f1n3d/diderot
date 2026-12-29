@@ -181,8 +181,22 @@ private struct BaseDraftModifier: ViewModifier {
             }
             .onDisappear(perform: commit)
             // Typed but not yet committed when the app leaves: iOS may end it in the background before the input loses
-            // focus.
-            .onChange(of: scenePhase) { _, phase in if phase == .background, focused { commit() } }
+            // focus. On the way there, in the app switcher, the text is only held.
+            .onChange(of: scenePhase) { old, phase in
+                switch phase {
+                case .background: if focused { commit() }
+                case .active: model.dropHeldInput(rowId: rowId, propertyId: propertyId)
+                default: if old == .active, focused { hold() }
+                }
+            }
+    }
+
+    /// Not an emptied input (someone types it anew), nor one that isn't a value yet ("-").
+    private func hold() {
+        guard draft.isTyped, !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              case .value(let cellValue) = value(draft.text),
+              let holding = model.holdInput(rowId: rowId, propertyId: propertyId, value: cellValue, typed: draft.text) else { return }
+        BackgroundWork.run("Hold database field") { await holding.value }
     }
 
     /// The stored value, or the text a failed save didn't get to the server: it stays in the input, the next commit sends
@@ -193,17 +207,26 @@ private struct BaseDraftModifier: ViewModifier {
     }
 
     private func commit() {
-        guard draft.isTyped else { return }
+        guard draft.isTyped else {
+            model.dropHeldInput(rowId: rowId, propertyId: propertyId)
+            return
+        }
         switch value(draft.text) {
         case .invalid(let message):
             draft.text = draft.original
             model.toast = message
+            model.dropHeldInput(rowId: rowId, propertyId: propertyId)
         case .value(let cellValue):
             draft.original = draft.text
             let model = model, rowId = rowId, propertyId = propertyId, typed = draft.text
+            let held = model.heldInput(rowId: rowId, propertyId: propertyId)
             // Finished in the background too, when the app is leaving.
             BackgroundWork.run("Save database field") {
                 await model.setCell(rowId: rowId, propertyId: propertyId, to: cellValue, typed: typed)
+                // Still held where the device couldn't keep it for the server: until that has it.
+                if let held, model.unsavedDraft(rowId: rowId, propertyId: propertyId) == nil {
+                    await model.dropHeldInput(rowId: rowId, propertyId: propertyId, id: held)?.value
+                }
             }
         }
     }
