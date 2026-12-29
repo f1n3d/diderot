@@ -32,6 +32,7 @@ struct EngineConnectionTests {
         var connectionHasInput: Bool { false }
         func connectionEndsEditing() { asked.endings += 1 }
         func connectionKeepsInput() { asked.keeps += 1 }
+        func connectionShowsLoaded() {}
         func connectionSays(_ message: String?) { asked.messages.append(message) }
         func connectionHeld(_ hold: EngineHold) { asked.held.append(hold) }
     }

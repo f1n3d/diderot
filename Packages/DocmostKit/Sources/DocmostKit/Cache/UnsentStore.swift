@@ -48,6 +48,11 @@ public actor UnsentStore {
         try store(data, at: fileURL(for: key, kind: "bin"))
     }
 
+    /// When the value under `key` was written last; nil without one.
+    public func written(key: String) -> Date? {
+        try? fileURL(for: key, kind: "json").resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    }
+
     /// Removes the value or data under `key`; none there is no error.
     public func remove(key: String) throws {
         for kind in ["json", "bin"] {
