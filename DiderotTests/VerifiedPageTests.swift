@@ -334,6 +334,38 @@ extension AppSessionRaceTests {
         }
 
         /// Signed in to a on Docmost `version` with `features` in the license; the loader of page p1.
+        /// What a page just fetched shows where its editor can't take it: a copy with own unsent changes only until the server
+        /// has a later state, and so with a document an engine left. Without an end, pulling down showed the old copy for good.
+        @Test func aFetchedPageShowsAnOlderCopyOnlyUntilTheServersIsNewer() async throws {
+            let (session, loader) = try await licensed(["bases"])
+            defer {
+                resetStub()
+                UnsentChanges.removeAll(server: a)
+                LiveDocuments.removeAll()
+            }
+            func doc(_ text: String) -> PMNode {
+                PMNode(type: "doc", content: [PMNode(type: "paragraph", content: [PMNode(type: "text", text: text)])])
+            }
+            func shown(updated: TimeInterval) async throws -> String? {
+                let date = Date.now.addingTimeInterval(updated + loader.owner.client.serverClockOffset).ISO8601Format()
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                let page = try decoder.decode(Page.self, from: Data(#"""
+                    {"id": "p1", "updatedAt": "\#(date)", "content": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Server"}]}]}}
+                    """#.utf8))
+                return await loader.document(of: page)?.plainText
+            }
+            #expect(try await shown(updated: -60) == "Server")
+            try await loader.owner.unsentChanges.write(doc("Unsent"), key: CacheKey.unsentDocument("p1"))
+            #expect(try await shown(updated: -60) == "Unsent")
+            #expect(try await shown(updated: 60) == "Server")
+            LiveDocuments.store(doc("Live"), for: "p1", owner: LiveDocuments.Owner(loader.owner), at: .now.addingTimeInterval(-30))
+            #expect(try await shown(updated: -60) == "Live")
+            #expect(try await shown(updated: -10) == "Unsent")
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         private func licensed(_ features: [String], version: String = "0.98.0") async throws -> (AppSession, PageLoader) {
             let quoted = features.map { "\"\($0)\"" }.joined(separator: ", ")
             // One answer for users/me, workspace/entitlements and version alike.
