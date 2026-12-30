@@ -620,6 +620,11 @@ struct PageView: View {
         // keyboard keeps the cursor below it.
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
+                if case .newerServer(let version) = model?.readOnlyReason {
+                    // Meant so, not an error: a lock in gray instead of the red warning.
+                    EditorMessageBanner(message: String(localized: "This server runs Docmost \(version); this version of the app supports up to \(ReadySession.newestSupportedVersion). To protect your content, pages are read-only here. You can edit them in the web editor."),
+                                        symbol: "lock", tint: .secondary)
+                }
                 if let error = model?.errorMessage { EditorMessageBanner(message: error) }
                 if let warning = model?.unsentWarning { EditorMessageBanner(message: warning) }
             }

@@ -282,9 +282,6 @@ final class DocumentModel {
         self.document = initialDocument ?? PMNode(json: page.content ?? .null) ?? PMNode(type: "doc")
         self.connection = EngineConnection(page: page, engine: engine, readOnlyReason: readOnlyReason)
         self.session = ActiveTextSession(engine: engine)
-        if case .newerServer(let version) = readOnlyReason {
-            errorMessage = String(localized: "This server runs Docmost \(version); this version of the app supports up to \(ReadySession.newestSupportedVersion). To protect your content, pages are read-only here. You can edit them in the web editor.")
-        }
         connection.owner = self
         session.owner = self
     }

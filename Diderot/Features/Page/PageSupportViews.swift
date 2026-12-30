@@ -55,11 +55,13 @@ struct TrashBanner: View {
 /// below the last block, someone editing near the top of a long page never saw it. VoiceOver reads it out.
 struct EditorMessageBanner: View {
     let message: String
+    var symbol = "exclamationmark.triangle"
+    var tint: Color = .red
 
     var body: some View {
-        Label(message, systemImage: "exclamationmark.triangle")
+        Label(message, systemImage: symbol)
             .font(.footnote)
-            .foregroundStyle(.red)
+            .foregroundStyle(tint)
             .padding(.horizontal)
             .padding(.vertical, 8)
             .frame(maxWidth: 760, alignment: .leading)
