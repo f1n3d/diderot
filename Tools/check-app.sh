@@ -6,6 +6,7 @@
 #   - the app's unit tests
 #   - every key the app's code uses is in the String Catalog (Tools/localize.py --unimported)
 #   - the UI tests build; Tools/run-uitests.sh runs them
+# GitHub hears the result as the commit's status "Mac check", which main's ruleset asks for before a merge. So push first.
 #   Tools/check-app.sh             # HEAD, without uncommitted changes
 #   Tools/check-app.sh <commit>
 #   DEVICE="iPhone 18" Tools/check-app.sh   # another simulator: not one that UI tests run on at the time
@@ -23,6 +24,10 @@ git worktree add --quiet --detach "$WORK/diderot" "$COMMIT"
 cd "$WORK/diderot"
 echo "Checking $(git log -1 --format='%h %s'); log: Tools/.cache/check-app.log"
 
+report() {
+  gh api "repos/{owner}/{repo}/statuses/$COMMIT" -f state="$1" -f context="Mac check" \
+    -f description="Tools/check-app.sh" --silent 2>> "$LOG"
+}
 step() {
   local name=$1
   shift
@@ -31,6 +36,7 @@ step() {
   else
     echo "$(date +%H:%M:%S) $name: FAILED" >&2
     grep -E "^✘|: error:|FAILED" "$LOG" | sort -u | tail -30 >&2 || tail -30 "$LOG" >&2
+    report failure || true
     exit 1
   fi
 }
@@ -45,3 +51,10 @@ step "Strings in the catalog" python3 Tools/localize.py --unimported "$WORK/Deri
 step "UI tests build" build -scheme DiderotUI build-for-testing
 grep -E "Test run with" "$LOG" || true
 echo "The commit passes."
+if report success; then
+  echo "GitHub has the result."
+else
+  echo "GitHub doesn't have the result: is the commit pushed, and gh signed in? Then report it with:" >&2
+  echo "  gh api 'repos/{owner}/{repo}/statuses/$COMMIT' -f state=success -f context='Mac check'" >&2
+  exit 1
+fi
