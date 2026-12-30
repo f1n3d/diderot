@@ -676,9 +676,11 @@ struct TransclusionReferenceView: View {
     private var answer: RemoteValue<Answer> { kept?.value(for: reference) ?? own }
     private var reference: String { Self.reference(sourcePageId, transclusionId) }
     static func reference(_ sourcePageId: String?, _ transclusionId: String?) -> String { "\(sourcePageId ?? "")/\(transclusionId ?? "")" }
-    /// Inside itself (directly or through others; also when made by mistake): shown once, not again inside. Deep chains
-    /// stop too.
-    private var repeats: Bool { chain.contains(reference) || chain.count >= 8 }
+    /// Inside itself (directly or through others; also when made by mistake): shown once, not again inside.
+    private var repeats: Bool { chain.contains(reference) }
+    /// Inside two others. Each source counts its levels from 0 again (`ContentParser.maxDepth`), so more of them nest
+    /// deeper than the stack holds.
+    private var isTooDeep: Bool { chain.count >= 2 }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
@@ -691,12 +693,14 @@ struct TransclusionReferenceView: View {
             }
             if repeats {
                 Text("This synced block contains itself.").font(.subheadline).foregroundStyle(.secondary)
+            } else if isTooDeep {
+                TooDeepView()
             } else {
                 content
             }
         }
         .loadsBlock(id: "\(reference)/\(refreshToken)") {
-            guard !repeats else { return }
+            guard !repeats, !isTooDeep else { return }
             await load()
         }
     }
