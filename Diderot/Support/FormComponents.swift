@@ -13,6 +13,16 @@ struct FormErrorSection: View {
     }
 }
 
+/// For a key or code on screen: hidden while the app isn't in front, as iOS keeps a picture of the screen for the app
+/// switcher, and the way to the authenticator app leads out of this one.
+struct HiddenWhileInactive: ViewModifier {
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content.opacity(scenePhase == .active ? 1 : 0)
+    }
+}
+
 /// Label of a submit button with a trailing spinner while it works.
 struct BusyLabel: View {
     let title: LocalizedStringKey

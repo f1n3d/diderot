@@ -191,8 +191,10 @@ private struct NewAPIKeyView: View {
         NavigationStack {
             ThemedForm {
                 Section {
-                    Text(token).font(.footnote.monospaced()).textSelection(.enabled)
+                    // Not selectable: the system's "Copy" would pass `Pasteboard.copySecret` by.
+                    Text(token).font(.footnote.monospaced())
                         .accessibilityIdentifier("api-key-token")
+                        .modifier(HiddenWhileInactive())
                 } footer: {
                     Text("Keep this key in a safe place. It isn't shown again.")
                 }
