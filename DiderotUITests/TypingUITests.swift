@@ -163,6 +163,7 @@ import XCTest
         XCTAssertTrue(["Read only", "Nur lesen"].contains(pill.label), "Status is “\(pill.label)”")
         let notice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Docmost 0.99.0")).firstMatch
         XCTAssertTrue(notice.exists, "No notice about the server version")
+        XCTAssertTrue(notice.label.contains("0.98.2"), "The notice doesn't say up to which version the app supports: “\(notice.label)”")
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Erster Absatz")).firstMatch.tap()
         XCTAssertFalse(app.buttons["format-bold"].appears(within: 3), "Editing started on a newer server")
         snapshot(app, "58-newer-server")

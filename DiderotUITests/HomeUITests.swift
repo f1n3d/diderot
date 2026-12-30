@@ -22,8 +22,7 @@ import XCTest
         return app
     }
 
-    /// Opens the settings' row with this identifier, one of those at the bottom.
-    private func openSettings(_ app: XCUIApplication, row identifier: String) {
+    private func openSettings(_ app: XCUIApplication) {
         let menu = app.buttons["workspace-menu"]
         XCTAssertTrue(menu.appears(within: 20), "Workspace menu missing")
         let settings = button(app, labels: ["Settings", "Einstellungen"])
@@ -32,6 +31,11 @@ import XCTest
             _ = settings.appears(within: 3)
         }
         settings.tap()
+    }
+
+    /// Opens the settings' row with this identifier, one of those at the bottom.
+    private func openSettings(_ app: XCUIApplication, row identifier: String) {
+        openSettings(app)
         let row = app.buttons[identifier]
         for _ in 0..<3 where !row.isHittable {
             app.swipeUp()
@@ -369,6 +373,20 @@ import XCTest
         assertPopover(app, at: rowFrame)
         snapshot(app, "50-recent")
         dismissPopover(app)
+    }
+
+    /// The settings name the server's Docmost version and those the app supports, here on a newer server (debug override),
+    /// where pages are read-only.
+    func test142_SettingsNameSupportedVersions() {
+        let app = launchApp(extraEnvironment: ["DOCMOST_DEBUG_SERVER_VERSION": "0.99.0"])
+        openSettings(app)
+        // `LabeledContent` merges label and value into one element.
+        let version = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "0.99.0")).firstMatch
+        XCTAssertTrue(version.appears(within: 10), "The settings don't show the server's version")
+        let supported = element(app, "settings-supported-versions")
+        XCTAssertTrue(supported.appears(within: 5), "The settings don't say which versions the app supports")
+        XCTAssertTrue(supported.label.contains("0.96") && supported.label.contains("0.98.2"), "They say “\(supported.label)”")
+        snapshot(app, "142-supported-versions")
     }
 
     /// Settings › Licenses lists the app's license and those of the bundled libraries, each with its text.

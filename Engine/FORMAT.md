@@ -378,4 +378,4 @@ reference (type a character, delete it); the engine doesn't, as it never makes s
 3. `pnpm run observe` records the new version in `spec/`; `git diff spec` shows what changed.
 4. Describe the changes here, adapt `src/extensions.ts` until `pnpm run check` passes, and add scenarios to
    `tools/behaviors.ts` for new automatic changes.
-5. Let the app support the version (`AppSession.isNewerThanEditor`).
+5. Let the app support the version (`ReadySession.newestSupportedVersion`, which the app also names to its users).

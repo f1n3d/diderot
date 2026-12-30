@@ -10323,6 +10323,40 @@
         }
       }
     },
+    "Docmost Version": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docmost-Version"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versión de Docmost"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version de Docmost"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versione di Docmost"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wersja Docmost"
+          }
+        }
+      }
+    },
     "Done": {
       "localizations": {
         "de": {
@@ -34946,36 +34980,42 @@
         }
       }
     },
-    "This server runs Docmost %@. This version of the app can only show its pages; you can edit them in the web editor.": {
+    "This server runs Docmost %@; this version of the app supports up to %@. To protect your content, pages are read-only here. You can edit them in the web editor.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Server nutzt Docmost %@. Diese App-Version kann seine Seiten nur anzeigen; bearbeiten kannst du sie im Web-Editor."
+            "value": "Dieser Server nutzt Docmost %1$@, diese App-Version unterstützt bis %2$@. Zum Schutz deiner Inhalte lassen sich Seiten hier nur lesen. Bearbeiten kannst du sie im Web-Editor."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server runs Docmost %1$@; this version of the app supports up to %2$@. To protect your content, pages are read-only here. You can edit them in the web editor."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este servidor usa Docmost %@. Esta versión de la app solo puede mostrar sus páginas; puedes editarlas en el editor web."
+            "value": "Este servidor usa Docmost %1$@; esta versión de la app admite hasta la %2$@. Para proteger tu contenido, aquí las páginas son de solo lectura. Puedes editarlas en el editor web."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce serveur utilise Docmost %@. Cette version de l’app ne peut qu’afficher ses pages ; vous pouvez les modifier dans l’éditeur web."
+            "value": "Ce serveur utilise Docmost %1$@ ; cette version de l’app prend en charge jusqu’à la version %2$@. Pour protéger vos contenus, les pages sont ici en lecture seule. Vous pouvez les modifier dans l’éditeur web."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questo server usa Docmost %@. Questa versione dell’app può solo mostrarne le pagine; puoi modificarle nell’editor web."
+            "value": "Questo server usa Docmost %1$@; questa versione dell’app supporta fino alla %2$@. Per proteggere i tuoi contenuti, qui le pagine sono di sola lettura. Puoi modificarle nell’editor web."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten serwer używa Docmost %@. Ta wersja aplikacji może tylko wyświetlać jego strony; możesz je edytować w edytorze internetowym."
+            "value": "Ten serwer używa Docmost %1$@; ta wersja aplikacji obsługuje wersje do %2$@. Aby chronić Twoje treści, strony są tu tylko do odczytu. Możesz je edytować w edytorze internetowym."
           }
         }
       }
@@ -35112,6 +35152,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ta wersja jest pusta."
+          }
+        }
+      }
+    },
+    "This version of the app supports Docmost %@ to %@. On servers with a newer version, pages are read-only in the app to protect your content. You can still edit them in the web editor.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese App-Version unterstützt Docmost %1$@ bis %2$@. Auf Servern mit einer neueren Version lassen sich Seiten in der App zum Schutz deiner Inhalte nur lesen. Im Web-Editor kannst du sie weiter bearbeiten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version of the app supports Docmost %1$@ to %2$@. On servers with a newer version, pages are read-only in the app to protect your content. You can still edit them in the web editor."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta versión de la app es compatible con Docmost %1$@ a %2$@. En servidores con una versión más reciente, las páginas son de solo lectura en la app para proteger tu contenido. Puedes seguir editándolas en el editor web."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette version de l’app prend en charge Docmost %1$@ à %2$@. Sur les serveurs plus récents, les pages sont en lecture seule dans l’app pour protéger vos contenus. Vous pouvez toujours les modifier dans l’éditeur web."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa versione dell’app supporta Docmost da %1$@ a %2$@. Sui server con una versione più recente, le pagine sono di sola lettura nell’app per proteggere i tuoi contenuti. Puoi continuare a modificarle nell’editor web."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta wersja aplikacji obsługuje Docmost od %1$@ do %2$@. Na serwerach z nowszą wersją strony są w aplikacji tylko do odczytu, aby chronić Twoje treści. Nadal możesz je edytować w edytorze internetowym."
           }
         }
       }
