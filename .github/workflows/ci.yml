@@ -1,6 +1,6 @@
 # Checks the editor engine against Docmost's document format and the project files, for every pull request to main and
 # every push to main. On Linux: GitHub had no Mac to run it for hours on December 22, 2026. What needs a Mac runs on ours
-# before the merge (Tools/check-app.sh, README.md › How a change goes in): the build of the app, its unit tests, the
+# before the merge (Tools/check-app.sh, CONTRIBUTING.md › How a change goes in): the build of the app, its unit tests, the
 # DocmostKit tests and the UI tests.
 # Actions are pinned to a commit (Dependabot proposes updates, .github/dependabot.yml).
 name: CI

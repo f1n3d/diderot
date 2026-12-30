@@ -125,7 +125,7 @@ api() { Tools/dev_api.py call "$@"; } # api <path> [key=value | key:=json … | 
 api users/me > /dev/null || { echo "Signing in failed" >&2; exit 1; }
 
 # The server's version and installed integrations: tests of content Docmost 0.97 introduced skip on older servers,
-# the paste test without a GitHub integration (a stand-in one will do, see README.md). Docmost 0.98 lists the installed
+# the paste test without a GitHub integration (a stand-in one will do, see CONTRIBUTING.md). Docmost 0.98 lists the installed
 # ones under integrations/installed and answers integrations, 0.97's path, with all it offers: those have no id, and
 # only the installed ones count.
 SERVER_VERSION=$(api version --field currentVersion 2>/dev/null || true)
