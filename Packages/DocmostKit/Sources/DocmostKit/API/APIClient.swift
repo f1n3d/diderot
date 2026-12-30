@@ -289,6 +289,14 @@ public actor APIClient {
         return (try? handle.read(upToCount: FileTransfers.errorBodyBytes)) ?? Data()
     }
 
+    /// Scheme, host and port of where a redirect points. Not the rest: a sign-in in front of the server puts data about
+    /// the visitor in there, and the message goes on screen and into the log, which people share.
+    private static func address(of location: String, from url: URL?) -> String? {
+        guard let target = URL(string: location, relativeTo: url), var parts = URLComponents(url: target, resolvingAgainstBaseURL: true) else { return nil }
+        (parts.user, parts.password, parts.path, parts.query, parts.fragment) = (nil, nil, "", nil, nil)
+        return parts.string
+    }
+
     /// One request and the checks of its answer, whatever holds the answer's body: `Data`, or a downloaded file.
     /// `errorBody` reads the server's message from it, `discard` removes it when a check fails.
     private func execute<Body>(
@@ -314,7 +322,8 @@ public actor APIClient {
                     clockOffset.withLock { $0 = date.timeIntervalSinceNow }
                 }
                 if (300..<400).contains(http.statusCode), let location = http.value(forHTTPHeaderField: "Location") {
-                    throw APIError.server(status: http.statusCode, message: String(localized: "The server redirects to \(location).", bundle: .main))
+                    let message = Self.address(of: location, from: request.url).map { String(localized: "The server redirects to \($0).", bundle: .main) }
+                    throw APIError.server(status: http.statusCode, message: message)
                 }
                 guard (200..<300).contains(http.statusCode) else {
                     // Docmost's rules only for the server's answers: a file a page links from another host answered a 401 in

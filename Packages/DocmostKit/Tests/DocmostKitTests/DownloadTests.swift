@@ -73,7 +73,7 @@ struct DownloadTests {
         let elsewhere = URL(string: "http://elsewhere.example/report.pdf")!
         let content = content()
         MockURLProtocol.respond(with: .init(status: 307, body: content, redirect: elsewhere))
-        await #expect(throws: APIError.server(status: 307, message: "The server redirects to \(elsewhere.absoluteString).")) {
+        await #expect(throws: APIError.server(status: 307, message: "The server redirects to http://elsewhere.example.")) {
             _ = try await client.downloadFile(at: report)
         }
         #expect(MockURLProtocol.recordedRequests.map(\.url) == [report])
