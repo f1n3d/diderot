@@ -192,6 +192,20 @@ struct MediaBlockViewTests {
         #expect(SelfReferenceURLProtocol.requests.withLock { $0 } == 1)
     }
 
+    /// Synced blocks inside one another load two deep; the third says that it is nested too deeply. They went eight deep,
+    /// each with as many levels of its own as a page may have.
+    @Test func syncedBlocksInsideOneAnotherLoadTwoDeep() async throws {
+        let server = URL(string: "https://nested.docmost.invalid")!
+        NestedReferenceURLProtocol.requests.withLock { $0 = 0 }
+        let window = try show(UIHostingController(rootView: TransclusionReferenceView(sourcePageId: "s", transclusionId: "t")
+            .environment(\.renderContext, context(server, NestedReferenceURLProtocol.self))))
+        defer { window.isHidden = true }
+
+        #expect(await until(timeout: .seconds(20)) { labels(in: window).contains(String(localized: "Nested too deeply to show")) }, "\(labels(in: window))")
+        try await Task.sleep(for: .seconds(1))
+        #expect(NestedReferenceURLProtocol.requests.withLock { $0 } == 2)
+    }
+
     /// A block scrolled about a screen away is made anew when it shows again, here in a new host. It shows what the page
     /// keeps (`BlockValues`) while it loads again; it was a spinner, and without network an error. The server answers once.
     @Test(arguments: [("subpages", "Child"), ("transclusionReference", "Synced")])
@@ -834,6 +848,25 @@ private nonisolated final class SelfReferenceURLProtocol: URLProtocol, @unchecke
         guard let url = request.url else { return }
         Self.requests.withLock { $0 += 1 }
         let body = #"{"data": {"items": [{"content": {"type": "doc", "content": [{"type": "columns", "content": [{"type": "column", "content": [{"type": "transclusionReference", "attrs": {"sourcePageId": "s", "transclusionId": "t"}}]}, {"type": "column", "content": [{"type": "paragraph"}]}]}]}}]}}"#
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+/// Answers every synced block lookup with content that holds yet another synced block.
+private nonisolated final class NestedReferenceURLProtocol: URLProtocol, @unchecked Sendable {
+    static let requests = Mutex(0)
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let count = Self.requests.withLock { $0 += 1; return $0 }
+        let body = #"{"data": {"items": [{"content": {"type": "doc", "content": [{"type": "transclusionReference", "attrs": {"sourcePageId": "s", "transclusionId": "t-\#(count)"}}]}}]}}"#
         client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
