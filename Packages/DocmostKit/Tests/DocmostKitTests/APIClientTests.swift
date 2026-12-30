@@ -160,11 +160,17 @@ struct APIClientTests {
     }
 
     /// A request to the server doesn't follow a redirect: URLSession would send its body (a password, page content) on
-    /// to another host or plain HTTP, and drop its token. The error names where the server points.
-    @Test func requestsToTheServerDontFollowRedirects() async throws {
-        let elsewhere = URL(string: "http://elsewhere.example/api/users/me")!
+    /// to another host or plain HTTP, and drop its token. The error names where the server points, but only the address:
+    /// a sign-in in front of the server puts data about the visitor in the rest, and the message goes into the log.
+    @Test(arguments: [
+        ("http://elsewhere.example/api/users/me", "http://elsewhere.example"),
+        ("https://me:secret@sso.example:8443/login?state=secret#secret", "https://sso.example:8443"),
+        ("/login?state=secret", TestSupport.baseURL.absoluteString),
+    ])
+    func requestsToTheServerDontFollowRedirects(location: String, address: String) async throws {
+        let elsewhere = URL(string: location)!
         MockURLProtocol.respond(with: .init(status: 307, body: Data(#"{"data":{},"success":true,"status":200}"#.utf8), redirect: elsewhere))
-        await #expect(throws: APIError.server(status: 307, message: "The server redirects to \(elsewhere.absoluteString).")) {
+        await #expect(throws: APIError.server(status: 307, message: "The server redirects to \(address).")) {
             try await TestSupport.mockClient().send(Endpoints.Auth.logout)
         }
         #expect(MockURLProtocol.recordedRequests.map(\.url) == [TestSupport.baseURL.appending(path: "api/auth/logout")])
