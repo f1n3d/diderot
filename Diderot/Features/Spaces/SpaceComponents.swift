@@ -74,7 +74,10 @@ struct RemoteThumbnail<ClipShape: Shape, Placeholder: View>: View {
                 if loaded == url, image != nil { return }
                 image = nil
                 guard let data = try? await URLSession.thumbnails.data(from: url, maxBytes: MediaLoader.maxAutomaticBytes) else { return }
-                image = await MediaLoader.decode(data, targetPixelWidth: Int((size * displayScale).rounded(.up)))
+                let decoded = await MediaLoader.decode(data, targetPixelWidth: Int((size * displayScale).rounded(.up)))
+                // Another address by now: its picture stays.
+                guard !Task.isCancelled else { return }
+                image = decoded
                 loaded = url
             }
         } else {

@@ -218,8 +218,11 @@ actor MediaLoader {
     /// the page is open, and an animation fills its budget at any size it shows in: at `maxPixels`, a page of screen
     /// recordings took 48 MB for each.
     nonisolated static let maxAnimationPixels = maxPixels / 4
-    /// Largest image decoded at all, about twice a 48 MP photo.
+    /// Largest image decoded at all, about twice a 48 MP photo. A GIF may have a quarter of it: ImageIO unpacks one whole
+    /// for a thumbnail, too, at about 8 bytes a pixel.
     nonisolated static let maxSourcePixels = 100_000_000.0
+    /// From here on, images decode one after another (`LargeImages`). A 12 MP photo stays below.
+    private nonisolated static let largeSourcePixels = 12_500_000.0
 
     /// The thumbnail size caps the longer side, so portrait images scale it by their height-to-width `ratio`, at most
     /// 4× (even taller images decode narrower), and the width shrinks to keep within `maxPixels`.
@@ -240,7 +243,7 @@ actor MediaLoader {
     /// Decodes an image file at the size it shows in, read from the file as the decoder needs it.
     @concurrent static func decode(file: URL, targetPixelWidth: Int, maxSourcePixels: Double = maxSourcePixels) async -> UIImage? {
         guard let source = CGImageSourceCreateWithURL(file as CFURL, sourceOptions) else { return nil }
-        return decode(source, targetPixelWidth: targetPixelWidth, maxSourcePixels: maxSourcePixels) {
+        return await decodeInTurn(source, targetPixelWidth: targetPixelWidth, maxSourcePixels: maxSourcePixels) {
             UIImage(contentsOfFile: file.path(percentEncoded: false))
         }
     }
@@ -248,7 +251,28 @@ actor MediaLoader {
     /// The same for an image in memory (an avatar).
     @concurrent static func decode(_ data: Data, targetPixelWidth: Int, maxSourcePixels: Double = maxSourcePixels) async -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions) else { return nil }
-        return decode(source, targetPixelWidth: targetPixelWidth, maxSourcePixels: maxSourcePixels) { UIImage(data: data) }
+        return await decodeInTurn(source, targetPixelWidth: targetPixelWidth, maxSourcePixels: maxSourcePixels) { UIImage(data: data) }
+    }
+
+    /// Decodes large images one at a time: a page's six at once took the app's memory.
+    private actor LargeImages {
+        static let shared = LargeImages()
+
+        func decode(_ source: sending CGImageSource, targetPixelWidth: Int, maxSourcePixels: Double, whole: sending () -> UIImage?) -> UIImage? {
+            // Scrolled away while it waited for its turn.
+            Task.isCancelled ? nil : MediaLoader.decode(source, targetPixelWidth: targetPixelWidth, maxSourcePixels: maxSourcePixels, whole: whole)
+        }
+    }
+
+    private nonisolated static func decodeInTurn(
+        _ source: sending CGImageSource, targetPixelWidth: Int, maxSourcePixels: Double, whole: sending () -> UIImage?
+    ) async -> UIImage? {
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let pixels = (properties?[kCGImagePropertyPixelWidth] as? Double ?? 0) * (properties?[kCGImagePropertyPixelHeight] as? Double ?? 0)
+        guard pixels > largeSourcePixels else {
+            return decode(source, targetPixelWidth: targetPixelWidth, maxSourcePixels: maxSourcePixels, whole: whole)
+        }
+        return await LargeImages.shared.decode(source, targetPixelWidth: targetPixelWidth, maxSourcePixels: maxSourcePixels, whole: whole)
     }
 
     private nonisolated static var sourceOptions: CFDictionary { [kCGImageSourceShouldCache: false] as CFDictionary }
@@ -260,7 +284,8 @@ actor MediaLoader {
            let width = properties[kCGImagePropertyPixelWidth] as? Double,
            let height = properties[kCGImagePropertyPixelHeight] as? Double, width > 0, height > 0 {
             // A small file that unpacks huge (a crafted avatar) would take the app's memory, also as a thumbnail.
-            guard width * height <= maxSourcePixels else { return nil }
+            let isGIF = CGImageSourceGetType(source) as String? == UTType.gif.identifier
+            guard width * height <= (isGIF ? maxSourcePixels / 4 : maxSourcePixels) else { return nil }
             // Orientations 5–8 turn the image 90°.
             let ratio = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5 ? width / height : height / width
             maxPixelSize = thumbnailSize(targetPixelWidth: targetPixelWidth, ratio: ratio)
