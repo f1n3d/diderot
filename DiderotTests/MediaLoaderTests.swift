@@ -79,6 +79,27 @@ struct MediaLoaderTests {
         let data = try jpeg(width: 400, height: 300, orientation: 1)
         #expect(await MediaLoader.decode(data, targetPixelWidth: 100, maxSourcePixels: 100_000) == nil)
         #expect(await MediaLoader.decode(data, targetPixelWidth: 100, maxSourcePixels: 200_000) != nil)
+        // A GIF takes more memory for its pixels, so it may have a quarter of them.
+        let gif = try Self.animation(.gif, delays: [0.1], width: 400, height: 300)
+        #expect(await MediaLoader.decode(gif, targetPixelWidth: 100, maxSourcePixels: 400_000) == nil)
+        #expect(await MediaLoader.decode(gif, targetPixelWidth: 100, maxSourcePixels: 500_000) != nil)
+    }
+
+    /// Large images decode one after another, and each of several asked for at once arrives; one nobody waits for doesn't.
+    @Test func largeImagesDecodeInTurn() async throws {
+        let data = try jpeg(width: 4400, height: 3000, orientation: 1)
+        let widths = await withTaskGroup(of: CGFloat?.self) { group in
+            for _ in 0..<4 { group.addTask { await MediaLoader.decode(data, targetPixelWidth: 100)?.size.width } }
+            var widths: [CGFloat?] = []
+            for await width in group { widths.append(width) }
+            return widths
+        }
+        #expect(widths == Array(repeating: 100, count: 4))
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await MediaLoader.decode(data, targetPixelWidth: 100)
+        }
+        #expect(await cancelled.value == nil)
     }
 
     /// An animated GIF or PNG plays as the web's `<img>` plays it: every frame, each as long as the file says, and one
