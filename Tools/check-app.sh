@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Everything that needs a Mac, for a commit before its merge: CI runs on Linux and doesn't build the app (README.md › How
+# Everything that needs a Mac, for a commit before its merge: CI runs on Linux and doesn't build the app (CONTRIBUTING.md › How
 # a change goes in). From a fresh checkout, so that a file missing from the commit shows, and one build from scratch:
 #   - the project checks, with the Xcode project (Tools/check-project.sh)
 #   - the DocmostKit tests
@@ -39,7 +39,7 @@ build() {
 }
 step "Project checks" Tools/check-project.sh
 step "DocmostKit tests" swift test --package-path Packages/DocmostKit
-# One simulator, no clones: README.md › Build and test the app.
+# One simulator, no clones: CONTRIBUTING.md › Build and test the app.
 step "Unit tests" build -scheme Diderot -only-testing:DiderotTests -parallel-testing-enabled NO test
 step "Strings in the catalog" python3 Tools/localize.py --unimported "$WORK/DerivedData"
 step "UI tests build" build -scheme DiderotUI build-for-testing
