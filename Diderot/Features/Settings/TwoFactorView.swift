@@ -128,6 +128,7 @@ private struct TwoFactorSetupSheet: View {
                     .frame(maxWidth: 200)
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel("QR code for the authenticator app")
+                    .modifier(HiddenWhileInactive())
             }
         }
         Button {
@@ -138,6 +139,7 @@ private struct TwoFactorSetupSheet: View {
         .accessibilityLabel("Copy Key")
         .accessibilityValue(setup.manualKey)
         .accessibilityIdentifier("mfa-key")
+        .modifier(HiddenWhileInactive())
     }
 
     /// Straight to the system: the key in the link is the person's own, just made for them.
@@ -219,7 +221,8 @@ private struct BackupCodesView: View {
         NavigationStack {
             ThemedForm {
                 Section {
-                    ForEach(codes, id: \.self) { Text($0).font(.body.monospaced()).textSelection(.enabled) }
+                    // Not selectable: the system's "Copy" would pass `Pasteboard.copySecret` by.
+                    ForEach(codes, id: \.self) { Text($0).font(.body.monospaced()).modifier(HiddenWhileInactive()) }
                 } footer: {
                     Text("Keep these codes in a safe place: each signs you in once when you don't have your authenticator app. They aren't shown again.")
                 }

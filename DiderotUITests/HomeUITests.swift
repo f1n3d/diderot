@@ -641,7 +641,8 @@ import XCTest
         XCTAssertTrue(more.goes(within: 10), "The announcement stays")
     }
 
-    /// An API key shows once, is listed and revoked, and the log says so.
+    /// An API key shows once, can't be selected (the system's "Copy" would hand it to the person's other devices), is
+    /// listed and revoked, and the log says so.
     func test141_APIKeyAndActivityLog() throws {
         let stamp = try XCTUnwrap(environment["DOCMOST_STAMP"])
         let app = launchHome()
@@ -657,6 +658,8 @@ import XCTest
         app.buttons["change-save"].tap()
         let done = app.buttons["api-key-done"]
         XCTAssertTrue(done.appears(within: 10), "The new key doesn't show")
+        app.staticTexts["api-key-token"].press(forDuration: 1.2)
+        XCTAssertFalse(app.menuItems.firstMatch.appears(within: 2), "The key can be selected")
         done.tap()
         let more = app.buttons["api-key-more-Test\(stamp)"]
         XCTAssertTrue(more.appears(within: 10), "The new key isn't listed")
