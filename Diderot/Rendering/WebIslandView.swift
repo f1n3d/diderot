@@ -222,8 +222,9 @@ nonisolated enum IslandHTML {
     /// element's `width` (a number, or pixels), else its `viewBox`'s.
     static func svgWidth(_ markup: String) -> Double? {
         let tag = markup.prefix { $0 != ">" }
-        // After a space: a `stroke-width` is no width.
-        if let match = tag.firstMatch(of: /\swidth\s*=\s*["']\s*([0-9]*\.?[0-9]+)\s*(?:px)?\s*["']/),
+        // After a space: a `stroke-width` is no width. No two runs side by side take the same characters: a long one was
+        // tried in every split, which took seconds.
+        if let match = tag.firstMatch(of: /\swidth\s*=\s*["']\s*([0-9.]+)\s*(?:px\s*)?["']/),
            let width = Double(match.1), width > 0, width.isFinite {
             return width
         }

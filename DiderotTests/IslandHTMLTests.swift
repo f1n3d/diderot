@@ -40,6 +40,17 @@ struct IslandHTMLTests {
         #expect(IslandHTML.svgWidth(#"<svg xmlns="http://www.w3.org/2000/svg"><rect width="5"/></svg>"#) == nil)
     }
 
+    /// A `width` of any length is read in no time: 10,000 digits took 16 s on a Mac, and no other file loaded meanwhile.
+    @Test func aLongDiagramWidthIsReadAtOnce() {
+        let time = ContinuousClock().measure {
+            #expect(IslandHTML.svgWidth("<svg width=\"\(String(repeating: "1", count: 10_000))x\">") == nil)
+            #expect(IslandHTML.svgWidth("<svg width=\"1\(String(repeating: " ", count: 40_000))x\">") == nil)
+        }
+        #expect(time < .seconds(5))
+        #expect(IslandHTML.svgWidth(#"<svg width=" 12.5 px ">"#) == 12.5)
+        #expect(IslandHTML.svgWidth(#"<svg width="1.2.3" viewBox="0 0 80 40">"#) == 80)
+    }
+
     @Test func textCannotEndTheScript() {
         let html = IslandHTML.mermaid("</script><!--<script>")
 
