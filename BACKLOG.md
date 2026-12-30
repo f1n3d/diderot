@@ -272,6 +272,37 @@ Checked on October 24, 2026, in the Xcode 27.1 simulator (Apple's guidance: the 
   - The Favorites list cached at an earlier launch, shown before its request goes out, sets the stars as the cache has them, also for one changed while the ids load; the server's list or ids put it right.
 - Find on page searches an integration mention (Docmost 0.97) by the service's title, as the page shows it, once the mention's preview has loaded; a preview loads when its block is first built (review of W44, November 22, 2026). Until then find searches the title the address makes ("acme/app#12"): a collapsed toggle not opened since the app started doesn't open for a word of the service's title, and a word of the address's title opens it, or goes to a block further down, and the match is gone once that block's preview arrives. If it was the current match, the bar names another one without going there, and Next passes over that one. Asking for the previews of all the page's mentions when find opens would end it, at a request for each (the server allows 120 a minute per user, which a page listing many issues would use up) and a search of the whole document for each answer.
 - Find on page searches on the main thread, at once: at each key typed in its field, each "Aa" and, while the bar shows, each document event (review of W42, November 22, 2026). Since then it builds the blocks' texts again only for a changed document, server or mention's title, and searches the texts it has for another query. On a page of 2,000 blocks (2,800 text blocks) a key takes 45 to 50 ms of the main thread, the first after opening 85 ms, and a document event about 90 ms (Debug build in the simulator); on a phone more, not measured there. The review's last step waits: a pause of about 150 ms before searching, or a search off the main thread that the next key cancels. The text blocks highlight the field's query as it is (`FindMatcher.highlight`), so after a pause the highlights would follow each key while the bar's count, the orange current match and the jump to it stayed with the query before; they would need the query last searched. Off the main thread, the matches and the page's jump would come after the key, and find's scrolls are timed by what failing runs found (test45, test107, test108; under Other › UI tests). To do once typing in find stutters on a phone in a Release build, with find's UI tests (test32, test45, test107, test108).
+- Postponed in the audit of December 29, 2026 (each checked against the code; rare or small, to take along when the code is touched):
+  - Settings and members:
+    - A setting changed right after returning to the app can jump back on screen: the answer to an earlier `users/me` arrives later and replaces it (`AppSession.refreshCurrentUser`). The server has the right value.
+    - Every change to a member, role or group loads the whole list again. Up to 100 members nobody notices; with thousands each change takes seconds. In a workspace that large, weigh loading in pages and searching on the server too.
+    - Renaming a group or space sends the description along and so undoes a colleague's change to it made meanwhile.
+    - More than 50 addresses invited at once go out as one request, which the server refuses; the sheet keeps the text. `AddToGroupSheet` already splits by 50.
+    - A license request that fails alone at the first sign-in leaves the app without the license's features for 15 minutes.
+    - The share sheet can show sharing as off for a page that is public, if an admin turned it on again since the app last asked for the settings.
+  - Pages and the editor:
+    - "Download" in a block's menu gives no sign while it loads, and goes on after the page is left (`BlockMenu.download`; `keepsDownloads()` is there for it).
+    - A block or list item held in a drag is known by its place only: if a colleague adds or removes one above during the drag, the wrong one moves.
+    - Text not sent yet disappears from view when a colleague deletes its page for good; nothing says so, and its files stay until the server is removed.
+    - An older load of a page that ends late puts the old icon, cover or title back on screen (`PageView.load(force:)`).
+    - An upload that ends while the engine restarts reaches the server but not the page.
+    - After the network returns, an open page can wait up to 30 s before it connects again. If the server closes only the page's connection, it stays offline until it is opened anew; the text stays on the device.
+    - "Append Note" adds the note twice if the server's answer is lost and the person taps again.
+    - Two neighboring blocks that change places while a colleague edits one of them can swap content. The cause is y-tiptap's (`anchors.length < 2`), so it belongs upstream; another anchor of our own breaks `compare-order`.
+    - The web layout stays blank after iOS ended its web process in the background.
+  - Large content:
+    - A Subpages block builds every child at once: a hitch at 300 children, a freeze from about 1,000. Show 200 and "Load More"; a lazy stack inside the page's would lose opened rows.
+    - A list is one block and builds all its items: a checklist of 500 takes about 0.65 s to open and 45 ms per change (measured on the Mac). Lazy lists inside the page break find.
+    - A selection of about 1,000 lines holds the engine for half a second each time it rests (`rangeState`).
+    - After a format, a selection handle compares the whole page once per row (`PageSelectionView.text` doesn't keep the equal copy).
+    - Page History shows nothing until every version is loaded.
+    - Past 250 favorites, some stars show empty until the Favorites tab was opened: `favorites/ids` comes in pages.
+    - "Direct" with "Unread Only" loads all notifications when the unread ones are of the other kind.
+  - Pictures of people: each row loads and decodes its own, so on scrolling back the initial shows for a moment. Measured on the Mac only; look at it on the iPhone first.
+  - A new database entry can show twice in the table until the next load, if a refresh ends before the server's answer to the "+".
+  - Opened attachments and exports stay in the temporary folder until iOS, a sign-out or "Clear Saved Content" removes them: the start clears only `media` and `uploads` (`TempFile.removeAbandonedFiles`).
+  - Nothing compares the placeholders of the translations with the English text (`Tools/localize.py`); a wrong one can crash the app in that language. On December 29 all of them were right.
+  - The text "Edit Profile on the Web" and its translations are unused.
 
 ## Accessibility
 
