@@ -52,6 +52,9 @@ struct ServerVersionTests {
             #expect(ReadySession.isNewerThanEditor(version) == newer, "\(version)")
         }
         #expect(!ReadySession.isNewerThanEditor(nil))
+        // What the app names as its newest supported version is what it edits.
+        #expect(!ReadySession.isNewerThanEditor(ReadySession.newestSupportedVersion))
+        #expect(ReadySession.isNewerThanEditor(ReadySession.newestSupportedVersion + "1"))
     }
 
     @Test func docmost097Features() throws {

@@ -29,7 +29,12 @@ struct ReadySession: Sendable {
     /// Restored from the cache without reaching the server.
     var restoredOffline = false
 
-    /// The server's version if it is newer than the bundled editor's (Docmost 0.98.2, `Engine/`), which could damage
+    /// The Docmost versions the app names as supported (settings, the notice on read-only pages). Older servers aren't held
+    /// back; the newest is the bundled editor's (`Engine/`), and `isNewerThanEditor` goes by it.
+    static let oldestSupportedVersion = "0.96"
+    static let newestSupportedVersion = "0.98.2"
+
+    /// The server's version if it is newer than the bundled editor's (`newestSupportedVersion`), which could damage
     /// content it doesn't know: pages there open read-only. An unknown version counts as supported. Patch releases
     /// count too: 0.98.1 brought new blocks and a new Yjs layout for tables and footnotes.
     var newerServerVersion: String? { Self.isNewerThanEditor(serverVersion) ? serverVersion : nil }
@@ -67,8 +72,8 @@ struct ReadySession: Sendable {
     }
 
     static func isNewerThanEditor(_ version: String?) -> Bool {
-        guard let release = majorMinor(version) else { return false }
-        return (release.0, release.1, patch(version) ?? 0) > (0, 98, 2)
+        guard let release = majorMinor(version), let editor = majorMinor(newestSupportedVersion) else { return false }
+        return (release.0, release.1, patch(version) ?? 0) > (editor.0, editor.1, patch(newestSupportedVersion) ?? 0)
     }
 
     private static func majorMinor(_ version: String?) -> (Int, Int)? {

@@ -26,7 +26,7 @@ The [full list of features](Docs/Features.md) has the details.
 ## What you need
 
 - An iPhone or iPad with iOS 27 or later.
-- A Docmost server, tested with 0.96 to 0.98.2. Sign in with a password, LDAP or single sign-on. Passkeys [work only in part](Docs/Features.md#sign-in).
+- A Docmost server, tested with 0.96 to 0.98.2. On a newer one, pages are read-only until an update of the app supports it. Sign in with a password, LDAP or single sign-on. Passkeys [work only in part](Docs/Features.md#sign-in).
 
 ## Help and contributing
 

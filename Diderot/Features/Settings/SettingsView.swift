@@ -21,11 +21,20 @@ struct SettingsView: View {
                         NavigationLink { AccountView() } label: { Label("Edit Account", systemImage: "pencil") }
                             .accessibilityIdentifier("settings-account")
                     }
-                    Section("Workspace") {
+                    Section {
                         LabeledContent("Name", value: ready.currentUser.workspace.name)
                         LabeledContent("Members", value: "\(ready.currentUser.workspace.memberCount ?? 0)")
                         LabeledContent("Edition", value: ready.entitlements.tier.capitalized)
                         LabeledContent("Server", value: ready.server.url.absoluteString)
+                        // Docmost Cloud names none.
+                        if let version = ready.serverVersion {
+                            LabeledContent("Docmost Version", value: version)
+                        }
+                    } header: {
+                        Text("Workspace")
+                    } footer: {
+                        Text("This version of the app supports Docmost \(ReadySession.oldestSupportedVersion) to \(ReadySession.newestSupportedVersion). On servers with a newer version, pages are read-only in the app to protect your content. You can still edit them in the web editor.")
+                            .accessibilityIdentifier("settings-supported-versions")
                     }
                     Section("Session") {
                         if let expiresAt = ready.tokenClaims?.expiresAt {

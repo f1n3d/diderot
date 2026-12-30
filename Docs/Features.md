@@ -69,6 +69,7 @@ Everything Diderot does, in detail. The short version is in the [README](../READ
 
   Status and math open their editor with a tap; a math block's also duplicates and deletes it. The floating "+" offers the same entries in groups.
 - @-mentions of pages and people; links on the selection, on existing links or to pages; callout type and emoji (the emoji keyboard; its delete key takes the emoji away) and code language from the keyboard bar; tables with merged cells, colors and alignment as on the web.
+- On a server with a newer Docmost than the app supports, pages are read-only, so the app can't damage content it doesn't know yet. A notice on the page says so, and Settings name the server's version and the supported ones.
 - Offline reading from the cache; interface in English, French, German, Italian, Polish and Spanish.
 
 ## Sign-in
