@@ -122,6 +122,26 @@ struct EditorTextTests {
         #expect(EditorText.allFormatted(alone, in: RangeSet(alone.startIndex..<alone.endIndex), isBold))
     }
 
+    /// A line with inline code reads as bold once the rest of it is, as code can't be: Bold couldn't be taken off a line
+    /// that has code, on the web made bold. Code alone reads as code only.
+    @Test func boldTextWithCodeReadsBold() {
+        func opened(_ code: PMMark..., rest: PMMark...) -> AttributedString {
+            DocumentModel.editorText(from: [PMNode(type: "text", marks: rest, text: "run "), PMNode(type: "text", marks: code, text: "npm")])
+        }
+        func reads(_ text: AttributedString, _ check: (AttributeContainer) -> Bool) -> Bool {
+            EditorText.allFormatted(text, in: RangeSet(text.startIndex..<text.endIndex), check)
+        }
+        let isBold: (AttributeContainer) -> Bool = { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
+        let bold = PMMark(type: "bold"), code = PMMark(type: "code")
+
+        #expect(reads(opened(code, rest: bold), isBold))
+        #expect(!reads(opened(code), isBold))
+        #expect(!reads(opened(code, rest: bold), EditorText.isCode))
+        let alone = DocumentModel.editorText(from: [PMNode(type: "text", marks: [code], text: "npm")])
+        #expect(reads(alone, EditorText.isCode))
+        #expect(!reads(alone, isBold))
+    }
+
     /// Code and highlight share the editor's background color: after either button, the text looks as after "Done",
     /// which renders the saved marks. Code replaces a highlight, as on the web.
     @Test func codeAndHighlightLookTheSameAfterDone() {

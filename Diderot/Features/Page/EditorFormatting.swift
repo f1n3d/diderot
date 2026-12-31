@@ -124,13 +124,17 @@ nonisolated enum EditorText {
         attributes.inlinePresentationIntent = intents.isEmpty ? nil : intents
     }
 
-    /// Whether the selected text all passes `check`. An inline node (mention, status, formula) counts only where it has
-    /// the format itself, as on the web: "Select All" on a bold paragraph reads as bold, and so does a mention (or part
-    /// of one) made bold.
+    static func isCode(_ attributes: AttributeContainer) -> Bool {
+        attributes.inlinePresentationIntent?.contains(.code) == true || attributes.font == codeFont
+    }
+
+    /// Whether the selected text all passes `check`. An inline node (mention, status, formula) and inline code, which
+    /// takes no other format, count only where they have the format themselves, as on the web: "Select All" on a bold
+    /// paragraph reads as bold, and so does a mention (or part of one) made bold.
     static func allFormatted(_ text: AttributedString, in ranges: RangeSet<AttributedString.Index>,
                              _ check: (AttributeContainer) -> Bool) -> Bool {
         let runs = text[ranges].runs.filter { run in
-            !text[run.range].characters.isEmpty && (run.docmost.inlineNode == nil || check(run.attributes))
+            !text[run.range].characters.isEmpty && ((run.docmost.inlineNode == nil && !isCode(run.attributes)) || check(run.attributes))
         }
         return !runs.isEmpty && runs.allSatisfy { check($0.attributes) }
     }
@@ -188,7 +192,7 @@ nonisolated enum EditorText {
 
     /// Toolbar: a highlight in one of the web's colors (`HighlightColors`), or none.
     static func setHighlight(named name: String?, in attributes: inout AttributeContainer) {
-        let isCode = attributes.inlinePresentationIntent?.contains(.code) == true || attributes.font == codeFont
+        let isCode = isCode(attributes)
         attributes.docmost.highlight = name
         attributes.backgroundColor = name.map(highlightColor) ?? (isCode ? codeBackground : nil)
     }
@@ -196,7 +200,7 @@ nonisolated enum EditorText {
     /// Toolbar: a text color of the web's (`TextColors`, as hex), or none (the web's "Default"). Not on inline code,
     /// whose mark excludes all others, as the web leaves it; a mention or status keeps showing its accent color.
     static func setTextColor(_ hex: String?, in attributes: inout AttributeContainer) {
-        guard attributes.inlinePresentationIntent?.contains(.code) != true, attributes.font != codeFont else { return }
+        guard !isCode(attributes) else { return }
         attributes.docmost.textColor = hex
         if attributes.docmost.inlineNode == nil { attributes.foregroundColor = hex.flatMap(Color.init(hex:)) }
     }
@@ -218,7 +222,7 @@ extension DocumentModel {
     // together. Strikethrough counts only the visible style, like saving (`EditorText.normalized`).
 
     var activeTextIsStruck: Bool { activeTextHas { $0.strikethroughStyle != nil } }
-    var activeTextIsCode: Bool { activeTextHas { $0.inlinePresentationIntent?.contains(.code) == true || $0.font == EditorText.codeFont } }
+    var activeTextIsCode: Bool { activeTextHas(EditorText.isCode) }
     var activeTextIsHighlighted: Bool {
         activeTextHas { $0.docmost.highlight != nil || ($0.backgroundColor != nil && $0.backgroundColor != EditorText.codeBackground) }
     }

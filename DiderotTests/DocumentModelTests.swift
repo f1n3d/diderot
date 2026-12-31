@@ -2027,6 +2027,23 @@ struct DocumentModelTests {
         #expect(engine.unsetComments == ["c1", "c2"])
     }
 
+    /// "Comment" isn't offered for inline code alone: code takes no other mark, so the comment would name no passage.
+    @Test func codeAloneTakesNoComment() throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "a"], content: [
+            PMNode(type: "text", text: "run "), PMNode(type: "text", marks: [PMMark(type: "code")], text: "npm"),
+        ])
+        let model = try Self.model(FakeDocumentEngine(document: PMNode(type: "doc", content: [line])))
+        model.canComment = true
+        model.activate(NodeRef(path: [0], node: line), node: line)
+        let text = model.activeText, code = text.characters.index(text.startIndex, offsetBy: 4)
+        model.activeSelection = AttributedTextSelection(range: code..<text.endIndex)
+        #expect(!model.canCommentOnSelection)
+        model.activeSelection = AttributedTextSelection(range: text.startIndex..<text.endIndex)
+        #expect(model.canCommentOnSelection)
+        model.activeSelection = AttributedTextSelection(insertionPoint: code)
+        #expect(!model.canCommentOnSelection)
+    }
+
     /// A comment resolved by someone who may edit the page marks its passage so on the whole page (the engine's
     /// `setCommentResolved`), and first in the text being edited, saved: Docmost marks it only for those who may not edit.
     @Test(.timeLimit(.minutes(1))) func resolvedCommentMarksItsPassage() async throws {

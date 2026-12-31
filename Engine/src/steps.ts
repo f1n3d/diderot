@@ -8,7 +8,7 @@ import { EditorState, Selection, type Transaction } from "@tiptap/pm/state";
 import { ReplaceStep, Transform, type Step as DocumentStep } from "@tiptap/pm/transform";
 import { tabIds, withTabIds } from "./extensions";
 import { endSlot, holds, slotAt } from "./fits";
-import { checkAttributes, checkBlocks, unchanged } from "./guards";
+import { checkAttributes, checkBlocks, fromApp, settleMarks, unchanged } from "./guards";
 import { rebase } from "./rebase";
 
 /** A block by its UniqueID (`attrs.id`) or its path (child indices from the root). */
@@ -84,15 +84,15 @@ function applyStep(tr: Transaction, step: Step): boolean {
       // With `base`, the text block the app's edit started from: a collaborator's edit since then stays (`rebase`).
       const found = find(tr.doc, step.target, step.expected);
       if (!found) return false;
-      let nodes = step.json.map((item) => PMNode.fromJSON(schema, withTabIds(item, takenTabIds(tr))));
-      if (step.base && nodes.length === 1) nodes = [rebase(found.node, PMNode.fromJSON(schema, step.base), nodes[0]) ?? nodes[0]];
+      let nodes = step.json.map((item) => fromApp(schema, withTabIds(item, takenTabIds(tr))));
+      if (step.base && nodes.length === 1) nodes = [rebase(settleMarks(found.node), fromApp(schema, step.base), nodes[0]) ?? nodes[0]];
       checkBlocks(nodes);
       if (!holds(slotAt(tr.doc, found.pos, "replace"), nodes)) return false;
       tr.replaceWith(found.pos, found.pos + found.node.nodeSize, nodes);
       return true;
     }
     case "insert": {
-      const nodes = step.json.map((item) => PMNode.fromJSON(schema, withTabIds(item, takenTabIds(tr))));
+      const nodes = step.json.map((item) => fromApp(schema, withTabIds(item, takenTabIds(tr))));
       checkBlocks(nodes);
       let pos: number;
       if (!step.target) {

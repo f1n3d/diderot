@@ -186,13 +186,14 @@ final class DocumentModel {
         shownTabs = old.shownTabs.filter { stays($0.key) }
     }
 
-    /// Offers "Comment" for text selected in the active text block (the toolbar's button, the selection menu). Not while
-    /// a sheet (link, comment) has focus: its text fields would get the menu item too.
+    /// Offers "Comment" for text selected in the active text block (the toolbar's button, the selection menu). Not for
+    /// inline code alone, which can't hold the comment's mark: the comment would name no passage. Not while a sheet (link,
+    /// comment) has focus: its text fields would get the menu item too.
     var canCommentOnSelection: Bool {
         guard canComment, !editsInSheet, let active, PMNode.editableTextTypes.contains(active.type),
               case .ranges(let ranges) = activeSelection.indices(in: activeText)
         else { return false }
-        return ranges.ranges.contains { !$0.isEmpty }
+        return activeText[ranges].runs.contains { !activeText[$0.range].characters.isEmpty && !EditorText.isCode($0.attributes) }
     }
 
     /// The comment `commentId` was deleted: its passage loses its mark, as on the web (`unsetComment`). The server's

@@ -425,6 +425,26 @@ const many = Array.from({ length: 200 }, (_, index) => `Zeile ${index + 1}`);
 const pasted = paste(page(paragraph("a")), [0], 0, many.join("\n"));
 expect("200 lines in one edit", [many.join(" "), "@199:0"], [pasted.slice(0, pasted.lastIndexOf(" @")), pasted.slice(pasted.lastIndexOf(" @") + 1)]);
 
+// A line with inline code made bold: the app's text has both on the code until the engine's version is back, which has the
+// code alone (`settleMarks`). The key goes through all the same, as no collaborator changed anything.
+const styled = (...parts: [string, ...string[]][]): JSONContent[] =>
+  parts.map(([value, ...marks]) => ({ type: "text", text: value, ...(marks.length ? { marks: marks.map((type) => ({ type })) } : {}) }));
+const styledLine = (...parts: [string, ...string[]][]): JSONContent => ({ type: "paragraph", attrs: { id: "s" }, content: styled(...parts) });
+const inApp = styledLine(["run ", "bold"], ["npm", "code", "bold"], [" now", "bold"]);
+const inEngine = page(paragraph("a", "Eins"), styledLine(["run ", "bold"], ["npm", "code"], [" now", "bold"]));
+expect("Return before code made bold", "Eins ru n npm now @2:0", run(inEngine,
+  enterEdit(schema, inEngine, { id: "s" }, styledLine(["ru", "bold"]), styled(["n ", "bold"], ["npm", "code", "bold"], [" now", "bold"]), inApp)));
+expect("Return in code made bold, with a letter typed", "Eins run nxp m now @2:0", run(inEngine,
+  enterEdit(schema, inEngine, { id: "s" }, styledLine(["run ", "bold"], ["nxp", "code", "bold"]), styled(["m", "code", "bold"], [" now", "bold"]), inApp)));
+expect("Backspace before code made bold", "Einsrunnpm now @0:4", run(inEngine,
+  backspaceEdit(schema, inEngine, { id: "s" }, styledLine(["run", "bold"], ["npm", "code", "bold"], [" now", "bold"]), inApp)?.edit));
+// The same where the page itself holds both (written by something else).
+const stored = page(paragraph("a", "Eins"), inApp);
+expect("Return in a stored line with bold code", "Eins ru n npm now! @2:0", run(stored,
+  enterEdit(schema, stored, { id: "s" }, styledLine(["ru", "bold"]), styled(["n ", "bold"], ["npm", "code", "bold"], [" now!", "bold"]), inApp)));
+expect("Backspace in a stored line with bold code", "Einsrun npm now! @0:4", run(stored,
+  backspaceEdit(schema, stored, { id: "s" }, styledLine(["run ", "bold"], ["npm", "code", "bold"], [" now!", "bold"]), inApp)?.edit));
+
 if (differences) {
   console.log(`${differences} difference(s)`);
   process.exit(1);

@@ -332,5 +332,46 @@ expect("…already so: nothing", false, setCommentResolved(EditorState.create({ 
 const reopening = EditorState.create({ schema, doc: resolving.doc }).tr;
 expect("…and open again", [true, ["c1:false", "c2:false", "c1:false"]], [setCommentResolved(reopening, "c1", false), resolvedOf(reopening.doc)]);
 
+// Inline code stands alone (its mark excludes all others), and a mark stands once on a text. The app's editor holds both
+// next to each other (a line with code made bold), and its save keeps what the web's commands leave: `checkBlocks` refused
+// the line, and all that was typed in it from then on was lost.
+const marked = (value: string, ...marks: (string | NonNullable<JSONContent["marks"]>[number])[]): JSONContent =>
+  ({ type: "text", text: value, ...(marks.length ? { marks: marks.map((mark) => (typeof mark === "string" ? { type: mark } : mark)) } : {}) });
+const line = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", attrs: { id: "l" }, content });
+/** The page's texts with their marks (a text style with its color) after the steps, or why not. */
+function marks(before: PMNode, steps: Step[]): string {
+  const tr = EditorState.create({ schema, doc: before }).tr;
+  try {
+    if (!applySteps(tr, steps)) return "refused";
+  } catch (error) {
+    return String((error as Error).message);
+  }
+  const texts: string[] = [];
+  tr.doc.descendants((node) => { if (node.isText) texts.push(node.text + (node.marks.length ? `[${node.marks.map((mark) => mark.type.name + (mark.attrs.color ?? ""))}]` : "")); });
+  return texts.join("|");
+}
+const command = line(marked("run "), marked("npm", "code"), marked(" now"));
+const bolded = line(marked("run ", "bold"), marked("npm", "code", "bold"), marked(" now", "bold"));
+const more = line(marked("run ", "bold"), marked("npm", "code", "bold"), marked(" now, please", "bold"));
+const save = (json: JSONContent, base: JSONContent): Step[] => [{ op: "replace", target: { id: "l" }, json: [json], base }];
+expect("a line with inline code made bold", "run [bold]|npm[code]| now[bold]", marks(page(command), save(bolded, command)));
+expect("…typed on before the app has the engine's version", "run [bold]|npm[code]| now, please[bold]",
+  marks(page(line(marked("run ", "bold"), marked("npm", "code"), marked(" now", "bold"))), save(more, bolded)));
+expect("…typed in the code meanwhile, a collaborator behind it", "run [bold]|npmx[code]| now[bold]| or later",
+  marks(page(line(marked("run ", "bold"), marked("npm", "code"), marked(" now", "bold"), marked(" or later"))),
+    save(line(marked("run ", "bold"), marked("npmx", "code", "bold"), marked(" now", "bold")), bolded)));
+expect("…stored so by something else, typed in", "run |npm[code]| now!", marks(
+  page(line(marked("run "), marked("npm", "bold", "code"), marked(" now"))),
+  save(line(marked("run "), marked("npm", "bold", "code"), marked(" now!")), line(marked("run "), marked("npm", "bold", "code"), marked(" now")))));
+expect("a word made code loses its other marks", "npm[code]", marks(page(line(marked("npm", "bold"))),
+  save(line(marked("npm", "bold", { type: "link", attrs: { href: "https://example.org" } }, "code")), line(marked("npm", "bold")))));
+const plain = { type: "textStyle" }, red = { type: "textStyle", attrs: { color: "#ff0000" } };
+expect("a color on text with an empty text style", "rot[textStyle#ff0000]",
+  marks(page(line(marked("rot", plain))), save(line(marked("rot", plain, red)), line(marked("rot", plain)))));
+expect("…in a block that is inserted, at any depth", "A|npm[code]", marks(page(paragraph("a", "A")),
+  [{ op: "insert", target: null, json: [list(item(line(marked("npm", "italic", "code"))))] }]));
+expect("a mark a code block can't hold is still refused", "invalid codeBlock", marks(page(paragraph("a", "A")),
+  [{ op: "insert", target: null, json: [{ type: "codeBlock", content: [marked("let a", "bold")] }] }]));
+
 console.log(differences ? `${differences} step difference(s)` : "The steps apply whole or not at all.");
 process.exitCode = differences ? 1 : 0;
