@@ -85,6 +85,27 @@ struct MediaLoaderTests {
         #expect(await MediaLoader.decode(gif, targetPixelWidth: 100, maxSourcePixels: 500_000) != nil)
     }
 
+    /// Pixels with 16 bits a color take twice the memory of ordinary ones and float ones up to six times, so an image may
+    /// have fewer of them.
+    @Test(arguments: [(UTType.png, false, 2.0), (.tiff, true, 8), (UTType("com.ilm.openexr-image")!, true, 8)])
+    func deeperPixelsCountMore(type: UTType, float: Bool, weight: Double) async throws {
+        let bits = float ? 32 : 16, row = 400 * 4 * bits / 8
+        let layout = CGImageAlphaInfo.noneSkipLast.rawValue
+            | (float ? CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGBitmapInfo.byteOrder16Little.rawValue)
+        let colors = try #require(CGColorSpace(name: float ? CGColorSpace.extendedLinearSRGB : CGColorSpace.sRGB))
+        let pixels = try #require(CGDataProvider(data: Data(count: 300 * row) as CFData))
+        let image = try #require(CGImage(
+            width: 400, height: 300, bitsPerComponent: bits, bitsPerPixel: 4 * bits, bytesPerRow: row, space: colors,
+            bitmapInfo: CGBitmapInfo(rawValue: layout), provider: pixels, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        ))
+        let data = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        try #require(CGImageDestinationFinalize(destination))
+        #expect(await MediaLoader.decode(data as Data, targetPixelWidth: 100, maxSourcePixels: 120_000 * weight - 1) == nil)
+        #expect(await MediaLoader.decode(data as Data, targetPixelWidth: 100, maxSourcePixels: 120_000 * weight) != nil)
+    }
+
     /// Large images decode one after another, and each of several asked for at once arrives; one nobody waits for doesn't.
     @Test func largeImagesDecodeInTurn() async throws {
         let data = try jpeg(width: 4400, height: 3000, orientation: 1)
