@@ -823,7 +823,8 @@ struct LinkSheet: View {
             return model.selectionState?.marks.first { $0.type == "link" }?.string("href").flatMap { ContentLinkRouter.normalizedLink($0) }
         }
         guard let range = current?.range else { return nil }
-        return model.activeText[range].runs.first?.link
+        // The first link in it, as on the web: the selection can begin with inline code or a mention, which has none.
+        return model.activeText[range].runs.first { $0.link != nil }?.link
     }
 
     /// The whole link the sheet edits (a selection may cover part of it): what becomes a card or mention.
