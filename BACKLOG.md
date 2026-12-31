@@ -171,7 +171,7 @@ Supported since December 3, 2026: the engine knows its format (link previews, se
 
 Supported since December 31, 2026: the engine knows its format (HTML blocks, Box and Dropbox files and folders, a SharePoint folder's view) and cuts back cells that span more columns than their table has, and pages are editable. Left for later, where the app differs from 0.99's web:
 
-- An HTML block is a card that says it shows in the web editor: its HTML is on the server, apart from the page (`html-blocks/info`), and the web runs it in a frame of its own. Its menu has no "Duplicate", and a copy made with other blocks (a duplicated callout, pasted blocks) is marked as waiting for its own HTML (`copyToken`): the web shows "Copy here" in its place, where its own paste has the server make the copy at once.
+- An HTML block is a card that says it shows in the web editor: its HTML is on the server, apart from the page (`html-blocks/info`), and the web runs it in a frame of its own. Its menu has no "Duplicate", and a copy made with other blocks (a duplicated callout, pasted blocks) on a page that holds the original is marked as waiting for its own HTML (`copyToken`): the web shows "Copy here" in its place, where its own paste has the server make the copy at once.
 - Files and folders in Box and Dropbox are cards of links, as SharePoint's; a folder's pictures (`view` "gallery") show as the same card. The app adds none of them.
 - Not in the app yet: the pages last viewed on any device (`pages/recently-viewed`), the sort order of the page tree (`pageTreeSort`), page properties (license feature `page:properties`), analytics, and colors for Dart, HCL and Bicep code.
 

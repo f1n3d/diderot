@@ -315,31 +315,52 @@ import DocmostKit
     }
 
     /// Blocks copied on a newer server's page don't go to one whose web editor would delete them, however deep the unknown
-    /// one is, and the app says why; one the page holds already goes, also where the server's version isn't known.
+    /// one is, and the app says why. Pasted over selected text, they leave it.
     @Test(.timeLimit(.minutes(1))) func blocksTheServerDoesNotKnowAreNotPasted() async throws {
-        let box = PMNode(type: "callout", content: [Self.line("Oben"), PMNode(type: "cloudFile")]), date = PMNode(type: "date")
-        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [
-            Self.line("A"), PMNode(type: "paragraph", content: [date]),
-        ]))
+        let box = PMNode(type: "callout", content: [Self.line("Oben"), PMNode(type: "cloudFile")])
+        let engine = FakeDocumentEngine(document: Self.page)
         let model = try Self.model(engine)
-        model.dependencies.unknownTypes = ["cloudFile", "date"]
+        model.dependencies.unknownTypes = ["cloudFile"]
 
         try Self.edit([0], in: model)
         #expect(model.pasteBlocks([box]))
         #expect(model.errorMessage != nil)
         #expect(engine.inserted.isEmpty && engine.replacedWith.isEmpty)
 
-        #expect(model.pasteBlocks([PMNode(type: "paragraph", content: [date])]))
-        #expect(await until { engine.inserted.count == 1 })
+        let selecting = try Self.model(engine), view = PageSelectionView(model: selecting)
+        selecting.dependencies.unknownTypes = ["cloudFile"]
+        selecting.selectBlocks(from: try Self.end("Davor", 2), to: try Self.end("B", 1))
+        BlockClipboard.copy([box])
+        view.paste(nil)
+        #expect(selecting.errorMessage != nil && selecting.selectsBlocks && !selecting.replacesSelection)
+
+        BlockClipboard.copy([Self.line("Neu")])
+        view.paste(nil)
+        #expect(selecting.replacesSelection)
+        #expect(await until { !selecting.replacesSelection })
+        #expect(engine.rangeEdits.map(\.edit) == [.delete])
     }
 
-    /// A copy of an HTML block, also inside another block, is marked as waiting for HTML of its own; the rest stays.
-    @Test func copiedHTMLBlockIsMarked() throws {
+    /// A copy of an HTML block, also inside another block, is marked as waiting for HTML of its own where the page holds the
+    /// first one; the rest stays. One that was cut is pasted as it was.
+    @Test(.timeLimit(.minutes(1))) func copiedHTMLBlockIsMarked() async throws {
         let html = PMNode(type: "htmlBlock", attrs: ["htmlBlockId": "a", "revision": 3, "height": 240])
-        let copy = try #require(PMNode(type: "callout", content: [Self.line("Oben"), html]).strippingIds().children.last)
+        let callout = PMNode(type: "callout", content: [Self.line("Oben"), html])
+        let copied = try #require(BlockClipboard.forCopy(callout))
+        #expect(copied.children.last == html)
+
+        func pasted(on document: PMNode) async throws -> PMNode? {
+            let engine = FakeDocumentEngine(document: document)
+            let model = try Self.model(engine)
+            try Self.edit([0], in: model)
+            #expect(model.pasteBlocks([copied]))
+            #expect(await until { !engine.inserted.isEmpty })
+            return engine.inserted.first?.node.children.last
+        }
+        #expect(try await pasted(on: PMNode(type: "doc", content: [Self.line("A")])) == html)
+        let copy = try #require(try await pasted(on: PMNode(type: "doc", content: [Self.line("A"), callout])))
         #expect(copy.string("copyToken")?.isEmpty == false)
         #expect(copy.string("htmlBlockId") == "a" && copy.int("revision") == 3 && copy.int("height") == 240)
-        #expect(html.strippingIds().string("copyToken") != copy.string("copyToken"))
     }
 
     /// Docmost 0.99's web editor deletes a cell whose widths have a gap: a copied table has 0 there.

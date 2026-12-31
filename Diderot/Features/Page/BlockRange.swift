@@ -299,6 +299,11 @@ enum BlockClipboard {
         UIPasteboard.general.setItems([item])
     }
 
+    /// The blocks copied last, if nothing else was copied since.
+    static var blocks: [PMNode] {
+        UIPasteboard.general.data(forPasteboardType: appType).flatMap { try? JSONDecoder().decode([PMNode].self, from: $0) } ?? []
+    }
+
     /// Without ids, and without what belongs to the page: a comment's mark and a footnote's number would point to nothing
     /// on another one.
     static func forCopy(_ node: PMNode) -> PMNode? {

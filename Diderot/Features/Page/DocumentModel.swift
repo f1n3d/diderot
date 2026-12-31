@@ -1408,15 +1408,11 @@ final class DocumentModel {
     func selectionHas(_ mark: String) -> Bool { selectionState?.marks.contains { $0.type == mark } == true }
 
     /// Blocks copied in the app and pasted into the line being edited: in its place if it is empty, else after it; items
-    /// into a list of their kind after the line's own. False in code, which takes their text. None go to the page if the
-    /// server doesn't know one of them, copied on a newer server; one the page holds already it knows.
+    /// into a list of their kind after the line's own. False in code, which takes their text.
     func pasteBlocks(_ nodes: [PMNode]) -> Bool {
         guard let active, active.type != "codeBlock", !nodes.isEmpty else { return false }
-        let unknown = nodes.reduce(into: Set()) { $0.formUnion($1.types) }.intersection(dependencies.unknownTypes)
-        guard unknown.isSubset(of: document.types) else {
-            errorMessage = String(localized: "This server's Docmost doesn't know some of the copied blocks.")
-            return true
-        }
+        if refusesBlocks(nodes) { return true }
+        let nodes = nodes.map { $0.markingHTMLCopies(on: document) }
         Task {
             if nodes.count == 1, let path = enclosingItemPath(active.ref.path), let item = node(at: path),
                nodes[0].type == node(at: path.dropLast())?.type {
@@ -1426,6 +1422,13 @@ final class DocumentModel {
                 await insertBlocks(nodes, placement: await fits(nodes, at: line) ? line : .afterTopLevel(active.ref), focus: .after)
             }
         }
+        return true
+    }
+
+    /// Says so if the server doesn't know one of the blocks, copied on a newer server: none of them go to the page then.
+    func refusesBlocks(_ nodes: [PMNode]) -> Bool {
+        guard nodes.contains(where: { !$0.types.isDisjoint(with: dependencies.unknownTypes) }) else { return false }
+        errorMessage = String(localized: "This server's Docmost doesn't know some of the copied blocks.")
         return true
     }
 
@@ -3222,7 +3225,7 @@ final class DocumentModel {
         // Uses the latest text, even if the last input hasn't reached the engine yet.
         guard let engine, let node = latestNode(at: ref.path) else { return }
         if active != nil { deactivate() }
-        report(await engine.insertBlocks([node.strippingIds()], relativeTo: ref.target, position: .after))
+        report(await engine.insertBlocks([node.strippingIds().markingHTMLCopies(on: document)], relativeTo: ref.target, position: .after))
     }
 
     /// Moves an element of the arrange sheet (`elements`) to another row. A list's item moves on its own, and a block
