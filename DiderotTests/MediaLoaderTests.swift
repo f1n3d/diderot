@@ -79,10 +79,44 @@ struct MediaLoaderTests {
         let data = try jpeg(width: 400, height: 300, orientation: 1)
         #expect(await MediaLoader.decode(data, targetPixelWidth: 100, maxSourcePixels: 100_000) == nil)
         #expect(await MediaLoader.decode(data, targetPixelWidth: 100, maxSourcePixels: 200_000) != nil)
-        // A GIF takes more memory for its pixels, so it may have a quarter of them.
-        let gif = try Self.animation(.gif, delays: [0.1], width: 400, height: 300)
-        #expect(await MediaLoader.decode(gif, targetPixelWidth: 100, maxSourcePixels: 400_000) == nil)
-        #expect(await MediaLoader.decode(gif, targetPixelWidth: 100, maxSourcePixels: 500_000) != nil)
+        // A GIF and an animation take more memory for their pixels, so they may have a quarter of them.
+        for (type, delays) in [(UTType.gif, [0.1]), (.gif, [0.1, 0.1]), (.png, [0.1, 0.1])] {
+            let image = try Self.animation(type, delays: delays, width: 400, height: 300)
+            #expect(await MediaLoader.decode(image, targetPixelWidth: 100, maxSourcePixels: 400_000) == nil, "\(type), \(delays.count)")
+            #expect(await MediaLoader.decode(image, targetPixelWidth: 100, maxSourcePixels: 500_000) != nil, "\(type), \(delays.count)")
+        }
+        // Also a GIF without its frame's delay (the 8 bytes of its graphic control extension), which GIF87a has none of.
+        var plain = try Self.animation(.gif, delays: [0.1], width: 400, height: 300)
+        let control = try #require(plain.firstRange(of: [0x21, 0xF9, 0x04])).lowerBound
+        plain.removeSubrange(control..<control + 8)
+        #expect(await MediaLoader.decode(plain, targetPixelWidth: 100, maxSourcePixels: 400_000) == nil)
+        #expect(await MediaLoader.decode(plain, targetPixelWidth: 100, maxSourcePixels: 500_000) != nil)
+        // One pixel, also with a single frame.
+        for delays in [[100], [100, 100]] {
+            #expect(await MediaLoader.decode(Self.webP(delays: delays), targetPixelWidth: 100, maxSourcePixels: 3) == nil, "WebP, \(delays.count)")
+            #expect(await MediaLoader.decode(Self.webP(delays: delays), targetPixelWidth: 100, maxSourcePixels: 4) != nil, "WebP, \(delays.count)")
+        }
+    }
+
+    /// Pixels with 16 bits a color take twice the memory of ordinary ones and float ones up to six times, so an image may
+    /// have fewer of them.
+    @Test(arguments: [(UTType.png, false, 2.0), (.tiff, true, 8), (UTType("com.ilm.openexr-image")!, true, 8)])
+    func deeperPixelsCountMore(type: UTType, float: Bool, weight: Double) async throws {
+        let bits = float ? 32 : 16, row = 400 * 4 * bits / 8
+        let layout = CGImageAlphaInfo.noneSkipLast.rawValue
+            | (float ? CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue : CGBitmapInfo.byteOrder16Little.rawValue)
+        let colors = try #require(CGColorSpace(name: float ? CGColorSpace.extendedLinearSRGB : CGColorSpace.sRGB))
+        let pixels = try #require(CGDataProvider(data: Data(count: 300 * row) as CFData))
+        let image = try #require(CGImage(
+            width: 400, height: 300, bitsPerComponent: bits, bitsPerPixel: 4 * bits, bytesPerRow: row, space: colors,
+            bitmapInfo: CGBitmapInfo(rawValue: layout), provider: pixels, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        ))
+        let data = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        try #require(CGImageDestinationFinalize(destination))
+        #expect(await MediaLoader.decode(data as Data, targetPixelWidth: 100, maxSourcePixels: 120_000 * weight - 1) == nil)
+        #expect(await MediaLoader.decode(data as Data, targetPixelWidth: 100, maxSourcePixels: 120_000 * weight) != nil)
     }
 
     /// Large images decode one after another, and each of several asked for at once arrives; one nobody waits for doesn't.
