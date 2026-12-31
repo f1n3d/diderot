@@ -413,15 +413,41 @@ struct ContentParserTests {
         #expect(text.inlines[1] == .marked(.date("2026-11-20"), bold))
         #expect(text.inlines[2] == .templatePlaceholder(hint: "Name the owner"))
         #expect(text.inlines[3] == .date(nil))
-        guard case .microsoftFiles(let files) = doc.blocks[1].kind else { Issue.record("expected files"); return }
+        guard case .cloudFiles(let files, .microsoft) = doc.blocks[1].kind else { Issue.record("expected files"); return }
         #expect(files.map(\.name) == ["Plan.docx"])
         #expect(files.first?.webURL?.absoluteString == "\(sharePoint)/Plan.docx")
-        guard case .microsoftFolder(let folder) = doc.blocks[2].kind else { Issue.record("expected folder"); return }
+        guard case .cloudFolder(let folder) = doc.blocks[2].kind else { Issue.record("expected folder"); return }
         #expect(folder.title == "\(sharePoint)/Shared")
-        guard case .microsoftFolder(let evil) = doc.blocks[3].kind else { Issue.record("expected folder"); return }
+        guard case .cloudFolder(let evil) = doc.blocks[3].kind else { Issue.record("expected folder"); return }
         #expect(evil.webURL == nil)
         guard case .media(let audio) = doc.blocks[4].kind else { Issue.record("expected audio"); return }
         #expect(audio.name == "memo.m4a")
+    }
+
+    /// Docmost 0.99's files and folders keep only addresses at their service, as on the web; a service the app doesn't know
+    /// shows as an unknown block. An HTML block is a card, as its HTML isn't in the page.
+    @Test func docmost099Content() {
+        let json: JSONValue = ["type": "doc", "content": [
+            ["type": "cloudFile", "attrs": ["provider": "box", "items": [
+                ["itemId": "1", "webUrl": "https://acme.app.box.com/file/1", "name": "Plan.docx"],
+                ["itemId": "2", "webUrl": "https://box.com.example.org/file/2", "name": "evil"],
+                ["itemId": "3", "webUrl": "https://acme.app.box.com:8443/file/3", "name": "port"],
+                ["itemId": "4", "webUrl": "https://www.dropbox.com/file/4", "name": "other service"],
+            ]]],
+            ["type": "cloudFolder", "attrs": ["provider": "dropbox", "webUrl": "https://www.dropbox.com/home/Team", "name": "Team", "view": "gallery"]],
+            ["type": "cloudFolder", "attrs": ["provider": "dropbox", "webUrl": "https://evil.dropbox.com/x", "name": "Evil"]],
+            ["type": "cloudFolder", "attrs": ["provider": "someday", "webUrl": "https://example.com/x", "name": "New"]],
+            ["type": "htmlBlock", "attrs": ["htmlBlockId": "h1", "revision": 2]],
+        ]]
+        let blocks = ContentDocument(json: json).blocks
+        guard case .cloudFiles(let files, .box) = blocks[0].kind else { Issue.record("expected Box files"); return }
+        #expect(files.map(\.name) == ["Plan.docx"])
+        guard case .cloudFolder(let folder) = blocks[1].kind else { Issue.record("expected folder"); return }
+        #expect(folder.service == .dropbox && folder.webURL?.absoluteString == "https://www.dropbox.com/home/Team")
+        guard case .cloudFolder(let evil) = blocks[2].kind else { Issue.record("expected folder"); return }
+        #expect(evil.webURL == nil)
+        #expect(blocks[3].kind == .unknown(type: "cloudFolder", []))
+        #expect(blocks[4].kind == .htmlBlock)
     }
 
     /// Docmost 0.98.1's link previews show as links and cards (images and icons only from web addresses); an anchor

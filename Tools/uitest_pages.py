@@ -352,6 +352,25 @@ def block_menu(data):
     data.environment["BLOCK_PAGE"] = page
 
 
+@part("BlockMenuUITests/test143_BlocksOfDocmost099")
+def docmost_099(data):
+    """Docmost 0.99's blocks between two paragraphs: HTML, the Box file "Datei<stamp>.docx", the Dropbox folder
+    "Ordner<stamp>" and a SharePoint folder, both shown as pictures on the web."""
+    if not at_least(data.version, 0, 99):
+        return
+    page, stamp = data.fixture("Fixture: Docmost 0.99"), data.stamp
+    data.fill(page, paragraph("Über den Blöcken"),
+              block("htmlBlock", htmlBlockId="019b7000-0000-7000-8000-000000000001", revision=3, height=240),
+              block("cloudFile", provider="box", align="center",
+                    items=[{"itemId": "123", "name": f"Datei{stamp}.docx", "webUrl": "https://app.box.com/file/123"}]),
+              block("cloudFolder", provider="dropbox", itemId="id:abc", name="Ordner" + stamp, view="gallery",
+                    webUrl="https://www.dropbox.com/home/Ordner" + stamp),
+              block("microsoftFolder", driveId="d", itemId="i", name="SharePoint" + stamp, view="gallery",
+                    webUrl="https://contoso.sharepoint.com/sites/uitest/" + stamp),
+              paragraph("Unter den Blöcken"))
+    data.environment["DOCMOST099_PAGE"] = page
+
+
 @part("BlockMenuUITests/test122_ContainerActionsInTheKeyboardBar")
 def keyboard_bar(data):
     """A list with "Listenpunkt<stamp>" and a nested numbered list with "Verschachtelt<stamp>", the quote "Zitat<stamp>", an

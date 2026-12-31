@@ -48,6 +48,7 @@ You need:
 - **A third instance with Docmost 0.98** (the image `docmost/docmost:0.98.0`, a copy of the second one's database with the workspace renamed) at `http://localhost:3002` (`PORT=3002 Tools/run-uitests.sh`). From 0.98 the official image has no shell and no `curl`, so a health check runs with `node`. 0.98 names its version without asking anyone; `DISABLE_VERSION_CHECK=true` keeps it from asking for the latest release too.
 - **A fourth instance with Docmost 0.98.1** (the image `docmost/docmost:0.98.1`, a copy of the third one's database with the workspace renamed "Docmost Dev 0.98.1") at `http://localhost:3003` (`PORT=3003 Tools/run-uitests.sh`), set up like the third. 0.98.1 changed the document format in a patch release, so the third stays on 0.98.0.
 - **A fifth instance with Docmost 0.98.2** (the image `docmost/docmost:0.98.2`, a copy of the fourth one's database with the workspace renamed "Docmost Dev 0.98.2") at `http://localhost:3004` (`PORT=3004 Tools/run-uitests.sh`), set up like the fourth. 0.98.2 kept 0.98.1's format.
+- **A sixth instance with Docmost 0.99.0** (the image `docmost/docmost:0.99.0`, a copy of the fifth one's database with the workspace renamed "Docmost Dev 0.99") at `http://localhost:3005` (`PORT=3005 Tools/run-uitests.sh`), set up like the fifth.
 - **Node 24 with Corepack**, only to rebuild the editor engine.
 
 ```sh
@@ -107,6 +108,7 @@ PORT=3001 Tools/run-uitests.sh      # against a second dev instance with a newer
 PORT=3002 Tools/run-uitests.sh      # against a third with Docmost 0.98
 PORT=3003 Tools/run-uitests.sh      # against a fourth with Docmost 0.98.1
 PORT=3004 Tools/run-uitests.sh      # against a fifth with Docmost 0.98.2
+PORT=3005 Tools/run-uitests.sh      # against a sixth with Docmost 0.99.0
 
 # Check the editor engine against Docmost's format, type-check it and rebuild it
 Tools/build-engine.sh

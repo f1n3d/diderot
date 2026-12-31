@@ -87,10 +87,12 @@ struct BlockView: View {
             TabsBlockView(tabs: tabs)
         case .integrationCard(let link):
             IntegrationCardView(link: link)
-        case .microsoftFiles(let items):
-            MicrosoftItemsView(items: items, isFolder: false)
-        case .microsoftFolder(let item):
-            MicrosoftItemsView(items: [item], isFolder: true)
+        case .cloudFiles(let items, let service):
+            CloudItemsView(service: service, items: items, isFolder: false)
+        case .cloudFolder(let item):
+            CloudItemsView(service: item.service, items: [item], isFolder: true)
+        case .htmlBlock:
+            HTMLBlockView()
         case .transclusionSource(let blocks):
             TransclusionSourceView(blocks: blocks)
         case .transclusionReference(let sourcePageId, let transclusionId):

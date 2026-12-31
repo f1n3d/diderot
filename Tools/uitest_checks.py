@@ -751,6 +751,29 @@ def block_menu(run):
 
 
 @check
+def docmost_099(run):
+    """Docmost 0.99's blocks (BlockMenuUITests test143) after the app edited their page: each with the attributes seeded,
+    the Dropbox folder twice, the Box file gone, and the typed text in the first paragraph."""
+    stamp, page = run.stamp, run.fixture("DOCMOST099_PAGE")
+    if not page:
+        return
+    blocks = run.blocks(page)
+    def seen(kind, *keys):
+        return [tuple(attrs(b).get(key) for key in keys) for b in blocks if b.get("type") == kind]
+    test = "BlockMenuUITests/test143_BlocksOfDocmost099"
+    folder = ("dropbox", "id:abc", "Ordner" + stamp, "https://www.dropbox.com/home/Ordner" + stamp, "gallery")
+    lines = lines_of(blocks)
+    yield from [
+        (test, "Docmost 0.99: the blocks and their order (" + ", ".join(map(str, lines)) + ")",
+         lines == ["Über den Blöcken" + stamp, "htmlBlock", "cloudFolder", "cloudFolder", "microsoftFolder", "Unter den Blöcken"]),
+        (test, "Docmost 0.99: the HTML block keeps its attributes " + str(seen("htmlBlock", "htmlBlockId", "revision", "height")),
+         seen("htmlBlock", "htmlBlockId", "revision", "height") == [("019b7000-0000-7000-8000-000000000001", 3, 240)]),
+        (test, "Docmost 0.99: the folders keep theirs", seen("cloudFolder", "provider", "itemId", "name", "webUrl", "view") == [folder, folder]
+         and seen("microsoftFolder", "driveId", "itemId", "view") == [("d", "i", "gallery")]),
+    ]
+
+
+@check
 def keyboard_bar(run):
     """The keyboard bar's block actions (BlockMenuUITests test122): on "Fixture: Blockleiste" the list with its copy
     joined to it (bullet lists next to each other become one), each item with its nested list, the toggle and its

@@ -60,6 +60,9 @@ struct ArrangeSheet: View {
         case "drawio": return String(localized: "Draw.io diagram")
         case "excalidraw": return String(localized: "Excalidraw drawing")
         case "base": return String(localized: "Database (inline)")
+        case "htmlBlock": return String(localized: "HTML Block")
+        case "microsoftFile", "microsoftFolder", "cloudFile", "cloudFolder":
+            return ContentParser.cloudItems(node).first?.title ?? String(localized: "Block")
         case "integrationCard": return IntegrationLinks.describe(node.string("url") ?? "").title
         case "linkCard": return ContentParser.linkPreview(node).title ?? ContentParser.linkPreview(node).location
         case "recentlyUpdated": return String(localized: "Recently Updated")
@@ -105,6 +108,9 @@ struct ArrangeSheet: View {
         case "base": "tablecells.badge.ellipsis"
         case "tabs": "rectangle.topthird.inset.filled"
         case "integrationCard", "linkCard": "link"
+        case "htmlBlock": "chevron.left.forwardslash.chevron.right"
+        case "microsoftFile", "cloudFile": "doc"
+        case "microsoftFolder", "cloudFolder": "folder"
         case "recentlyUpdated": "clock.arrow.circlepath"
         case "itemsByLabel": "tag"
         case "video": "video"

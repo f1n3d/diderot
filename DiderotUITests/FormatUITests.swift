@@ -432,7 +432,7 @@ import XCTest
 
     /// On a page that can't be edited a long press selects a word, and its handle on into the next blocks, to copy them.
     func test133_SelectAcrossBlocksOnReadOnlyPage() {
-        let app = launch(openPage: true, extraEnvironment: ["DOCMOST_DEBUG_SERVER_VERSION": "0.99.0"])
+        let app = launch(openPage: true, extraEnvironment: ["DOCMOST_DEBUG_SERVER_VERSION": "99.0.0"])
         let pill = element(app, "page-status")
         XCTAssertTrue(pill.appears(within: 40), "The page didn't open")
         XCTAssertTrue(["Read only", "Nur lesen"].contains(pill.label), "Status is “\(pill.label)”")

@@ -495,6 +495,7 @@ final class WebDocumentEngine: DocumentEngine {
             "unsent": unsent?.base64EncodedString() ?? "",
             "holds": holdsChanges,
             "docmost0981": ready.hasDocmost0981Features,
+            "docmost099": ready.hasDocmost099Features,
         ]
         do {
             _ = try await page.callJavaScript("window.DocmostEngine.open(options);", arguments: ["options": options])

@@ -136,8 +136,8 @@ struct ContainerActions: View {
 
 /// The menu over a selected block without a cursor (`DocumentModel.selectBlock`), as the web's: a picture's alignment
 /// and alt text, an image's link, full screen (the web's "Expand"; a video's player has its own, a PDF its "Open"), a
-/// diagram's editor (in the web editor), a PDF converted to an attachment and an attachment embedded as a PDF or audio,
-/// an embed's page, link and its change, a card's page, a SharePoint file or folder, a database and its link (as a
+/// diagram's and an HTML block's editor (in the web editor), a PDF converted to an attachment and an attachment embedded as a PDF or audio,
+/// an embed's page, link and its change, a card's page, a file or folder at another service, a database and its link (as a
 /// double tap opens them), an integration card shown as a mention or link, download (the share sheet, as the
 /// full-screen view shares), an image's "Replace", duplicate and delete. Delete also where the web
 /// has none (audio, attachments, an embed without a link, a divider, a page break, a card): the app has no keyboard for
@@ -184,6 +184,9 @@ struct BlockMenu: View {
         case "integrationCard": "integration-card"
         case "microsoftFile": "microsoft-file"
         case "microsoftFolder": "microsoft-folder"
+        case "cloudFile": "cloud-file"
+        case "cloudFolder": "cloud-folder"
+        case "htmlBlock": "html-block"
         case "base": "database"
         default: "image"
         }
@@ -202,8 +205,9 @@ struct BlockMenu: View {
         case "recently-updated": "Recently Updated"
         case "pages-by-label": "Pages by Label"
         case "link-card", "integration-card": "Card"
-        case "microsoft-file": "SharePoint"
-        case "microsoft-folder": "SharePoint Folder"
+        case "microsoft-file", "cloud-file": ContentParser.cloudService(entry.node)?.title ?? "Card"
+        case "microsoft-folder", "cloud-folder": ContentParser.cloudService(entry.node)?.folderTitle ?? "Card"
+        case "html-block": "HTML Block"
         case "database": "Database"
         default: "Image"
         }
@@ -272,8 +276,8 @@ struct BlockMenu: View {
                     }
                 }
             }
-            if kind == "diagram" {
-                action(.Tabler.edit, "Edit in Web Editor", id: "diagram-edit") { model.requestsWebEditor = true }
+            if kind == "diagram" || kind == "html-block" {
+                action(.Tabler.edit, "Edit in Web Editor", id: "\(kind)-edit") { model.requestsWebEditor = true }
             }
             if kind == "embed" {
                 embedActions
@@ -295,7 +299,10 @@ struct BlockMenu: View {
                     action(.Tabler.refresh, "Replace Image", id: "image-replace") { model.requestImageReplacement(of: ref) }
                 }
             }
-            action(.Tabler.copyPlus, "Duplicate", id: "\(kind)-duplicate") { Task { await model.duplicate(ref) } }
+            // Not HTML: the web gives a copy its own HTML on the server, else a change to one would change both.
+            if kind != "html-block" {
+                action(.Tabler.copyPlus, "Duplicate", id: "\(kind)-duplicate") { Task { await model.duplicate(ref) } }
+            }
             Button {
                 Task { await model.delete(ref) }
             } label: {
@@ -348,7 +355,7 @@ struct BlockMenu: View {
         }
     }
 
-    /// What a double tap opens: a card's page, a SharePoint file or folder (when the block holds one), a database.
+    /// What a double tap opens: a card's page, a file or folder at another service (when the block holds one), a database.
     private var open: (() -> Void)? {
         let node = entry.node
         switch kind {
@@ -358,9 +365,8 @@ struct BlockMenu: View {
         case "integration-card":
             guard let url = ContentLinkRouter.contentURL(node.string("url") ?? "") else { return nil }
             return { openURL(url) }
-        case "microsoft-file", "microsoft-folder":
-            let links = (kind == "microsoft-folder" ? [node.string("webUrl")] : (node.attr("items")?.arrayValue ?? []).map { $0["webUrl"]?.stringValue })
-                .compactMap { MicrosoftItem(name: "", webUrl: $0).webURL }
+        case "microsoft-file", "microsoft-folder", "cloud-file", "cloud-folder":
+            let links = ContentParser.cloudItems(node).compactMap(\.webURL)
             guard links.count == 1, let url = ContentLinkRouter.contentURL(links[0].absoluteString) else { return nil }
             return { openURL(url) }
         case "database":
@@ -371,7 +377,7 @@ struct BlockMenu: View {
         }
     }
 
-    /// A card's, a SharePoint block's and a database's: open it; an integration card shown as a mention or link; a
+    /// A card's, a file's or folder's at another service and a database's: open it; an integration card shown as a mention or link; a
     /// database's link, as the web's "…" copies it.
     @ViewBuilder private var openActions: some View {
         if let open {
