@@ -63,7 +63,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ````
 
-### @tiptap/core 3.35.0, @tiptap/extension-blockquote 3.35.0, @tiptap/extension-bold 3.35.0, @tiptap/extension-code 3.35.0, @tiptap/extension-code-block 3.35.0, @tiptap/extension-collaboration 3.35.0, @tiptap/extension-document 3.35.0, @tiptap/extension-hard-break 3.35.0, @tiptap/extension-heading 3.35.0, @tiptap/extension-highlight 3.35.0, @tiptap/extension-horizontal-rule 3.35.0, @tiptap/extension-italic 3.35.0, @tiptap/extension-link 3.35.0, @tiptap/extension-list 3.35.0, @tiptap/extension-paragraph 3.35.0, @tiptap/extension-strike 3.35.0, @tiptap/extension-subscript 3.35.0, @tiptap/extension-superscript 3.35.0, @tiptap/extension-table 3.35.0, @tiptap/extension-text 3.35.0, @tiptap/extension-text-align 3.35.0, @tiptap/extension-text-style 3.35.0, @tiptap/extension-typography 3.35.0, @tiptap/extension-underline 3.35.0, @tiptap/extension-unique-id 3.35.0, @tiptap/extension-youtube 3.35.0, @tiptap/extensions 3.35.0, @tiptap/starter-kit 3.35.0
+### @tiptap/core 3.35.3, @tiptap/extension-blockquote 3.35.3, @tiptap/extension-bold 3.35.3, @tiptap/extension-code 3.35.3, @tiptap/extension-code-block 3.35.3, @tiptap/extension-collaboration 3.35.3, @tiptap/extension-document 3.35.3, @tiptap/extension-hard-break 3.35.3, @tiptap/extension-heading 3.35.3, @tiptap/extension-highlight 3.35.3, @tiptap/extension-horizontal-rule 3.35.3, @tiptap/extension-italic 3.35.3, @tiptap/extension-link 3.35.3, @tiptap/extension-list 3.35.3, @tiptap/extension-paragraph 3.35.3, @tiptap/extension-strike 3.35.3, @tiptap/extension-subscript 3.35.3, @tiptap/extension-superscript 3.35.3, @tiptap/extension-table 3.35.3, @tiptap/extension-text 3.35.3, @tiptap/extension-text-align 3.35.3, @tiptap/extension-text-style 3.35.3, @tiptap/extension-typography 3.35.3, @tiptap/extension-underline 3.35.3, @tiptap/extension-unique-id 3.35.3, @tiptap/extension-youtube 3.35.3, @tiptap/extensions 3.35.3, @tiptap/starter-kit 3.35.3
 
 License: MIT
 
@@ -91,7 +91,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### @tiptap/y-tiptap 3.3.1
+### @tiptap/y-tiptap 3.3.3
 
 License: MIT
 
@@ -305,7 +305,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ````
 
-### uuid 14.0.2
+### uuid 14.0.0
 
 License: MIT
 
@@ -1068,52 +1068,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### d3, d3-array
+### d3, d3-array, d3-axis, d3-brush, d3-chord, d3-color, d3-dispatch, d3-drag, d3-force, d3-format, d3-hierarchy, d3-interpolate, d3-polygon, d3-quadtree, d3-random, d3-scale, d3-selection, d3-shape, d3-time, d3-time-format, d3-timer, d3-transition, d3-zoom
 
 License: ISC
 
 ````
-Copyright 2010-2023 Mike Bostock
-
-Permission to use, copy, modify, and/or distribute this software for any purpose
-with or without fee is hereby granted, provided that the above copyright notice
-and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-THIS SOFTWARE.
-````
-
-### d3-axis, d3-brush, d3-chord, d3-dispatch, d3-drag, d3-force, d3-hierarchy, d3-interpolate, d3-polygon, d3-quadtree, d3-random, d3-scale, d3-selection, d3-time-format, d3-timer, d3-transition, d3-zoom
-
-License: ISC
-
-````
-Copyright 2010-2021 Mike Bostock
-
-Permission to use, copy, modify, and/or distribute this software for any purpose
-with or without fee is hereby granted, provided that the above copyright notice
-and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-THIS SOFTWARE.
-````
-
-### d3-color, d3-shape, d3-time
-
-License: ISC
-
-````
-Copyright 2010-2022 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -1133,7 +1093,7 @@ THIS SOFTWARE.
 License: ISC
 
 ````
-Copyright 2012-2023 Mike Bostock
+Copyright 2012-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -1153,7 +1113,7 @@ THIS SOFTWARE.
 License: ISC
 
 ````
-Copyright 2018-2021 Observable, Inc.
+Copyright 2018-2026 Observable, Inc.
 Copyright 2021 Mapbox
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
@@ -1174,7 +1134,7 @@ THIS SOFTWARE.
 License: ISC
 
 ````
-Copyright 2013-2021 Mike Bostock
+Copyright 2013-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -1194,7 +1154,7 @@ THIS SOFTWARE.
 License: BSD-3-Clause
 
 ````
-Copyright 2010-2021 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 Copyright 2001 Robert Penner
 All rights reserved.
 
@@ -1229,27 +1189,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 License: ISC
 
 ````
-Copyright 2016-2021 Mike Bostock
-
-Permission to use, copy, modify, and/or distribute this software for any purpose
-with or without fee is hereby granted, provided that the above copyright notice
-and this permission notice appear in all copies.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
-REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
-FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
-INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
-OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
-TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
-THIS SOFTWARE.
-````
-
-### d3-format
-
-License: ISC
-
-````
-Copyright 2010-2026 Mike Bostock
+Copyright 2016-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -1269,7 +1209,7 @@ THIS SOFTWARE.
 License: ISC
 
 ````
-Copyright 2010-2024 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -1310,7 +1250,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 License: ISC
 
 ````
-Copyright 2015-2022 Mike Bostock
+Copyright 2015-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -1364,7 +1304,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 License: ISC
 
 ````
-Copyright 2010-2024 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice

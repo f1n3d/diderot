@@ -1,6 +1,6 @@
 // Docmost 0.98.1's child order (FORMAT.md, "Child order"): a table's columns and the footnotes can be shown in another
 // order than their Yjs children, so that moving a column or a citation rewrites a few attributes instead of the cells
-// or notes themselves. The engine's change to y-tiptap (patches/@tiptap__y-tiptap@3.3.1.patch) asks the object
+// or notes themselves. The engine's change to y-tiptap (patches/@tiptap__y-tiptap@3.3.3.patch) asks the object
 // installed here, on the Y.Doc, which order a row or the footnotes section shows, what an element's attributes look like
 // to the editor, and how to insert and delete children by their shown place. A document without it binds as before.
 import * as Y from "yjs";
@@ -31,12 +31,14 @@ export function cellKey(cell: Y.XmlElement): string {
 
 /**
  * Has the binding of `doc` show and edit Docmost 0.98.1's order of table columns and footnotes. `keyOf` names a cell:
- * its own Yjs id by default; a copy of a page's content (src/guards.ts) names its cells by their originals.
+ * its own Yjs id by default; a copy of a page's content (src/guards.ts) names its cells by their originals. With
+ * `docmost099` spans and orders that make no sense are read as Docmost 0.99 reads them. Only there: older web editors take
+ * them as they are and repair the table they see, and a repair of another reading would undo theirs, over and over.
  */
-export function installChildOrder(doc: Y.Doc, keyOf: Naming = cellKey) {
+export function installChildOrder(doc: Y.Doc, docmost099 = false, keyOf: Naming = cellKey) {
   const holder = doc as unknown as Record<symbol, ChildOrder | undefined>;
   holder[hookKey]?.detach();
-  holder[hookKey] = new ChildOrder(doc, keyOf);
+  holder[hookKey] = new ChildOrder(doc, docmost099, keyOf);
 }
 
 /**
@@ -73,12 +75,17 @@ function recordOf(row: Y.XmlElement): RowRecord | undefined {
   return isColumnOrder(value.columns) && Array.isArray(value.cells) && Array.isArray(value.canonical) ? (value as RowRecord) : undefined;
 }
 
-/** A cell's colspan or rowspan as stored; 1 where it has none. */
-function span(cell: Child, name: "colspan" | "rowspan"): unknown {
-  const value = attribute(cell, name);
-  return value === undefined || value === null ? 1 : value;
-}
+/** The largest spans that count (from Docmost 0.99). */
+const largestSpan = { colspan: 1000, rowspan: 65534 };
+type SpanName = keyof typeof largestSpan;
 const isSpan = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 1;
+const makesSense = (name: SpanName, value: unknown) => isSpan(value) && value <= largestSpan[name];
+
+/** A cell's colspan or rowspan as stored; 1 where it has none or, with `docmost099`, one that makes no sense. */
+function span(cell: Child, name: SpanName, docmost099: boolean): unknown {
+  const value = attribute(cell, name);
+  return value === undefined || value === null || (docmost099 && !makesSense(name, value)) ? 1 : value;
+}
 
 /**
  * `children` in the order a list of names gives: each name ranks the child it resolves to, and a child no name ranks
@@ -135,13 +142,16 @@ type Memo = {
   footnotes: Map<Y.XmlFragment, FootnoteLayout | null>;
 };
 
+/** The most orders tried for rows on one grid (from Docmost 0.99). */
+const mostOrdersTried = 20;
+
 /** The object the patched y-tiptap finds on the document; its methods are what the patch calls. */
 class ChildOrder {
   private epoch = 0;
   private memo: Memo | undefined;
   private readonly bump = () => void this.epoch++;
 
-  constructor(private readonly doc: Y.Doc, private readonly keyOf: Naming) {
+  constructor(private readonly doc: Y.Doc, private readonly docmost099: boolean, private readonly keyOf: Naming) {
     // Another client's change lands in a transaction of its own; reading starts after it, in the binding's observer.
     doc.on("beforeTransaction", this.bump);
     doc.on("beforeObserverCalls", this.bump);
@@ -177,10 +187,16 @@ class ChildOrder {
     return null;
   }
 
-  /** An element's attributes as the editor sees them: without the order's own, and footnotes numbered as shown. */
+  /**
+   * An element's attributes as the editor sees them: without the order's own and without spans that make no sense
+   * (`makesSense`), and footnotes numbered as shown.
+   */
   attributes(element: Y.XmlElement): Record<string, unknown> {
     const attributes: Record<string, unknown> = element.getAttributes();
     for (const name of hidden) delete attributes[name];
+    if (this.docmost099 && cellTypes.has(element.nodeName)) {
+      for (const name of ["colspan", "rowspan"] as const) if (!makesSense(name, attributes[name])) delete attributes[name];
+    }
     if (element.nodeName === "footnote" || element.nodeName === "footnoteReference") {
       const number = this.footnoteLayout(rootOf(element))?.numbers.get(element);
       if (number !== undefined && element.nodeName === "footnote") attributes.id = `fn:${number}`;
@@ -257,7 +273,8 @@ class ChildOrder {
       }
     });
     for (const table of tables) {
-      if (Array.isArray(attribute(table, tableColumns))) table.toArray().forEach((row) => forget(row));
+      // Also under a value that is no list: it counts as no order, and the rows may still show the one before.
+      if (attribute(table, tableColumns) !== undefined) table.toArray().forEach((row) => forget(row));
     }
     const section = footnotes ? sectionOf(root) : undefined;
     if (!section) return;
@@ -276,6 +293,7 @@ class ChildOrder {
 
   // MARK: Rows and tables
 
+  /** Under any list, also one that is no order of columns: there Docmost's client keeps showing the rows as they record. */
   private isOrderedRow(parent: Y.XmlFragment): parent is Y.XmlElement {
     return isElement(parent, "tableRow") && isElement(parent.parent, "table") && Array.isArray(attribute(parent.parent, tableColumns));
   }
@@ -333,7 +351,7 @@ class ChildOrder {
     const resolve = (name: unknown) => (typeof name === "string" ? byName.get(name) : undefined);
     const record = recordOf(row);
     const stored = attribute(row, columnBasis);
-    const plain = !record && Array.isArray(stored) ? stored : undefined;
+    const plain = !record && Array.isArray(stored) && (!this.docmost099 || isColumnOrder(stored)) ? stored : undefined;
     return { row, cells, nameOf, resolve, record, plain, shown: record ? arrange(cells, record.cells, resolve) : cells };
   }
 
@@ -352,7 +370,7 @@ class ChildOrder {
     const placed: { cell: Child; at: number }[] = [];
     let used = 0;
     for (const cell of row.cells) {
-      const colspan = span(cell, "colspan");
+      const colspan = span(cell, "colspan", this.docmost099);
       const columns = isSpan(colspan) ? basis.slice(used, used + colspan) : [];
       if (columns.length === 0) return row.cells;
       used += columns.length;
@@ -374,7 +392,7 @@ class ChildOrder {
     const order = attribute(table, tableColumns);
     if (!isColumnOrder(order)) return null;
     const rows = this.rowsOf(table);
-    const grid = layGrid(rows.map((row) => ({ row, basis: this.basisOf(row, order.length) })));
+    const grid = layGrid(rows.map((row) => ({ row, basis: this.basisOf(row, order.length) })), this.docmost099);
     if (!grid) return null;
     const placed = place(grid.filter(({ row }) => row.plain), range(order.length));
     return placed && new Map(placed.map(({ row, cells }) => [row.row, cells]));
@@ -393,14 +411,15 @@ class ChildOrder {
   /**
    * The columns a table shows and its rows' cells in that order. Rows written under the table's order show as they
    * record themselves; when clients disagree (one moved columns while another edited offline), the rows go onto a grid
-   * of original columns, shown in the first order every merged cell fits; failing all, in the original order.
+   * of original columns, shown in the first order every merged cell fits; failing all, or `mostOrdersTried` from 0.99, in
+   * the original order.
    */
   private readLayout(table: Y.XmlElement): Layout | null {
     const order = attribute(table, tableColumns);
     if (!isColumnOrder(order)) return null;
     const rows = this.rowsOf(table);
     const n = order.length;
-    const width = rows.length ? rows[0].shown.reduce((sum, cell) => sum + Number(span(cell, "colspan")), 0) : 0;
+    const width = rows.length ? rows[0].shown.reduce((sum, cell) => sum + Number(span(cell, "colspan", this.docmost099)), 0) : 0;
     const bases = rows.map((row) => this.basisOf(row, n));
     const asRecorded = (columns: number[]): Layout => ({ columns, rows: new Map(rows.map((row) => [row.row, row.shown])) });
     const canonical = (): Layout => ({ columns: range(width), rows: new Map(rows.map((row) => [row.row, this.canonicalOf(row)])) });
@@ -412,11 +431,12 @@ class ChildOrder {
       return underOrder && complete ? asRecorded(order) : canonical();
     }
     if (underOrder) return asRecorded(order);
-    const grid = layGrid(rows.map((row, index) => ({ row, basis: bases[index] })));
+    const grid = layGrid(rows.map((row, index) => ({ row, basis: bases[index] })), this.docmost099);
     if (!grid) return canonical();
     const tried = new Set<string>();
     for (const columns of [order, range(n), ...bases]) {
       if (tried.has(columns.join())) continue;
+      if (this.docmost099 && tried.size === mostOrdersTried) break;
       tried.add(columns.join());
       const placed = place(grid, columns);
       if (placed) return { columns, rows: new Map(placed.map(({ row, cells }) => [row.row, cells])) };
@@ -576,7 +596,7 @@ function deleteRuns(parent: Y.XmlFragment, doomed: Child[]) {
  * not still covered by a cell from above. Null where the rows don't fit together (bad spans, a cell past the end or
  * on a covered column, a column left empty).
  */
-function layGrid(rows: { row: Row; basis: number[] }[]): Grid | null {
+function layGrid(rows: { row: Row; basis: number[] }[], docmost099: boolean): Grid | null {
   const covering = new Map<number, number>(); // column → rows it stays covered, this one included
   const grid: Grid = [];
   for (const { row, basis } of rows) {
@@ -585,8 +605,8 @@ function layGrid(rows: { row: Row; basis: number[] }[]): Grid | null {
     const taken = new Map<number, number>();
     let next = 0;
     for (const cell of row.shown) {
-      const colspan = span(cell, "colspan");
-      const rowspan = span(cell, "rowspan");
+      const colspan = span(cell, "colspan", docmost099);
+      const rowspan = span(cell, "rowspan", docmost099);
       if (!isSpan(colspan) || !isSpan(rowspan)) return null;
       while (next < basis.length && above(basis[next])) next++;
       if (next + colspan > basis.length) return null;

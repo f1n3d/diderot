@@ -12,8 +12,9 @@ import { editorOptions, schemaExtensions } from "../src/schema";
 let seed = Number(process.env.SEED ?? 1);
 const rounds = Number(process.env.ROUNDS ?? 500);
 const random = () => {
-  seed = (seed * 1103515245 + 12345) % 2147483648;
-  return seed / 2147483648;
+  // Factors small enough to stay exact: past 2^53 the generator lost bits and soon went in circles.
+  seed = (seed * 48271) % 2147483647;
+  return seed / 2147483647;
 };
 const pick = <T>(list: T[]): T => list[Math.floor(random() * list.length)];
 
@@ -41,6 +42,16 @@ const hint = (text: string) => ({ type: "templatePlaceholder", attrs: { hint: te
 const sharePoint = "https://contoso.sharepoint.com/sites/team";
 const microsoftFile = { type: "microsoftFile", attrs: { items: [{ driveId: "d1", itemId: "i1", webUrl: `${sharePoint}/Plan.docx`, name: "Plan.docx" }] } };
 const microsoftFolder = { type: "microsoftFolder", attrs: { driveId: "d1", itemId: "f1", webUrl: `${sharePoint}/Shared`, name: "Shared" } };
+const folderAsPictures = { type: "microsoftFolder", attrs: { ...microsoftFolder.attrs, view: "gallery" } };
+const htmlBlock = { type: "htmlBlock", attrs: { htmlBlockId: "h1", revision: 3, height: 240 } };
+const cloudFile = { type: "cloudFile", attrs: { provider: "dropbox", items: [{ itemId: "id:1", webUrl: "https://www.dropbox.com/scl/fi/1/Plan.pdf", name: "Plan.pdf" }] } };
+const cloudFolder = { type: "cloudFolder", attrs: { itemId: "42", name: "Shared", webUrl: "https://app.box.com/folder/42" } };
+const cell = (text: string, attrs: Record<string, unknown> = {}) => ({ type: "tableCell", attrs, content: [p(...(text ? [t(text)] : []))] });
+const table = (...rows: JSONContent[][]) => ({ type: "table", content: rows.map((content) => ({ type: "tableRow", content })) });
+/** Cells that span more columns than their table has, as an import leaves them. */
+const wideTitle = table([cell("Title", { colspan: 9 })], [cell("a"), cell("b")]);
+const wideCells = table([cell("One"), cell("Wide", { colspan: 6, rowspan: 2, colwidth: [90, 80, 0, 70, 61, 50] })], [cell("c", { colwidth: [120] })],
+  [cell("d"), cell("Less", { colspan: 4 })], [cell("e"), cell("f"), cell("g")], [cell("h")]);
 const fixtures = "../Packages/DocmostKit/Tests/DocmostKitTests/Fixtures";
 const documents: JSONContent[] = [
   ...fs.readdirSync(fixtures).filter((name) => name.startsWith("fixture-")).map((name) => JSON.parse(fs.readFileSync(`${fixtures}/${name}`, "utf8"))),
@@ -82,6 +93,19 @@ const documents: JSONContent[] = [
     p(t("after")),
     { type: "footnotes", content: [{ type: "footnote", attrs: { id: "f1", "data-id": "f1" }, content: [p(t("note"))] }] },
   ] },
+  // Docmost 0.99: HTML blocks (also in a synced block), Box and Dropbox, a folder as pictures, cells wider than their
+  // table, two of the same next to each other.
+  { type: "doc", content: [
+    p(t("before")),
+    wideTitle,
+    wideTitle,
+    htmlBlock,
+    { type: "transclusionSource", content: [htmlBlock, wideCells] },
+    cloudFile,
+    cloudFolder,
+    folderAsPictures,
+    p(t("after")),
+  ] },
 ].filter((doc) => {
   try {
     PMNode.fromJSON(sides[0].editor.schema, doc);
@@ -113,6 +137,12 @@ const newBlocks: JSONContent[] = [
   microsoftFile,
   microsoftFolder,
   { type: "audio", attrs: { src: "/api/files/a2/talk.mp3", name: "talk.mp3" } },
+  folderAsPictures,
+  htmlBlock,
+  cloudFile,
+  cloudFolder,
+  wideTitle,
+  wideCells,
 ];
 
 type Change = [label: string, apply: (tr: Transaction, schema: Schema) => void];
@@ -159,7 +189,10 @@ function randomChange(doc: PMNode): Change {
         tr.replaceWith(target.pos, target.pos + target.node.nodeSize, PMNode.fromJSON(schema, edited));
       }];
     case "insert":
-      return [`insert ${extra.type} after ${first.node.type.name}@${first.pos}`, (tr, schema) => tr.insert(first.pos + first.node.nodeSize, PMNode.fromJSON(schema, extra))];
+      return [`insert ${extra.type} after ${first.node.type.name}@${first.pos}${remote ? " (remote)" : ""}`, (tr, schema) => {
+        tr.insert(first.pos + first.node.nodeSize, PMNode.fromJSON(schema, extra));
+        fromOthers(tr);
+      }];
     case "delete":
       return [`delete ${at}`, (tr) => tr.delete(target.pos, target.pos + target.node.nodeSize)];
     case "move":

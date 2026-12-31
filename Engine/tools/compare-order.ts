@@ -1,33 +1,35 @@
-// Runs Docmost 0.98.1's order of table columns and footnotes (FORMAT.md, "Child order") as its web client does and as
+// Runs Docmost's order of table columns and footnotes (FORMAT.md, "Child order") as its web client does and as
 // the engine does, side by side (`pnpm run compare-order`, needs a Docmost checkout like compare). Docmost's side is its
 // change to y-tiptap and its own reading of the layout attributes, from the checkout; the engine's is src/order.ts and
-// patches/@tiptap__y-tiptap@3.3.1.patch. Both bind an editor of the same schema and plugins to a copy of one page, with
+// patches/@tiptap__y-tiptap@3.3.3.patch. Both bind an editor of the same schema and plugins to a copy of one page, with
 // the same Yjs client, and make the same random edits to tables and footnotes, while a server moves columns and
 // reorders footnotes as Docmost's block edits do (its own functions) and another web client edits too, at times while
-// out of touch. After every step, the engine's editor must show what Docmost's shows, Docmost must read the engine's
+// out of touch. Some pages hold what makes no sense (spans, orders of columns) or rows of many orders, which 0.99 reads
+// with care. After every step, the engine's editor must show what Docmost's shows, Docmost must read the engine's
 // document as its own, and the two documents must be the same. With an order of footnotes stored, Docmost
 // deletes a footnote by its place in Yjs order: another one goes, and its document says other than its editor, or it
 // writes the right one anew. The engine's document must then say what the editors show, and the page ends there. SEED
 // and ROUNDS vary the run.
 import { Editor, getSchema, type JSONContent } from "@tiptap/core";
-import { Node as PMNode } from "@tiptap/pm/model";
+import { Fragment, Node as PMNode, Slice } from "@tiptap/pm/model";
 import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
-import { TableMap } from "@tiptap/pm/tables";
+import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import * as ours from "@tiptap/y-tiptap";
 // @ts-expect-error: y-tiptap with Docmost's patch, a copy run.mjs makes.
 import * as theirs from "docmost-y-tiptap";
 import * as Y from "yjs";
 import { getPageChildOrder, installPageChildOrder, setTableColumnOrder } from "editor-ext/lib/table/yjs-column-order";
 import { setFootnoteOrder } from "editor-ext/lib/footnotes/yjs-footnote-order";
-import { installChildOrder } from "../src/order";
+import { cellKey, installChildOrder } from "../src/order";
 import { editorOptions, pageExtensions } from "../src/schema";
 import { runTableCommand, type TableCommand } from "../src/tables";
 
 let seed = Number(process.env.SEED ?? 1);
 const rounds = Number(process.env.ROUNDS ?? 60);
 const random = () => {
-  seed = (seed * 1103515245 + 12345) % 2147483648;
-  return seed / 2147483648;
+  // Factors small enough to stay exact: past 2^53 the generator lost bits and soon went in circles.
+  seed = (seed * 48271) % 2147483647;
+  return seed / 2147483647;
 };
 const chance = (p: number) => random() < p;
 const below = (n: number) => Math.floor(random() * n);
@@ -44,7 +46,7 @@ const shuffled = <T>(list: readonly T[]) => {
 // Without block ids: UniqueID leaves changes from other users alone by the engine's y-tiptap's plugin key, which
 // Docmost's copy doesn't carry, so the two sides would differ by the ids alone. Without the trailing paragraph, as the
 // engine and Docmost's client have it on 0.98.1.
-const extensions = pageExtensions(true).filter((extension) => extension.name !== "uniqueID");
+const extensions = pageExtensions(true, true).filter((extension) => extension.name !== "uniqueID");
 const schema = getSchema(extensions);
 // From the extension manager: an editor that isn't mounted has none in its state, and the footnotes stayed unnumbered.
 const plugins = () => new Editor({ ...editorOptions, extensions, content: { type: "doc", content: [{ type: "paragraph" }] } }).extensionManager.plugins;
@@ -94,9 +96,17 @@ class Client {
     this.view = new Headless(EditorState.create({ schema, plugins: [binding.ySyncPlugin(fragment), binding.yUndoPlugin(), ...plugins()] }));
   }
 
-  /** Applies what `from` has and this client lacks. */
-  receive(from: Y.Doc) {
-    Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(from, Y.encodeStateVector(this.doc)), "remote");
+  /**
+   * Applies what `from` has and this client lacks; false where the binding throws. y-tiptap itself does at times when
+   * blocks move ("Position 43 out of range", src/engine.ts), without any order stored too.
+   */
+  receive(from: Y.Doc): boolean {
+    try {
+      Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(from, Y.encodeStateVector(this.doc)), "remote");
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   undo() {
@@ -184,6 +194,36 @@ function randomPage(): JSONContent {
   return { type: "doc", content };
 }
 
+/**
+ * A table whose rows were each written under another order of its five columns, as clients out of touch leave it: `orders`
+ * of them, the table's and the original one among them, split the last row's merged cell (columns 1 and 4) before the one
+ * it was written under comes. From 0.99 only 20 are tried.
+ */
+function tableOfManyOrders(orders: number): JSONContent {
+  const cell = (text: string, colspan = 1): JSONContent => ({ type: "tableCell", attrs: { colspan }, content: [p(t(text))] });
+  const rows = Array.from({ length: orders - 2 }, (_, r) => range(5).map((column) => cell(`${r}.${column}`)));
+  return { type: "table", content: [...rows, [cell("1+4", 2), cell("2"), cell("3"), cell("5")]].map((content) => ({ type: "tableRow", content })) };
+}
+
+function writeManyOrders(table: Y.XmlElement) {
+  const together = (order: number[]) => Math.abs(order.indexOf(1) - order.indexOf(4)) === 1;
+  const orders = new Map<string, number[]>();
+  while (orders.size < table.length) {
+    const order = shuffled(range(5));
+    if (!together(order) && order.join() !== "1,2,3,4,5") orders.set(order.join(), order);
+  }
+  const [shown, ...written] = orders.values();
+  table.setAttribute("docmostTableColumns", shown as never);
+  (table.toArray() as Y.XmlElement[]).forEach((row, r) => {
+    const keys = (row.toArray() as Y.XmlElement[]).map(cellKey);
+    const columns = r < table.length - 1 ? written[r] : [1, 4, 2, 3, 5];
+    const cells = r < table.length - 1 ? columns.map((column) => keys[column - 1]) : keys;
+    row.setAttribute("docmostColumnBasis", { columns, cells, canonical: keys } as never);
+  });
+}
+
+const range = (n: number) => Array.from({ length: n }, (_, index) => index + 1);
+
 // MARK: The server's block edits
 
 /** Every table on the server's page: its Yjs element and the table as Docmost reads it. */
@@ -224,10 +264,37 @@ function moveColumns(server: Y.Doc): string | undefined {
       rows.set(yRow, placed.sort((a, b) => a.at - b.at).map(({ cell }) => cell));
     });
     if (!together) continue;
-    server.transact(() => setTableColumnOrder(element, order, rows));
+    try {
+      server.transact(() => setTableColumnOrder(element, order, rows));
+    } catch {
+      return undefined; // A table with spans that make no sense, which the block edits refuse.
+    }
     return `columns ${order.join(",")}`;
   }
   return undefined;
+}
+
+const oddSpans = [0, -1, 1.5, 1001, 5000, 65535, "2", "x", true];
+const oddOrders = [undefined, [], [1, 1], [2, 3], [0, 1], [1, 2.5], [3, 1], ["2", "1"], "2,1", { 0: 1 }, 7];
+
+/**
+ * Leaves a span or an order of columns that makes no sense (from 0.99 it doesn't count), or takes an order away; on a
+ * row only with `rows`.
+ */
+function leaveNonsense(server: Y.Doc, rows = false): string | undefined {
+  const tables = serverTables(server);
+  if (!tables.length) return undefined;
+  const table = pick(tables).element;
+  const row = pick(table.toArray() as Y.XmlElement[]);
+  const set = (element: Y.XmlElement, name: string, value: unknown) => {
+    server.transact(() => (value === undefined ? element.removeAttribute(name) : element.setAttribute(name, value as never)));
+    return `${element.nodeName} ${name} ${JSON.stringify(value)}`;
+  };
+  const roll = random() * (rows ? 1 : 0.75);
+  if (roll < 0.5) return row.length ? set(pick(row.toArray() as Y.XmlElement[]), pick(["colspan", "rowspan"]), pick(oddSpans)) : undefined;
+  if (roll < 0.75) return set(table, "docmostTableColumns", pick(oddOrders));
+  const record = row.getAttribute("docmostColumnBasis") as object | undefined;
+  return set(row, "docmostColumnBasis", record && !Array.isArray(record) ? { ...record, columns: pick(oddOrders) } : pick(oddOrders));
 }
 
 /**
@@ -248,6 +315,8 @@ function orderFootnotes(server: Y.Doc): string | undefined {
 
 type Edit =
   | { kind: "type"; pos: number }
+  | { kind: "paste"; pos: number }
+  | { kind: "select"; pos: number; cells: [number, number] }
   | { kind: "table"; pos: number; cell: [number, number]; command: TableCommand }
   | { kind: "reference"; pos: number; id: string }
   | { kind: "unreference"; pos: number }
@@ -271,6 +340,12 @@ function randomEdit(doc: PMNode): Edit | undefined {
   });
   const roll = random();
   if (roll < 0.15 && textblocks.length) return { kind: "type", pos: pick(textblocks) };
+  if (roll < 0.22 && textblocks.length) return { kind: "paste", pos: pick(textblocks) };
+  if (roll < 0.26 && tables.length) {
+    const { pos, node } = pick(tables);
+    const cells = TableMap.get(node).map.filter((cell) => cell !== 0);
+    return { kind: "select", pos: pos + 1, cells: [pick(cells), pick(cells)] };
+  }
   if (roll < 0.55 && tables.length) {
     const { pos, node } = pick(tables);
     const r = below(node.childCount);
@@ -301,6 +376,15 @@ function apply(client: Client, edit: Edit): boolean {
   switch (edit.kind) {
     case "type":
       client.view.dispatch(state.tr.insertText("x", edit.pos));
+      return true;
+    case "paste": {
+      // Two lines. In front of text, y-tiptap 3.3.3 keeps the old block for the second one, where it kept it for the first.
+      const lines = [p(t("v")), p(t("w"))].map((line) => PMNode.fromJSON(schema, line));
+      client.view.dispatch(state.tr.replace(edit.pos, edit.pos, new Slice(Fragment.from(lines), 1, 1)));
+      return true;
+    }
+    case "select":
+      client.view.dispatch(state.tr.setSelection(CellSelection.create(state.doc, edit.pos + edit.cells[0], edit.pos + edit.cells[1])));
       return true;
     case "table": {
       const result = runTableCommand(state, edit.pos, edit.cell, edit.command);
@@ -333,7 +417,7 @@ function apply(client: Client, edit: Edit): boolean {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const failures: string[] = [];
-const totals = { steps: 0, columnMoves: 0, footnoteOrders: 0, edits: 0, colleague: 0, offline: 0 };
+const totals = { steps: 0, columnMoves: 0, footnoteOrders: 0, nonsense: 0, thrown: 0, edits: 0, colleague: 0, offline: 0 };
 let docmostInconsistent = 0;
 let docmostParted = 0;
 
@@ -358,14 +442,26 @@ for (let round = 0; round < rounds; round++) {
   const log: string[] = [];
   const server = new Y.Doc();
   server.clientID = 9;
-  ours.prosemirrorJSONToYXmlFragment(schema, randomPage(), server.getXmlFragment("default"));
+  const page = randomPage();
+  // Without an order of footnotes, under which the documents may differ (`parted`).
+  const odd = chance(0.4);
+  const orders = odd && chance(0.3) ? 19 + below(3) : 0;
+  if (orders) page.content!.splice(1, 0, tableOfManyOrders(orders));
+  ours.prosemirrorJSONToYXmlFragment(schema, page, server.getXmlFragment("default"));
   installPageChildOrder(server);
+  if (orders) {
+    server.transact(() => writeManyOrders(server.getXmlFragment("default").get(1) as Y.XmlElement));
+    log.push(`a table of ${orders} orders`);
+  }
   for (let i = below(3); i > 0; i--) log.push(moveColumns(server) ?? "");
-  if (chance(0.5)) log.push(orderFootnotes(server) ?? "");
+  if (!odd && chance(0.5)) log.push(orderFootnotes(server) ?? "");
+  const nonsense = odd && chance(0.6) ? leaveNonsense(server, true) : undefined;
+  if (nonsense) totals.nonsense++;
+  log.push(nonsense ?? "");
 
   const state = Y.encodeStateAsUpdate(server);
   const web = new Client(docmost, 7, state, installPageChildOrder);
-  const engine = new Client(ours, 7, state, (doc) => installChildOrder(doc));
+  const engine = new Client(ours, 7, state, (doc) => installChildOrder(doc, true));
   const colleague = new Client(docmost, 11, state, installPageChildOrder);
   // The compared clients send nothing: the server gets the web client's changes (the engine's are the same).
   const send = () => server.transact(() => Y.applyUpdate(server, Y.encodeStateAsUpdate(web.doc, Y.encodeStateVector(server))));
@@ -388,6 +484,9 @@ for (let round = 0; round < rounds; round++) {
     if (parted) docmostParted++;
     const problems = [
       !same(shown, webShown) && "the engine's editor shows another page than Docmost's",
+      // Where the selected cells are gone, the cursor of the two can land in different places: not compared.
+      web.view.state.selection instanceof CellSelection && !same(engine.view.state.selection.toJSON(), web.view.state.selection.toJSON())
+        && `the selection differs: ${JSON.stringify(engine.view.state.selection)}, Docmost's ${JSON.stringify(web.view.state.selection)}`,
       !parted && !same(read, webRead) && "Docmost reads the engine's document as another page",
       !parted && differ && "the documents differ",
       parted && !(consistent ? same(read, webRead) : same(unnumbered(read), unnumbered(webShown)))
@@ -400,6 +499,9 @@ for (let round = 0; round < rounds; round++) {
   };
 
   if (!compare("open")) continue;
+  // Only read: at the first edit of a row whose record has such an order, Docmost's client deletes another cell in its
+  // document than in its editor (one goes missing), which the engine doesn't.
+  if (nonsense?.startsWith("tableRow")) continue;
   for (let step = 0; step < 12; step++) {
     const roll = random();
     let name: string | undefined;
@@ -416,11 +518,11 @@ for (let round = 0; round < rounds; round++) {
       name = moveColumns(server);
       if (name) totals.columnMoves++;
     } else if (roll < 0.72) {
-      name = orderFootnotes(server);
-      if (name) totals.footnoteOrders++;
+      name = odd ? leaveNonsense(server) : orderFootnotes(server);
+      if (name) totals[odd ? "nonsense" : "footnoteOrders"]++;
     } else if (roll < 0.9) {
       // A colleague on the web, at times out of touch for a while: their edits meet the others' late.
-      if (colleagueOnline) colleague.receive(server);
+      if (colleagueOnline && !colleague.receive(server)) break;
       const edit = randomEdit(colleague.view.state.doc);
       if (!edit || !make(colleague, edit)) continue;
       name = `colleague ${edit.kind}${colleagueOnline ? "" : " offline"}`;
@@ -432,10 +534,14 @@ for (let round = 0; round < rounds; round++) {
     }
     if (colleagueOnline) {
       Y.applyUpdate(server, Y.encodeStateAsUpdate(colleague.doc, Y.encodeStateVector(server)));
-      colleague.receive(server);
+      if (!colleague.receive(server)) break;
     }
-    web.receive(server);
-    engine.receive(server);
+    const taken = [web.receive(server), engine.receive(server)];
+    if (taken.includes(false)) {
+      totals.thrown++;
+      if (taken[0]) failures.push(`SEED=${start} ROUNDS=1, after ${log.filter(Boolean).join(" → ")} → ${name}: only the engine throws`);
+      break;
+    }
     send();
     if (!compare(name)) break;
   }
@@ -451,8 +557,9 @@ function describe(doc: JSONContent): string {
 }
 
 console.log(`${totals.steps} steps in ${rounds} pages: ${totals.edits} edits on both sides, ${totals.columnMoves} column moves and `
-  + `${totals.footnoteOrders} footnote orders by the server, ${totals.colleague} edits by a colleague (${totals.offline} offline).`);
+  + `${totals.footnoteOrders} footnote orders by the server, ${totals.nonsense} times a span or order that makes no sense, ${totals.colleague} edits by a colleague (${totals.offline} offline).`);
 if (docmostInconsistent) console.log(`(${docmostInconsistent} times Docmost's own editor showed other than Docmost read: not compared.)`);
+if (totals.thrown) console.log(`(${totals.thrown} pages ended where y-tiptap threw on a change from elsewhere.)`);
 if (docmostParted) console.log(`(${docmostParted} pages ended where Docmost's client deleted another footnote in its document than in its editor.)`);
 if (failures.length) {
   for (const failure of failures.slice(0, 5)) console.log(`✗ ${failure}`);

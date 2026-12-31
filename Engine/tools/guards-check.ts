@@ -240,6 +240,52 @@ const moved = page(element("table", [row()], { docmostTableColumns: [2, 1] as un
 installChildOrder(moved);
 expect("moved columns show in their order (else run Tools/build-engine.sh: y-tiptap lacks its patch)", "BA",
   initProseMirrorDoc(moved.getXmlFragment("default"), schema).doc.textContent);
+// Spans and orders of columns that make no sense count from Docmost 0.99 only (FORMAT.md, "Child order"); the page keeps
+// them. Each row of `rows` is its attributes and its cells' texts and attributes.
+type Cells = [string, Record<string, unknown>?][];
+const tableOf = (columns: unknown, ...rows: [Record<string, unknown>, Cells][]) => page(element("table", rows.map(([attrs, cells]) =>
+  element("tableRow", cells.map(([value, cellAttrs]) => element("tableCell", [element("paragraph", [yText(value)])], cellAttrs as Record<string, string>)),
+    attrs as Record<string, string>)), { docmostTableColumns: columns as string }));
+const shows = (ydoc: Y.Doc, docmost099: boolean) => {
+  installChildOrder(ydoc, docmost099);
+  return initProseMirrorDoc(ydoc.getXmlFragment("default"), schema).doc;
+};
+const spans = () => page(element("table", [element("tableRow", [[5000, 65535], [0, 1.5], ["2", -1], [1000, 65534]].map(([colspan, rowspan]) =>
+  element("tableCell", [element("paragraph", [yText("A")])], { colspan, rowspan } as unknown as Record<string, string>)))]));
+const spansShown = (docmost099: boolean) => {
+  const ydoc = spans();
+  const shown: unknown[] = [];
+  shows(ydoc, docmost099).descendants((node) => void (node.type.name === "tableCell" && shown.push([node.attrs.colspan, node.attrs.rowspan])));
+  const stored = (ydoc.getXmlFragment("default").get(0) as Y.XmlElement).get(0) as Y.XmlElement;
+  return { shown, stored: (stored.toArray() as Y.XmlElement[]).map((cell) => [cell.getAttribute("colspan"), cell.getAttribute("rowspan")]) };
+};
+const storedSpans = [[5000, 65535], [0, 1.5], ["2", -1], [1000, 65534]];
+expect("spans that make no sense count as 1, and stay in the page", { shown: [[1, 1], [1, 1], [1, 1], [1000, 65534]], stored: storedSpans }, spansShown(true));
+expect("…before 0.99 as they are", { shown: storedSpans, stored: storedSpans }, spansShown(false));
+// With fewer cells than the table has columns, a row shows in its original order, which its own order tells.
+const oddRow = () => tableOf([2, 1, 3], [{ docmostColumnBasis: [3, 1] }, [["A"], ["B"]]]);
+expect("a row's order that skips a column is none", "AB", shows(oddRow(), true).textContent);
+expect("…before 0.99 it is one", "BA", shows(oddRow(), false).textContent);
+// Rows of 21 orders and a cell over columns 1 and 4, which only the last row's order keeps together.
+const splitting = (n: number) => {
+  const all: number[][] = [];
+  const add = (order: number[], left: number[]) => {
+    if (left.length) return left.forEach((column) => add([...order, column], left.filter((other) => other !== column)));
+    if (Math.abs(order.indexOf(1) - order.indexOf(4)) > 1 && order.join() !== "1,2,3,4,5") all.push(order);
+  };
+  add([], [1, 2, 3, 4, 5]);
+  return all.slice(0, n);
+};
+const manyOrders = (n: number) => {
+  const [shown, ...written] = splitting(n - 1);
+  return tableOf(shown, ...written.map((order): [Record<string, unknown>, Cells] => [{ docmostColumnBasis: order }, order.map((column) => [String(column)])]),
+    [{ docmostColumnBasis: [1, 4, 2, 3, 5] }, [["14", { colspan: 2 }], ["2"], ["3"], ["5"]]]);
+};
+const lastRow = (ydoc: Y.Doc, docmost099: boolean) => shows(ydoc, docmost099).firstChild!.firstChild!.textContent;
+expect("the 20th order is tried", "14235", lastRow(manyOrders(19), true));
+expect("the 21st isn't: the original order", "12345", lastRow(manyOrders(20), true));
+expect("…before 0.99 it is", "14235", lastRow(manyOrders(20), false));
+
 // References a, b and d deleted at once: the binding makes note a into c in place, so for a moment two notes are c. The
 // page kept note b, without a reference, and lost note c.
 const notes = (...ids: string[]) => schema.nodeFromJSON({ type: "doc", content: [

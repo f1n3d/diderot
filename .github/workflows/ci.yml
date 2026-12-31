@@ -56,8 +56,8 @@ jobs:
         # document (compare), and Return and Backspace must do what Docmost's keymaps do, case by case, but for the
         # differences the tool lists as kept or open (compare-keys). Until November 19, 2026 only a Mac with a Docmost
         # checkout ran them. The tools look for Docmost's sources next to this repository; they need none of its
-        # dependencies. v0.98.1 is the newest version the engine knows (tools/docmost-reference.ts loads its extensions).
-        # They run Docmost's extensions on the engine's TipTap, 3.35.0 as in 0.98. compare-order runs Docmost 0.98.1's
+        # dependencies. v0.99.0 is the newest version the engine knows (tools/docmost-reference.ts loads its extensions).
+        # They run Docmost's extensions on the engine's TipTap, 3.35.3 as in 0.99. compare-order runs Docmost 0.99's
         # order of table columns and footnotes as its web client reads it (its change to y-tiptap, from the checkout) and as
         # the engine does, through random edits, column moves and offline colleagues: 300 pages, about 3,500 steps.
         working-directory: Engine
@@ -65,7 +65,7 @@ jobs:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
         run: |
           rm -rf ../../docmost
-          git clone --quiet --depth 1 --branch v0.98.1 https://github.com/docmost/docmost.git ../../docmost
+          git clone --quiet --depth 1 --branch v0.99.0 https://github.com/docmost/docmost.git ../../docmost
           corepack pnpm run compare
           corepack pnpm run compare-keys
           ROUNDS=300 corepack pnpm run compare-order

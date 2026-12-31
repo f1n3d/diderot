@@ -58,11 +58,12 @@ const withoutLeftOut = (results: object) => Object.fromEntries(Object.entries(re
 compare("scenario", withoutLeftOut(behaviors.results as object), withoutLeftOut(runScenarios(schemaExtensions)));
 
 // Bound to a page, the engine makes the automatic changes of the server's version (`pageExtensions`): 0.98.1's web editor
-// writes no paragraph at the end there, and up to 0.98.0 diagrams got no ids. The schema stays the same.
-for (const docmost0981 of [false, true]) {
-  const extensions = pageExtensions(docmost0981);
+// writes no paragraph at the end there, and up to 0.98.0 diagrams got no ids. The schema stays the same. Only 0.99's cuts
+// back a cell wider than its table (the scenarios above, table-check).
+for (const [docmost0981, docmost099] of [[false, false], [true, false], [true, true]]) {
+  const extensions = pageExtensions(docmost0981, docmost099);
   const idTypes = (extensions.find((extension) => extension.name === "uniqueID")?.options as { types?: string[] } | undefined)?.types;
-  compare(`page extensions (0.98.1: ${docmost0981})`,
+  compare(`page extensions (0.98.1: ${docmost0981}, 0.99: ${docmost099})`,
     { trailingParagraph: !docmost0981, idTypes: docmost0981 ? ["heading", "paragraph", "transclusionSource", "sectionAnchor", "drawio", "excalidraw"] : ["heading", "paragraph", "transclusionSource"], schema: true },
     { trailingParagraph: extensions.some((extension) => extension.name === "trailingNode"), idTypes,
       schema: JSON.stringify(describeSchema(extensions)) === JSON.stringify(ownSchema) });

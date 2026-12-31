@@ -4,12 +4,12 @@
 // Tables are written as rows of cells: "A" is a cell with the paragraph "A" ("A/B" two paragraphs, "" an empty one),
 // "#A" a header cell; " →2" makes it two columns wide, " ↓2" two rows tall, another word is its color's name. Results
 // add, in brackets, the alignment of the cell's paragraphs.
-import { getSchema } from "@tiptap/core";
+import { Editor, getSchema } from "@tiptap/core";
 import { Node as PMNode } from "@tiptap/pm/model";
 import { EditorState } from "@tiptap/pm/state";
 import { runTableCommand, tableAround, type TableCommand } from "../src/tables";
 import type { Target } from "../src/steps";
-import { schemaExtensions } from "../src/schema";
+import { editorOptions, pageExtensions, schemaExtensions } from "../src/schema";
 
 const schema = getSchema(schemaExtensions);
 type Rows = string[][];
@@ -159,6 +159,20 @@ check("clear a row keeps the colors", [["A Blue", "B"], ["C", "D"]], [0, 1], { n
 check("clear a column", plain, [1, 1], { name: "clear", scope: "column" }, [["A", ""], ["C", ""]], [1, 1]);
 
 check("a cell that isn't there", plain, [0, 5], { name: "addRowAfter" }, null);
+
+// A cell wider than its table, as an import leaves it, put on a page (its `colwidth`: tools/check.ts, "wide cell"): cut
+// back on Docmost 0.99, on older servers every row gets a cell for each column it claims, as their web editors do.
+function inserted(name: string, docmost099: boolean, rows: Rows, want: Rows) {
+  const { schema, extensionManager: { plugins } } = new Editor({ ...editorOptions, extensions: pageExtensions(true, docmost099),
+    content: { type: "doc", content: [{ type: "paragraph" }] } });
+  const state = EditorState.create({ schema, plugins });
+  const have = describe(state.apply(state.tr.insert(0, PMNode.fromJSON(schema, table(rows).toJSON()))).doc.firstChild!);
+  if (JSON.stringify(have) === JSON.stringify(want)) return;
+  differences++;
+  console.log(`✗ ${name}\n  want: ${JSON.stringify(want)}\n  have: ${JSON.stringify(have)}`);
+}
+inserted("a cell wider than its table", true, [["T →4"], ["A", "B"]], [["T →2"], ["A", "B"]]);
+inserted("a cell wider than its table, before 0.99", false, [["T →4"], ["A", "B"]], [["T →4"], ["A", "B", "", ""]]);
 
 // The table a command runs on, found through the block in the cell being edited (`tableAround`): by its id, as the path
 // the app saw goes stale once a collaborator adds a block above, and then pointed at the table beside it.

@@ -114,7 +114,8 @@ export function bindingChanges(ydoc: Y.Doc, schema: Schema, childOrder = false):
   try {
     const originals = new Map<Y.XmlElement, Y.XmlElement>();
     const copy = copyContent(ydoc.getXmlFragment("default"), originals);
-    if (childOrder) installChildOrder(copy, (cell) => cellKey(originals.get(cell) ?? cell));
+    // As before 0.99 too: how spans and orders that make no sense are read drops no content.
+    if (childOrder) installChildOrder(copy, false, (cell) => cellKey(originals.get(cell) ?? cell));
     copy.on("update", () => (changed = true));
     const { doc } = initProseMirrorDoc(copy.getXmlFragment("default"), schema);
     // Binding also fits the top level into the schema's order and drops what doesn't fit.

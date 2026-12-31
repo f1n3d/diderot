@@ -49,6 +49,11 @@ type OpenOptions = {
    * empty paragraph after the last block and ids for diagrams too. Default false, 0.98.0's.
    */
   docmost0981?: boolean;
+  /**
+   * It runs 0.99 or newer (`docmost0981` is set then too): cells wider than their table are cut back, and spans and
+   * orders of columns that make no sense are read as that version reads them (`installChildOrder`). Default false.
+   */
+  docmost099?: boolean;
 };
 
 function emit(type: string, payload: Record<string, unknown> = {}) {
@@ -85,6 +90,8 @@ class DocmostEngine {
   private hold?: ChangeHold;
   /** `OpenOptions.docmost0981`. */
   private docmost0981 = false;
+  /** `OpenOptions.docmost099`. */
+  private docmost099 = false;
 
   open(options: OpenOptions) {
     this.close();
@@ -98,6 +105,7 @@ class DocmostEngine {
     let connects = 0;
     this.hold = options.holds ? new ChangeHold(() => this.emitUnconfirmed()) : undefined;
     this.docmost0981 = options.docmost0981 ?? false;
+    this.docmost099 = options.docmost099 ?? false;
     const { socket, provider } = connection(options.wsUrl, {
       name: `page.${options.pageId}`,
       token: async () => {
@@ -603,7 +611,7 @@ class DocmostEngine {
     }
     // Docmost 0.98.1 may keep the order of a table's columns and of the footnotes apart from their content: the binding
     // shows and edits them in that order, as Docmost's own client does.
-    if (childOrder) installChildOrder(ydoc);
+    if (childOrder) installChildOrder(ydoc, this.docmost099);
     // UniqueID adds missing block ids on the provider's "synced"; sync is done, so this stand-in fires it at once.
     const synced = { on: (_event: string, run: () => void) => run(), off() {} };
     // Without `onInvalidContent` the binding deletes what the schema can't hold from the shared document, for everyone.
@@ -621,7 +629,7 @@ class DocmostEngine {
         element: this.host,
         editable: true,
         // After the server's list, as the web client has its own: lists that come to lie next to each other join.
-        extensions: [...pageExtensions(this.docmost0981), ListJoiner, Collaboration.configure({ document: ydoc, provider: synced, ySyncOptions })],
+        extensions: [...pageExtensions(this.docmost0981, this.docmost099), ListJoiner, Collaboration.configure({ document: ydoc, provider: synced, ySyncOptions })],
         onUpdate: () => this.documents.change(documentDelay),
       });
     } catch (error) {

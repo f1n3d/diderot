@@ -376,7 +376,9 @@ From 0.99 values that make no sense are read with care:
   text) counts as 1. The binding keeps such a value from the editor, like the order's own attributes, so that cell shows
   the attribute's default; the value stays in the page's document. This holds in every table, with an order or without.
 - An order (`docmostTableColumns`, and an order recorded on a row) counts only if it is a list that names each of the
-  numbers from 1 to its length exactly once; any other is as none.
+  numbers from 1 to its length exactly once; any other is as none. On the table one thing remains of a list that is no
+  order: the rows still show in the order they record (columns moved to 2, 1, then the attribute set to `[3, 1]`: the
+  second column first), where a value that is no list lets them show as they are written.
 - Where rows go onto one grid, the orders to try, in the sequence above, end after 20 different ones; then the original
   order shows.
 

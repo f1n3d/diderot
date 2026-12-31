@@ -1,4 +1,5 @@
 allowBuilds:
   esbuild: true
 patchedDependencies:
+  '@tiptap/y-tiptap@3.3.3': patches/@tiptap__y-tiptap@3.3.3.patch
   prosemirror-tables@1.8.5: patches/prosemirror-tables@1.8.5.patch
