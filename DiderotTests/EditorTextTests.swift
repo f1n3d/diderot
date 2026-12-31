@@ -140,6 +140,10 @@ struct EditorTextTests {
         let alone = DocumentModel.editorText(from: [PMNode(type: "text", marks: [code], text: "npm")])
         #expect(reads(alone, EditorText.isCode))
         #expect(!reads(alone, isBold))
+        // ⌘B and ⌘I leave only the font on code.
+        var system = AttributedString("npm")
+        system.font = EditorText.codeFont.bold()
+        #expect(reads(system, EditorText.isCode))
     }
 
     /// Code and highlight share the editor's background color: after either button, the text looks as after "Done",

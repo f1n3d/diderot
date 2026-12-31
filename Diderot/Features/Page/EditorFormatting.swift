@@ -124,8 +124,9 @@ nonisolated enum EditorText {
         attributes.inlinePresentationIntent = intents.isEmpty ? nil : intents
     }
 
+    /// Inline code, also once Cmd-B or Cmd-I left it only a bold or italic code font (`fontIntents`).
     static func isCode(_ attributes: AttributeContainer) -> Bool {
-        attributes.inlinePresentationIntent?.contains(.code) == true || attributes.font == codeFont
+        attributes.inlinePresentationIntent?.contains(.code) == true || fontIntents(attributes.font, base: .body).contains(.code)
     }
 
     /// Whether the selected text all passes `check`. An inline node (mention, status, formula) and inline code, which
@@ -190,9 +191,10 @@ nonisolated enum EditorText {
         setHighlight(named: on ? "yellow" : nil, in: &attributes)
     }
 
-    /// Toolbar: a highlight in one of the web's colors (`HighlightColors`), or none.
+    /// Toolbar: a highlight in one of the web's colors (`HighlightColors`), or none. Not on inline code (`setTextColor`).
     static func setHighlight(named name: String?, in attributes: inout AttributeContainer) {
         let isCode = isCode(attributes)
+        if isCode, name != nil { return }
         attributes.docmost.highlight = name
         attributes.backgroundColor = name.map(highlightColor) ?? (isCode ? codeBackground : nil)
     }
@@ -221,15 +223,28 @@ extension DocumentModel {
     // Strikethrough, code and highlight also set SwiftUI attributes that survive typing (`EditorText`), both sides
     // together. Strikethrough counts only the visible style, like saving (`EditorText.normalized`).
 
+    /// Bold and italic, also from Cmd-B and Cmd-I (`EditorText.fontIntents`).
+    func activeTextHasIntent(_ intent: InlinePresentationIntent) -> Bool {
+        activeTextHas { ($0.inlinePresentationIntent ?? []).union(EditorText.fontIntents($0.font, base: activeFont)).contains(intent) }
+    }
     var activeTextIsStruck: Bool { activeTextHas { $0.strikethroughStyle != nil } }
     var activeTextIsCode: Bool { activeTextHas(EditorText.isCode) }
     var activeTextIsHighlighted: Bool {
         activeTextHas { $0.docmost.highlight != nil || ($0.backgroundColor != nil && $0.backgroundColor != EditorText.codeBackground) }
     }
 
+    /// Bold or italic. Not on inline code, as with the other formats here: its mark excludes them (`EditorText.setTextColor`).
+    func toggleIntent(_ intent: InlinePresentationIntent) {
+        let enabled = activeTextHasIntent(intent), base = activeFont
+        EditorText.transformRuns(of: &activeText, in: &activeSelection) {
+            if enabled || !EditorText.isCode($0) { EditorText.setIntent(intent, !enabled, in: &$0, base: base) }
+        }
+    }
+
     func toggleStrikethrough() {
         let enabled = activeTextIsStruck
         EditorText.transformRuns(of: &activeText, in: &activeSelection) { container in
+            if !enabled, EditorText.isCode(container) { return }
             var intents = container.inlinePresentationIntent ?? []
             if enabled { intents.remove(.strikethrough) } else { intents.insert(.strikethrough) }
             container.inlinePresentationIntent = intents.isEmpty ? nil : intents

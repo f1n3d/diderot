@@ -122,15 +122,17 @@ extension AppSessionRaceTests {
                 model.activate(NodeRef(path: [index], node: model.document.children[index]), node: model.document.children[index])
             }
             try await edit("l")
+            let code = { @MainActor in model.activeText.runs.first { EditorText.isCode($0.attributes) } }
+            // As ⌘B does it: only the fonts, on the code too. The toolbar's Bold leaves the code out.
             model.activeSelection = AttributedTextSelection(range: model.activeText.startIndex..<model.activeText.endIndex)
             EditorText.transformRuns(of: &model.activeText, in: &model.activeSelection) {
-                EditorText.setIntent(.stronglyEmphasized, true, in: &$0, base: .body)
+                $0.font = ($0.font ?? .body).bold()
+                $0.inlinePresentationIntent = nil
             }
             model.activeTextChanged()
             await model.flush()
             #expect(model.errorMessage == nil)
             // The editor takes the engine's version: the code isn't bold there either, and the selection stays.
-            let code = { @MainActor in model.activeText.runs.first { EditorText.isCode($0.attributes) } }
             #expect(await until(timeout: .seconds(5)) { code()?.inlinePresentationIntent == .code }, "the code stays bold in the editor")
             if case .ranges(let ranges) = model.activeSelection.indices(in: model.activeText) {
                 #expect(String(model.activeText[ranges].characters) == "run npm now")

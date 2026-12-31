@@ -459,16 +459,8 @@ struct EditorToolbar: View, ToolbarButtons {
 
     private func isActive(_ check: (AttributeContainer) -> Bool) -> Bool { model.activeTextHas(check) }
 
-    /// Bold and italic, also from Cmd-B and Cmd-I (`EditorText.fontIntents`).
-    private func hasIntent(_ intent: InlinePresentationIntent) -> Bool {
-        isActive { ($0.inlinePresentationIntent ?? []).union(EditorText.fontIntents($0.font, base: model.activeFont)).contains(intent) }
-    }
-
-    private func toggleIntent(_ intent: InlinePresentationIntent) {
-        let enabled = hasIntent(intent)
-        let base = model.activeFont
-        EditorText.transformRuns(of: &model.activeText, in: &model.activeSelection) { EditorText.setIntent(intent, !enabled, in: &$0, base: base) }
-    }
+    private func hasIntent(_ intent: InlinePresentationIntent) -> Bool { model.activeTextHasIntent(intent) }
+    private func toggleIntent(_ intent: InlinePresentationIntent) { model.toggleIntent(intent) }
 
     // Underline, strikethrough, code and highlight also set SwiftUI attributes that survive typing (`EditorText`), both
     // sides together. Underline and strikethrough count only the visible style, like saving (`EditorText.normalized`).
@@ -488,6 +480,7 @@ struct EditorToolbar: View, ToolbarButtons {
     private func toggleUnderline() {
         let enabled = isUnderlined
         EditorText.transformRuns(of: &model.activeText, in: &model.activeSelection) { container in
+            if !enabled, EditorText.isCode(container) { return }
             container.docmost.underline = enabled ? nil : true
             container.underlineStyle = enabled ? nil : .single
         }
