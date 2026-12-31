@@ -73,10 +73,10 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 **What's New in This Version** (4000 at most; version 2.2.1, with 2.2's and 2.1's below it for those who skip them; older lists are left out)
 
-> Diderot 2.2.1 works with Docmost 0.99 and makes the app safer and steadier.
+> Diderot 2.2.1 works with Docmost 0.99.0 and makes the app safer and steadier.
 >
-> DOCMOST 0.99
-> • Pages on servers with Docmost 0.99 can be edited in the app
+> DOCMOST 0.99.0
+> • Pages on servers with Docmost 0.99.0 can be edited in the app
 > • HTML blocks and files and folders from Box and Dropbox show as cards
 > • Settings › Workspace names your server's Docmost version and the versions Diderot supports. On a newer server, pages are read-only to protect your content, and the page says why
 >
@@ -85,7 +85,7 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > • Very large images, deeply nested synced blocks and unusual drawings no longer slow the app down or end it
 >
 > TABLES AND COPYING
-> • Tables with a missing column width can be edited, and copies of them stay whole
+> • Copied tables keep all their cells, even when a column width is missing
 > • Blocks you copy are pasted only where the server knows them; otherwise the app tells you
 >
 > New in 2.2: change nearly everything in the app that used to send you to the web. You see what your role and your Docmost server allow.
@@ -176,10 +176,10 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 **Neu in dieser Version** (höchstens 4000; Version 2.2.1, darunter die von 2.2 und 2.1 für alle, die sie überspringen; ältere sind weggelassen)
 
-> Diderot 2.2.1 funktioniert mit Docmost 0.99 und macht die App sicherer und stabiler.
+> Diderot 2.2.1 funktioniert mit Docmost 0.99.0 und macht die App sicherer und stabiler.
 >
-> DOCMOST 0.99
-> • Seiten auf Servern mit Docmost 0.99 lassen sich in der App bearbeiten
+> DOCMOST 0.99.0
+> • Seiten auf Servern mit Docmost 0.99.0 lassen sich in der App bearbeiten
 > • HTML-Blöcke sowie Dateien und Ordner aus Box und Dropbox erscheinen als Karten
 > • Einstellungen › Workspace nennt die Docmost-Version deines Servers und die Versionen, die Diderot unterstützt. Auf einem neueren Server sind Seiten zum Schutz deiner Inhalte nur lesbar, und die Seite sagt dir, warum
 >
@@ -188,7 +188,7 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > • Sehr große Bilder, tief verschachtelte synchronisierte Blöcke und ungewöhnliche Zeichnungen bremsen oder beenden die App nicht mehr
 >
 > TABELLEN UND KOPIEREN
-> • Tabellen, bei denen eine Spaltenbreite fehlt, lassen sich bearbeiten, und Kopien davon bleiben vollständig
+> • Kopierte Tabellen behalten alle Zellen, auch wenn eine Spaltenbreite fehlt
 > • Kopierte Blöcke fügt die App nur dort ein, wo der Server sie kennt; sonst sagt sie es dir
 >
 > Neu in 2.2: Stelle fast alles direkt in der App ein, wofür du bisher ins Web musstest. Du siehst, was deine Rolle und dein Docmost-Server erlauben.
