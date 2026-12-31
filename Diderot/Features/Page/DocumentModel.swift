@@ -186,13 +186,21 @@ final class DocumentModel {
         shownTabs = old.shownTabs.filter { stays($0.key) }
     }
 
+    /// Only inline code is selected: it takes no link and no comment, as its mark excludes all others. A link would be gone
+    /// with the next save, a comment would name no passage.
+    var selectsOnlyCode: Bool {
+        guard case .ranges(let ranges) = activeSelection.indices(in: activeText) else { return false }
+        let runs = activeText[ranges].runs.filter { !activeText[$0.range].characters.isEmpty }
+        return !runs.isEmpty && runs.allSatisfy { EditorText.isCode($0.attributes) }
+    }
+
     /// Offers "Comment" for text selected in the active text block (the toolbar's button, the selection menu). Not while
     /// a sheet (link, comment) has focus: its text fields would get the menu item too.
     var canCommentOnSelection: Bool {
         guard canComment, !editsInSheet, let active, PMNode.editableTextTypes.contains(active.type),
               case .ranges(let ranges) = activeSelection.indices(in: activeText)
         else { return false }
-        return ranges.ranges.contains { !$0.isEmpty }
+        return ranges.ranges.contains { !$0.isEmpty } && !selectsOnlyCode
     }
 
     /// The comment `commentId` was deleted: its passage loses its mark, as on the web (`unsetComment`). The server's
@@ -2026,15 +2034,16 @@ final class DocumentModel {
     private(set) var pastedLink: PastedLink?
 
     /// The paste proxy's question for clipboard text that is a single web link: true if the page inserts it itself, as
-    /// the web does, false for a plain paste. Over selected text the link goes onto that text. Otherwise the link goes in
-    /// as a link at once; then a link of an installed integration (Docmost 0.97, in a paragraph) asks how to show it,
-    /// and a link to a page of this server becomes a mention of the page once found (a database page then offers to
-    /// embed it, on 0.97). The paste always changes the text right away: text changed only after a paste that inserted
-    /// nothing left the editor's text view sending typed characters nowhere.
+    /// the web does, false for a plain paste. Over selected text the link goes onto that text (inline code, which takes
+    /// none, is replaced by a plain paste). Otherwise the link goes in as a link at once; then a link of an installed
+    /// integration (Docmost 0.97, in a paragraph) asks how to show it, and a link to a page of this server becomes a
+    /// mention of the page once found (a database page then offers to embed it, on 0.97). The paste always changes the
+    /// text right away: text changed only after a paste that inserted nothing left the editor's text view sending typed
+    /// characters nowhere.
     func pasteLink(_ text: String) -> Bool {
         if pasteLinesIntoTitle(text) { return true }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let active, active.type != "codeBlock", !trimmed.contains(where: \.isWhitespace),
+        guard let active, active.type != "codeBlock", !selectsOnlyCode, !trimmed.contains(where: \.isWhitespace),
               let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https"
         else { return false }
         if linkSelection(to: url) { return true }

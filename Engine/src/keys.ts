@@ -15,6 +15,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { Fragment, Node as PMNode, type ResolvedPos, type Schema } from "@tiptap/pm/model";
 import { EditorState } from "@tiptap/pm/state";
+import { fromApp, settleMarks } from "./guards";
 import { difference, rebase } from "./rebase";
 import { applySteps, items, lists, locate, pathOf, type Step, type Target } from "./steps";
 
@@ -86,10 +87,10 @@ function holdsNothing(block: PMNode, line?: PMNode | null): boolean {
  * the app's line.
  */
 function lineNow(schema: Schema, node: PMNode, json: JSONContent, base?: JSONContent | null): PMNode | undefined {
-  const line = PMNode.fromJSON(schema, json);
+  const line = fromApp(schema, json);
   if (!base) return line;
-  const from = PMNode.fromJSON(schema, base);
-  return node.eq(from) ? line : rebase(node, from, line);
+  const now = settleMarks(node), from = fromApp(schema, base);
+  return now.eq(from) ? line : rebase(now, from, line);
 }
 
 /**
@@ -98,10 +99,10 @@ function lineNow(schema: Schema, node: PMNode, json: JSONContent, base?: JSONCon
  * before it. `before` and `after` are the app's line on both sides of the cursor.
  */
 function changedAfterCursor(schema: Schema, node: PMNode, base: PMNode, before: PMNode, after: JSONContent[]): boolean {
-  const theirs = difference(base.content, node.content);
+  const theirs = difference(base.content, settleMarks(node).content);
   if (!theirs) return false;
   const cursor = before.content.size;
-  const mine = difference(base.content, before.content.append(Fragment.fromArray(after.map((item) => PMNode.fromJSON(schema, item)))));
+  const mine = difference(base.content, before.content.append(Fragment.fromArray(after.map((item) => fromApp(schema, item)))));
   // The cursor in the line the app's input began from; within the app's own change, at its start.
   const cursorInBase = !mine || mine.start >= cursor ? cursor : mine.endB <= cursor ? cursor - (mine.endB - mine.endA) : mine.start;
   return theirs.endA > cursorInBase || theirs.start >= cursorInBase;
@@ -128,19 +129,19 @@ export function enterEdit(schema: Schema, doc: PMNode, target: Target, json: JSO
   if (!found || found.node.type.name !== json.type) return undefined;
   const now = lineNow(schema, found.node, json, base);
   if (!now) return undefined;
-  const before = PMNode.fromJSON(schema, json);
+  const before = fromApp(schema, json);
   const path = pathOf(doc, found.pos);
   const $pos = doc.resolve(found.pos);
   const parent = $pos.parent, index = $pos.index();
   // A toggle's title keeps all its text, saved on its base as typing is: a change after the cursor stays there.
   const inTitle = found.node.type.name === "detailsSummary" && parent.type.name === "details";
-  if (base && !inTitle && changedAfterCursor(schema, found.node, PMNode.fromJSON(schema, base), before, after)) return undefined;
+  if (base && !inTitle && changedAfterCursor(schema, found.node, fromApp(schema, base), before, after)) return undefined;
   const save: Step = { op: "replace", target, json: [json], base };
   const line = (content: JSONContent[]): JSONContent => (content.length ? { type: "paragraph", content } : paragraph);
 
   if (inTitle) {
     const detailsPath = path.slice(0, -1);
-    const title = before.type.create(before.attrs, before.content.append(Fragment.fromArray(after.map((node) => PMNode.fromJSON(schema, node)))), before.marks);
+    const title = before.type.create(before.attrs, before.content.append(Fragment.fromArray(after.map((node) => fromApp(schema, node)))), before.marks);
     const steps: Step[] = [{ ...save, json: [title.toJSON()] }];
     const content = parent.childCount > 1 ? parent.child(1) : undefined;
     if (parent.attrs.open === true && content) {

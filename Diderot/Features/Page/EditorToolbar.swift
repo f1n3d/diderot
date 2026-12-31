@@ -100,6 +100,7 @@ struct EditorToolbar: View, ToolbarButtons {
             iconButton("Highlight", .Tabler.highlight, id: "format-highlight", active: isHighlighted) { toggleHighlight() }
             iconButton("Color", .Tabler.palette, id: "format-color", active: hasTextColor) { mode = .color }
             iconButton("Link", .Tabler.link, id: "format-link", active: isActive { $0.link != nil }) { model.editsLink = true }
+                .disabled(model.selectsOnlyCode)
             iconButton("Line break", .Tabler.cornerDownLeft, id: "format-linebreak") { model.insertLineBreak() }
         }
         .disabled(isCode)
@@ -458,16 +459,8 @@ struct EditorToolbar: View, ToolbarButtons {
 
     private func isActive(_ check: (AttributeContainer) -> Bool) -> Bool { model.activeTextHas(check) }
 
-    /// Bold and italic, also from Cmd-B and Cmd-I (`EditorText.fontIntents`).
-    private func hasIntent(_ intent: InlinePresentationIntent) -> Bool {
-        isActive { ($0.inlinePresentationIntent ?? []).union(EditorText.fontIntents($0.font, base: model.activeFont)).contains(intent) }
-    }
-
-    private func toggleIntent(_ intent: InlinePresentationIntent) {
-        let enabled = hasIntent(intent)
-        let base = model.activeFont
-        EditorText.transformRuns(of: &model.activeText, in: &model.activeSelection) { EditorText.setIntent(intent, !enabled, in: &$0, base: base) }
-    }
+    private func hasIntent(_ intent: InlinePresentationIntent) -> Bool { model.activeTextHasIntent(intent) }
+    private func toggleIntent(_ intent: InlinePresentationIntent) { model.toggleIntent(intent) }
 
     // Underline, strikethrough, code and highlight also set SwiftUI attributes that survive typing (`EditorText`), both
     // sides together. Underline and strikethrough count only the visible style, like saving (`EditorText.normalized`).
@@ -487,6 +480,7 @@ struct EditorToolbar: View, ToolbarButtons {
     private func toggleUnderline() {
         let enabled = isUnderlined
         EditorText.transformRuns(of: &model.activeText, in: &model.activeSelection) { container in
+            if !enabled, EditorText.isCode(container) { return }
             container.docmost.underline = enabled ? nil : true
             container.underlineStyle = enabled ? nil : .single
         }
@@ -829,7 +823,8 @@ struct LinkSheet: View {
             return model.selectionState?.marks.first { $0.type == "link" }?.string("href").flatMap { ContentLinkRouter.normalizedLink($0) }
         }
         guard let range = current?.range else { return nil }
-        return model.activeText[range].runs.first?.link
+        // The first link in it, as on the web: the selection can begin with inline code or a mention, which has none.
+        return model.activeText[range].runs.first { $0.link != nil }?.link
     }
 
     /// The whole link the sheet edits (a selection may cover part of it): what becomes a card or mention.

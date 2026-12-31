@@ -1,7 +1,7 @@
 // Guards that keep a page's content intact: the engine takes no block from the app that the schema can't hold, replaces
 // no block that changed since the app built its replacement, and edits no page that binding its editor would change.
 import type { JSONContent } from "@tiptap/core";
-import { Node as PMNode, type Schema } from "@tiptap/pm/model";
+import { Mark, Node as PMNode, type Schema } from "@tiptap/pm/model";
 import { initProseMirrorDoc } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import { cellKey, installChildOrder } from "./order";
@@ -21,6 +21,24 @@ export function checkBlocks(nodes: readonly PMNode[]) {
       throw new Error(`invalid ${node.type.name}${inner && inner !== node.type.name ? ` (${inner})` : ""}`);
     }
   }
+}
+
+/**
+ * `node` with only marks that can stand together, as ProseMirror's own commands leave them: inline code alone, and of
+ * two marks of one type the later. The app's editor holds others next to each other (a line with inline code made bold):
+ * `checkBlocks` refused the whole line, and all that was typed in it from then on was lost.
+ */
+export function settleMarks(node: PMNode): PMNode {
+  const marks = node.marks.reduce((set, mark) => mark.addToSet(set), Mark.none);
+  if (node.isText) return node.mark(marks);
+  const content: PMNode[] = [];
+  node.forEach((child) => content.push(settleMarks(child)));
+  return node.type.create(node.attrs, content, marks);
+}
+
+/** A block from the app's JSON, its marks settled (`settleMarks`). Throws for a type the schema doesn't know. */
+export function fromApp(schema: Schema, json: JSONContent): PMNode {
+  return settleMarks(PMNode.fromJSON(schema, json));
 }
 
 /** The web's column layouts (Docmost's `ColumnsLayout`) and how many columns each is for: the web counts by the name. */

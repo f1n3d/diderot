@@ -88,7 +88,7 @@ extension DocumentModel {
         case .highlight:
             if !isCode { toggleHighlight() }
         case .link:
-            if !isCode { editsLink = true }
+            if !isCode, !selectsOnlyCode { editsLink = true }
         case .lineUp, .lineDown:
             moveToNeighbor(up: action == .lineUp)
         case .toggleDetails:

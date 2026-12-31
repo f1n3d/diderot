@@ -2027,6 +2027,32 @@ struct DocumentModelTests {
         #expect(engine.unsetComments == ["c1", "c2"])
     }
 
+    /// Inline code alone takes no comment, no link and no other format, as code takes no other mark: the comment would name
+    /// no passage, an address pasted over the code was gone with the next save, and a format showed that no save kept.
+    @Test func codeAloneTakesNoOtherMark() throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "a"], content: [
+            PMNode(type: "text", text: "run "), PMNode(type: "text", marks: [PMMark(type: "code")], text: "npm"),
+        ])
+        let model = try Self.model(FakeDocumentEngine(document: PMNode(type: "doc", content: [line])))
+        model.canComment = true
+        model.activate(NodeRef(path: [0], node: line), node: line)
+        let text = model.activeText, code = text.characters.index(text.startIndex, offsetBy: 4)
+        model.activeSelection = AttributedTextSelection(range: code..<text.endIndex)
+        #expect(!model.canCommentOnSelection)
+        #expect(!model.pasteLink("https://example.com/a"), "a plain paste puts the address in the code's place")
+        model.handleKey(.link)
+        #expect(!model.editsLink)
+        model.toggleStrikethrough()
+        model.toggleHighlight()
+        model.toggleIntent(.stronglyEmphasized)
+        #expect(model.activeText == text)
+        model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.startIndex)
+        #expect(!model.canCommentOnSelection)
+        model.activeSelection = AttributedTextSelection(range: model.activeText.startIndex..<model.activeText.endIndex)
+        #expect(model.canCommentOnSelection)
+        #expect(model.pasteLink("https://example.com/a"))
+    }
+
     /// A comment resolved by someone who may edit the page marks its passage so on the whole page (the engine's
     /// `setCommentResolved`), and first in the text being edited, saved: Docmost marks it only for those who may not edit.
     @Test(.timeLimit(.minutes(1))) func resolvedCommentMarksItsPassage() async throws {

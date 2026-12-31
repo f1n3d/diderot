@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Testing
 import WebKit
 import DocmostKit
@@ -90,6 +90,62 @@ extension AppSessionRaceTests {
                 #expect(await until { seen.failures == [.contentStoppedFitting] }, "the engine went on: \(seen.failures)")
                 #expect(seen.documents == documents, "the page without the block reached the app")
             }
+        }
+
+        /// A line with inline code made bold, then typed on. Inline code takes no other format: the engine refused the line,
+        /// and once another line was edited, all that was typed since was gone. The text stays, and the code stays code.
+        @MainActor @Test(.timeLimit(.minutes(3))) func aLineWithCodeMadeBoldKeepsItsText() async throws {
+            let session = try await sessionOnA()
+            defer { UnsentChanges.removeAll(server: a) }
+            let engine = WebDocumentEngine(session: session, pageScripts: [StandInCollab.script])
+            engine.startDeadline = .seconds(40)
+            let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"bridge-\#(UUID().uuidString)"}"#.utf8))
+            let model = DocumentModel(page: page, initialDocument: nil, engine: engine, readOnlyReason: nil)
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"token": "collab"}}"# }
+            defer { StubURLProtocol.body.withLock { $0 = nil } }
+            model.resume()
+            // However the checks end (a failed `#require` has recorded its issue), the engine closes and the caches go.
+            try? await makeCodeBold(model, engine)
+            await model.suspend().value
+            await removeCaches()
+        }
+
+        @MainActor private func makeCodeBold(_ model: DocumentModel, _ engine: WebDocumentEngine) async throws {
+            try #require(await until { model.isEditable && engine.status == .synced }, "The engine didn't sync: \(engine.status)")
+            let line = PMNode(type: "paragraph", attrs: ["id": "l"], content: [
+                text("run "), PMNode(type: "text", marks: [PMMark(type: "code")], text: "npm"), text(" now"),
+            ])
+            #expect(await engine.insertBlocks([line, paragraph("n", "Danach")], relativeTo: nil, position: .after) == .applied)
+            func edit(_ id: String) async throws {
+                try #require(await until { model.document.children.contains { $0.string("id") == id } })
+                let index = try #require(model.document.children.firstIndex { $0.string("id") == id })
+                model.activate(NodeRef(path: [index], node: model.document.children[index]), node: model.document.children[index])
+            }
+            try await edit("l")
+            let code = { @MainActor in model.activeText.runs.first { EditorText.isCode($0.attributes) } }
+            // As ⌘B does it: only the fonts, on the code too. The toolbar's Bold leaves the code out.
+            model.activeSelection = AttributedTextSelection(range: model.activeText.startIndex..<model.activeText.endIndex)
+            EditorText.transformRuns(of: &model.activeText, in: &model.activeSelection) {
+                $0.font = ($0.font ?? .body).bold()
+                $0.inlinePresentationIntent = nil
+            }
+            model.activeTextChanged()
+            await model.flush()
+            #expect(model.errorMessage == nil)
+            // The editor takes the engine's version: the code isn't bold there either, and the selection stays.
+            #expect(await until(timeout: .seconds(5)) { code()?.inlinePresentationIntent == .code }, "the code stays bold in the editor")
+            if case .ranges(let ranges) = model.activeSelection.indices(in: model.activeText) {
+                #expect(String(model.activeText[ranges].characters) == "run npm now")
+            } else {
+                Issue.record("the selection is gone")
+            }
+            model.activeText.append(AttributedString(", please"))
+            model.activeTextChanged()
+            try await edit("n")
+            let saved = { @MainActor in await engine.currentDocument()?.children.first { $0.string("id") == "l" } }
+            #expect(await until(timeout: .seconds(5)) { await saved()?.plainText == "run npm now, please" }, "what was typed is gone")
+            #expect(await saved()?.children.map { $0.marks?.map(\.type) ?? [] } == [["bold"], ["code"], ["bold"], []])
+            #expect(model.errorMessage == nil)
         }
 
         /// An update from another client, as the stand-in collab server passes it on; returns how many changes the engine
