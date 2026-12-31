@@ -364,7 +364,7 @@ final class PageSelectionView: UIView, UITextInput, UIEditMenuInteractionDelegat
     /// Read now: iOS lets the app do so without asking only as the menu's or the keyboard's Paste is tapped.
     /// Blocks that can't be pasted leave the selection as it is; code takes their text.
     override func paste(_ sender: Any?) {
-        if let model, let range = model.blockRange, range.start.ref != range.end.ref || range.start.ref.type != "codeBlock",
+        if let model, let range = model.blockRange, !range.isTextOfOneBlock || range.start.ref.type != "codeBlock",
            let copied = BlockClipboard.copied, model.refusesBlocks(copied.blocks, from: copied.server) { return }
         let items = UIPasteboard.general.itemProviders
         model?.replaceSelection(typing: .action { [weak model] in model?.editorTextView?.paste(itemProviders: items) })

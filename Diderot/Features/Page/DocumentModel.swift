@@ -1413,18 +1413,22 @@ final class DocumentModel {
         guard let active, active.type != "codeBlock", !nodes.isEmpty else { return false }
         if refusesBlocks(nodes, from: server) { return true }
         Task {
-            // The engine's page: this copy can lag behind an earlier paste.
-            let page = await engine?.currentDocument() ?? document
-            let nodes = nodes.map { $0.markingHTMLCopies(on: page) }
             if nodes.count == 1, let path = enclosingItemPath(active.ref.path), let item = node(at: path),
                nodes[0].type == node(at: path.dropLast())?.type {
                 await pasteItems(nodes[0].children, after: NodeRef(path: path, node: item))
             } else {
                 let line = BlockPlacement.replaceOrAfter(active.ref)
+                let nodes = await markingHTMLCopies(nodes)
                 await insertBlocks(nodes, placement: await fits(nodes, at: line) ? line : .afterTopLevel(active.ref), focus: .after)
             }
         }
         return true
+    }
+
+    /// Against the engine's page: this copy can lag behind an earlier paste.
+    private func markingHTMLCopies(_ nodes: [PMNode]) async -> [PMNode] {
+        let page = await engine?.currentDocument() ?? document
+        return nodes.map { $0.markingHTMLCopies(on: page) }
     }
 
     /// Says so if this server doesn't know one of the blocks, copied from `server`: none of them go to the page then. It
@@ -1439,6 +1443,7 @@ final class DocumentModel {
     }
 
     private func pasteItems(_ items: [PMNode], after item: NodeRef) async {
+        let items = await markingHTMLCopies(items)
         guard let engine, let (ref, source, latest) = await currentBlock(item) else { return }
         // Pasted into a new, empty item: they take its place.
         let isEmpty = latest.children.count == 1 && latest.children[0].children.isEmpty
