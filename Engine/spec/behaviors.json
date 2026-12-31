@@ -1,5 +1,5 @@
 {
- "docmost": "v0.98.2",
+ "docmost": "v0.99.0",
  "blockIds": {
   "lengths": [
    12
@@ -17172,6 +17172,1877 @@
           "type": "paragraph",
           "attrs": {
            "id": "id2",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    }
+   }
+  ],
+  "tables: wide cell, inserted": [
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "x"
+     }
+    ]
+   },
+   {
+    "type": "table",
+    "attrs": {
+     "dir": "auto"
+    },
+    "content": [
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 2,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id1",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Title"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id2",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "a"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id3",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "b"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id4",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "c"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id5",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "d"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    }
+   }
+  ],
+  "tables: wide cell, inserted by another user": [
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "x"
+     }
+    ]
+   },
+   {
+    "type": "table",
+    "attrs": {
+     "dir": "auto"
+    },
+    "content": [
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 2,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Title"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "a"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "b"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "c"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "d"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    }
+   }
+  ],
+  "tables: wide cell, there before, an edit in the table": [
+   {
+    "type": "table",
+    "attrs": {
+     "dir": "auto"
+    },
+    "content": [
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 2,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Title"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id1",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "ax"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "b"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "c"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "d"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    }
+   }
+  ],
+  "tables: wide cell, there before, an edit elsewhere": [
+   {
+    "type": "table",
+    "attrs": {
+     "dir": "auto"
+    },
+    "content": [
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 7,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Title"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "a"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "b"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "c"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": null,
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "d"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": "id1",
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "bx"
+     }
+    ]
+   }
+  ],
+  "tables: wide cell, with widths": [
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "x"
+     }
+    ]
+   },
+   {
+    "type": "table",
+    "attrs": {
+     "dir": "auto"
+    },
+    "content": [
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 2,
+         "rowspan": 1,
+         "colwidth": [
+          191,
+          201
+         ],
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id1",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Title"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": [
+          191
+         ],
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id2",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "a"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": [
+          201
+         ],
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id3",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "b"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": [
+          191
+         ],
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id4",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "c"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": [
+          201
+         ],
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id5",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "d"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    }
+   }
+  ],
+  "tables: wide cell, over two rows": [
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "x"
+     }
+    ]
+   },
+   {
+    "type": "table",
+    "attrs": {
+     "dir": "auto"
+    },
+    "content": [
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 2,
+         "rowspan": 2,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id1",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Title"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      }
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id2",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "a"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id3",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "b"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    }
+   }
+  ],
+  "tables: wide cell, two of different widths": [
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "x"
+     }
+    ]
+   },
+   {
+    "type": "table",
+    "attrs": {
+     "dir": "auto"
+    },
+    "content": [
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 2,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id1",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "One"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 2,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id2",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Two"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id3",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "a"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id4",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "b"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    }
+   }
+  ],
+  "tables: wide cell, behind another cell": [
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "x"
+     }
+    ]
+   },
+   {
+    "type": "table",
+    "attrs": {
+     "dir": "auto"
+    },
+    "content": [
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id1",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "a"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 2,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id2",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Wide"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id3",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "b"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id4",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "c"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id5",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "d"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    }
+   }
+  ],
+  "tables: wide cell, as wide as every row": [
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "x"
+     }
+    ]
+   },
+   {
+    "type": "table",
+    "attrs": {
+     "dir": "auto"
+    },
+    "content": [
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 4,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id1",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "One"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 4,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id2",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Two"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    }
+   }
+  ],
+  "tables: wide cell, a row lacks a cell besides": [
+   {
+    "type": "paragraph",
+    "attrs": {
+     "id": null,
+     "indent": 0,
+     "dir": "auto",
+     "textAlign": null
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "x"
+     }
+    ]
+   },
+   {
+    "type": "table",
+    "attrs": {
+     "dir": "auto"
+    },
+    "content": [
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 3,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id1",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Title"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id2",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "a"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id3",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "b"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id4",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "c"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tableRow",
+      "attrs": {
+       "dir": "auto"
+      },
+      "content": [
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id5",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "d"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id6",
+           "indent": 0,
+           "dir": "auto",
+           "textAlign": null
+          }
+         }
+        ]
+       },
+       {
+        "type": "tableCell",
+        "attrs": {
+         "dir": "auto",
+         "colspan": 1,
+         "rowspan": 1,
+         "colwidth": null,
+         "align": null,
+         "backgroundColor": null,
+         "backgroundColorName": null
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "id7",
            "indent": 0,
            "dir": "auto",
            "textAlign": null

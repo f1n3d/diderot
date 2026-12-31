@@ -1,5 +1,5 @@
 {
- "docmost": "v0.98.2",
+ "docmost": "v0.99.0",
  "topNode": "doc",
  "nodes": [
   {
@@ -965,7 +965,8 @@
      "default": "auto"
     },
     "text": {
-     "default": ""
+     "default": "",
+     "validate": "string"
     },
     "color": {
      "default": "gray"
@@ -1006,7 +1007,7 @@
   },
   {
    "name": "transclusionSource",
-   "content": "(paragraph | heading | blockquote | codeBlock | horizontalRule | bulletList | orderedList | taskList | image | video | audio | attachment | callout | details | embed | mathBlock | table | drawio | excalidraw | pdf | subpages | recentlyUpdated | itemsByLabel | columns | youtube)+",
+   "content": "(paragraph | heading | blockquote | codeBlock | horizontalRule | bulletList | orderedList | taskList | image | video | audio | attachment | callout | details | embed | mathBlock | table | drawio | excalidraw | pdf | subpages | recentlyUpdated | itemsByLabel | columns | youtube | htmlBlock)+",
    "group": "block",
    "defining": true,
    "isolating": true,
@@ -1053,6 +1054,37 @@
      "default": null
     },
     "pendingKey": {
+     "default": null
+    }
+   },
+   "leafText": false
+  },
+  {
+   "name": "htmlBlock",
+   "group": "block",
+   "inline": false,
+   "atom": true,
+   "selectable": true,
+   "draggable": true,
+   "defining": true,
+   "isolating": true,
+   "attrs": {
+    "dir": {
+     "default": "auto"
+    },
+    "htmlBlockId": {
+     "default": null
+    },
+    "revision": {
+     "default": 1
+    },
+    "copyToken": {
+     "default": null
+    },
+    "width": {
+     "default": null
+    },
+    "height": {
      "default": null
     }
    },
@@ -1112,7 +1144,8 @@
      "default": null
     },
     "referenceNumber": {
-     "default": null
+     "default": null,
+     "validate": "string|null"
     },
     "href": {
      "default": null
@@ -1177,10 +1210,12 @@
      "default": ""
     },
     "title": {
-     "default": null
+     "default": null,
+     "validate": "string|null"
     },
     "description": {
-     "default": null
+     "default": null,
+     "validate": "string|null"
     },
     "image": {
      "default": null
@@ -1206,10 +1241,12 @@
      "default": ""
     },
     "title": {
-     "default": null
+     "default": null,
+     "validate": "string|null"
     },
     "description": {
-     "default": null
+     "default": null,
+     "validate": "string|null"
     },
     "image": {
      "default": null
@@ -1262,6 +1299,9 @@
     "dir": {
      "default": "auto"
     },
+    "view": {
+     "default": "list"
+    },
     "driveId": {
      "default": ""
     },
@@ -1273,6 +1313,67 @@
     },
     "name": {
      "default": ""
+    }
+   },
+   "leafText": false
+  },
+  {
+   "name": "cloudFile",
+   "group": "block",
+   "atom": true,
+   "draggable": true,
+   "defining": true,
+   "isolating": true,
+   "attrs": {
+    "dir": {
+     "default": "auto"
+    },
+    "provider": {
+     "default": "box"
+    },
+    "items": {
+     "default": []
+    },
+    "width": {
+     "default": 800
+    },
+    "height": {
+     "default": 600
+    },
+    "align": {
+     "default": "left"
+    },
+    "pendingKey": {
+     "default": null
+    }
+   },
+   "leafText": false
+  },
+  {
+   "name": "cloudFolder",
+   "group": "block",
+   "atom": true,
+   "draggable": true,
+   "defining": true,
+   "isolating": true,
+   "attrs": {
+    "dir": {
+     "default": "auto"
+    },
+    "provider": {
+     "default": "box"
+    },
+    "itemId": {
+     "default": ""
+    },
+    "name": {
+     "default": ""
+    },
+    "webUrl": {
+     "default": ""
+    },
+    "view": {
+     "default": "list"
     }
    },
    "leafText": false

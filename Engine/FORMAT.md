@@ -3,9 +3,9 @@
 The engine edits a page through a ProseMirror document bound to the page's Yjs document. Whatever the engine's schema
 can't hold is lost when it writes back, so the schema must match the one the Docmost server and its web editor use,
 and the engine must make the same automatic changes to documents that the web editor makes. This file describes both
-for **Docmost v0.98.2**, the newest version the app supports (newer servers open pages read-only, see
-`ReadySession.isNewerThanEditor`; patch releases count, as 0.98.1 changed the format; 0.98.2 didn't, it only updated packages). Docmost 0.98.0 has the same format
-without link previews, section anchors, the lists "Recently updated" and "Pages by label", linked images, an embed's
+for **Docmost v0.99.0**, the newest version the app supports (newer servers open pages read-only, see
+`ReadySession.isNewerThanEditor`; patch releases count, as 0.98.1 changed the format). Docmost 0.98.1 and 0.98.2 have the
+same format without HTML blocks, Box and Dropbox files and folders, and a Microsoft 365 folder's `view`. Docmost 0.98.0 also lacks link previews, section anchors, the lists "Recently updated" and "Pages by label", linked images, an embed's
 `widthPercent`, a diagram's `draftId` and id, a subpages list's heading, and the order of table columns and footnotes
 kept apart from their content ("Child order"). Docmost 0.97 has 0.98.0's format without dates, template hints, Microsoft 365 files
 and folders and the audio's `name`; Docmost 0.96 also without tabs, integration links and the attributes `sortBy`
@@ -34,8 +34,8 @@ them; nothing of them goes into `engine.js`.
 The tools run Docmost's editor without a view. What its tabs extension does when an editor shows a document was observed
 once with a browser-like environment (jsdom) around the same extensions; see "Tab ids" below.
 
-They run Docmost's extensions on the engine's own TipTap packages: 3.35.0 with y-tiptap 3.3.1 since November 21, 2026,
-as in Docmost 0.98 (0.96 and 0.97 have 3.31.3 and 3.0.7). Both y-tiptap versions read what the other writes as they read
+They run Docmost's extensions on the engine's own TipTap packages: 3.35.3 with y-tiptap 3.3.3 since December 31, 2026,
+as in Docmost 0.99 (0.98 has 3.35.0 and 3.3.1, 0.96 and 0.97 have 3.31.3 and 3.0.7). Both y-tiptap versions read what the other writes as they read
 their own: every page of `spec/behaviors.json`, whole and edited into the next one through the binding, written by one
 and read by the other (a probe of that day, not kept). The Hocuspocus provider stays at 4.5.0, the version of 0.96 and
 0.97; 0.98's 4.9.0 reports a connection that died without notice as closed as well, which `connection-check` doesn't
@@ -48,6 +48,9 @@ expect.
 - Every node has the attribute `dir` (default `"auto"`): TipTap's text direction, set to automatic.
 - The order of types matters. `paragraph` comes first among the blocks, so it's what ProseMirror creates when it has
   to fill in required content (an empty cell, a new list item).
+- Some attributes must be of a type (ProseMirror's `validate`, in `spec/schema.json`). From 0.99 these too: a status's
+  `text`, a footnote reference's `referenceNumber`, and `title` and `description` of link previews. ProseMirror tests it
+  only where a document is checked, not where a node is made.
 - Attributes default to `null` unless noted. Some have no default at all (marked *unset* below): a node created without
   them leaves them out of its JSON, rather than writing `null`.
 
@@ -101,6 +104,7 @@ TipTap's StarterKit provides most of these unchanged; Docmost adds block ids and
 | `tabLabel` | `inline*` | | defining, not selectable | |
 | `tabPanel` | `block+` | | defining as context | |
 | `integrationCard` | | block | atom, defining, draggable, isolating, not inline | `url` = `""`, `provider` = `""` |
+| `htmlBlock` | | block | atom, selectable, defining, draggable, isolating, not inline | `htmlBlockId`, `revision` = 1, `copyToken`, `width`, `height` |
 
 - A callout is a highlighted box; `type` picks its color (`default`, `info`, `note`, `success`, `warning`, `danger`)
   and `icon` an emoji.
@@ -119,8 +123,12 @@ TipTap's StarterKit provides most of these unchanged; Docmost adds block ids and
 - A synced block (`transclusionSource`) holds blocks that other pages show through a `transclusionReference`. It may
   contain `paragraph`, `heading`, `blockquote`, `codeBlock`, `horizontalRule`, `bulletList`, `orderedList`,
   `taskList`, `image`, `video`, `audio`, `attachment`, `callout`, `details`, `embed`, `mathBlock`, `table`, `drawio`,
-  `excalidraw`, `pdf`, `subpages`, `recentlyUpdated`, `itemsByLabel`, `columns` and `youtube`, one or more in any order.
+  `excalidraw`, `pdf`, `subpages`, `recentlyUpdated`, `itemsByLabel`, `columns`, `youtube` and, from 0.99, `htmlBlock`,
+  one or more in any order.
 - `base` shows the database on the page `pageId`; `pendingKey` is the web editor's.
+- `htmlBlock` (0.99) shows HTML that the server keeps apart from the page, under `htmlBlockId` in its `revision`;
+  `copyToken` is the web editor's, for a block that was copied. It comes right after `base` in the schema and may stand in
+  synced blocks, but not in table cells. It has no text.
 - `tabs` shows one `tab` at a time: each has a one-line label (`tabLabel`) and its blocks (`tabPanel`), and an `id`
   (see "Tab ids"). Tabs come after the toggle types in the schema. They may sit at the top level, in callouts, columns,
   toggles, quotes, list items and other tabs, but not in table cells or synced blocks (content put there lands after
@@ -159,7 +167,9 @@ A cell holds one or more of `paragraph`, `heading`, `bulletList`, `orderedList`,
 | `embed` | block | atom, defining, draggable, isolating, not inline | `src` = `""`, `provider` = `""`, `width` = 800, `widthPercent` (0.98.1), `height` = 600, `align` = `"center"` |
 | `youtube` | block | draggable, not inline | TipTap's YouTube node: `src`, `start` = 0, `width` = 640, `height` = 480 |
 | `microsoftFile` | block | atom, defining, draggable, isolating, not inline | `items` = `[]`, `width` = 800, `height` = 600, `align` = `"center"`, `pendingKey` |
-| `microsoftFolder` | block | atom, defining, draggable, isolating, not inline | `driveId` = `""`, `itemId` = `""`, `webUrl` = `""`, `name` = `""` |
+| `microsoftFolder` | block | atom, defining, draggable, isolating, not inline | `driveId` = `""`, `itemId` = `""`, `webUrl` = `""`, `name` = `""`, `view` = `"list"` (0.99) |
+| `cloudFile` | block | atom, defining, draggable, isolating | `provider` = `"box"`, `items` = `[]`, `width` = 800, `height` = 600, `align` = `"left"`, `pendingKey` |
+| `cloudFolder` | block | atom, defining, draggable, isolating | `provider` = `"box"`, `itemId` = `""`, `name` = `""`, `webUrl` = `""`, `view` = `"list"` |
 
 Uploaded files point to their attachment (`attachmentId`) and its address (`src`, for attachments `url`). From 0.98.1
 an image may link somewhere (`href`), an embed may take a share of the page's width (`widthPercent`, over `width`), and
@@ -169,7 +179,11 @@ audio block also has the file's name (`name`, *unset*: older ones have none, and
 
 `microsoftFile` and `microsoftFolder` (0.98, Docmost's Microsoft 365 integration) show files and a folder in SharePoint or
 OneDrive: each of `items` has `driveId`, `itemId`, `webUrl` and `name`, and the folder has those four itself. The web
-keeps only `https://` addresses on `sharepoint.com` and its subdomains. They come last in the schema.
+keeps only `https://` addresses on `sharepoint.com` and its subdomains. From 0.99 a folder shows its files as a list or as
+pictures (`view`, `"list"` or `"gallery"`).
+
+`cloudFile` and `cloudFolder` (0.99) do the same for Box and Dropbox (`provider`, `"box"` or `"dropbox"`). They come last
+in the schema, after the Microsoft 365 types.
 
 ### Inline nodes
 
@@ -304,6 +318,22 @@ web address or email address followed by a space, that word gets a link mark (`m
 
 TipTap's table extension (prosemirror-tables) repairs tables after changes, for example by adding missing cells.
 
+From 0.99 a cell that spans more columns than its table has is cut back first; an imported title can claim 100 columns
+over a table of two, and the repair would give every other row a cell for each of them. After every change, also from
+other users, each table in the changed range (from the first to the last difference between the document before and
+after) where some row lacks cells is looked at:
+
+- Its columns, spans included, are counted from the right. The last one isn't needed while no cell starts in it and at
+  least one row has nothing there. That repeats for the column before it; one column always stays.
+- Every cell that reaches into the columns not needed loses them from its `colspan` (a cell over several rows once). With
+  `colwidth`, the widths of the columns it keeps stay the first ones, and each grows by the sum of the widths cut off,
+  divided by the new `colspan` and rounded. The other attributes and the content stay.
+- What is still missing then, prosemirror-tables adds as before. A table where every row reaches equally far isn't
+  touched.
+
+This comes before prosemirror-tables' own repair in the order of plugins (right before the table's other plugins). Older
+web editors don't do it, so on an older server the engine doesn't either.
+
 ### Lists next to each other
 
 Docmost's client joins bullet lists, and numbered lists, that a change leaves next to each other into one (its
@@ -340,12 +370,22 @@ reference: the references in the shown order of the page (cells as they show), t
 footnote comes up. That order also numbers them: `id` (`fn:N`) and `referenceNumber` come from it, whatever is stored.
 Otherwise they show as the section's order names their ids.
 
+From 0.99 values that make no sense are read with care:
+
+- A `colspan` counts only as a whole number from 1 to 1000, a `rowspan` only from 1 to 65534; anything else (0, 1.5, 5000,
+  text) counts as 1. The binding keeps such a value from the editor, like the order's own attributes, so that cell shows
+  the attribute's default; the value stays in the page's document. This holds in every table, with an order or without.
+- An order (`docmostTableColumns`, and an order recorded on a row) counts only if it is a list that names each of the
+  numbers from 1 to its length exactly once; any other is as none.
+- Where rows go onto one grid, the orders to try, in the sequence above, end after 20 different ones; then the original
+  order shows.
+
 **Writing.** Cells inserted into or deleted from a row under an order write the row's record anew and the keys on its
 cells; a row inserted into such a table takes the table's order; footnotes inserted write the section's order anew.
 The binding keeps the attributes: y-tiptap would drop them as attributes the schema doesn't know.
 
 Docmost's client reads and writes the order through its own change to y-tiptap. The engine has its own
-(`patches/@tiptap__y-tiptap@3.3.1.patch`, applied by pnpm): wherever the binding reads, compares or writes the children
+(`patches/@tiptap__y-tiptap@3.3.3.patch`, applied by pnpm): wherever the binding reads, compares or writes the children
 of a row or of the footnotes section, positions included, it asks `src/order.ts`, and after a change from elsewhere it
 builds anew the nodes a change of order moves or renumbers. The rules above describe Docmost's client, whose
 source (AGPL-3.0) was read to write them down; `src/order.ts` and the patch were then written from such a description
@@ -360,16 +400,17 @@ editor, as it does with an order of footnotes stored, the engine's document must
 The engine never types, pastes, clicks or selects: the app does that natively and sends whole blocks. So everything
 the web editor does only then is left out: input rules (Markdown shortcuts, typographic quotes), keyboard shortcuts,
 paste and click handling, node views and menus, decorations (code highlighting, comment highlighting, placeholders),
-HTML and Markdown conversion, the refusal of text selections that cross into or out of a footnote, and the tabs
-plugin that keeps the selection in the tab that is shown (its transactions only move the selection; the engine keeps a
-plugin with its name that adds nothing).
+HTML and Markdown conversion, the refusal of text selections that cross into or out of a footnote, the tabs plugin that
+keeps the selection in the tab that is shown (`tabsView`), and from 0.99 the toggle's that keeps it out of a closed
+toggle (`detailsSelection`). The last two only move the selection; the engine keeps plugins with their names that add
+nothing.
 
 Docmost's editor also renumbers footnotes after a transaction whose steps cancel out directly in front of a
 reference (type a character, delete it); the engine doesn't, as it never makes such transactions.
 
 ## A newer Docmost
 
-1. Check out the new version next to this repository: `git -C ../docmost checkout v0.98.2` (or elsewhere, named by
+1. Check out the new version next to this repository: `git -C ../docmost checkout v0.99.0` (or elsewhere, named by
    `DOCMOST_CHECKOUT`). (0.97.0 came without a Git
    tag at first: the tag was set locally on its release commit, `git -C ../docmost tag v0.97.0 e113d652`.)
 2. If the server's extension list changed (`apps/server/src/collaboration/collaboration.util.ts`), update

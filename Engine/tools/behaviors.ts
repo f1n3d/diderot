@@ -265,6 +265,24 @@ export const scenarios: Scenario[] = [
 
   // Tables
   { name: "tables: missing cell", doc: [table(row(cell(p("a")), cell(p("b"))), row(cell(p("c")))), p()], steps: [{ insertText: [[0, 0, 0, 0], 1, "x"] }] },
+  // A cell that spans more columns than the table has (from 0.99)
+  ...(() => {
+    const wide = (colspan: number, text: string, attrs = {}): JSONContent => ({ ...cell(p(text)), attrs: { colspan, ...attrs } });
+    const titled = (title: JSONContent) => table(row(title), row(cell(p("a")), cell(p("b"))), row(cell(p("c")), cell(p("d"))));
+    const cases: [string, JSONContent[], Step[]][] = [
+      ["inserted", [p("x"), p()], [{ insert: [[1], [titled(wide(100, "Title"))]] }]],
+      ["inserted by another user", [p("x"), p()], [{ insert: [[1], [titled(wide(100, "Title"))]] }, { remote: true }]],
+      ["there before, an edit in the table", [titled(wide(7, "Title")), p()], [{ insertText: [[0, 1, 0, 0], 1, "x"] }]],
+      ["there before, an edit elsewhere", [titled(wide(7, "Title")), p("b")], [{ insertText: [[1], 1, "x"] }]],
+      ["with widths", [p("x"), p()], [{ insert: [[1], [titled(wide(5, "Title", { colwidth: [100, 110, 50, 60, 71] }))]] }]],
+      ["over two rows", [p("x"), p()], [{ insert: [[1], [table(row(wide(6, "Title", { rowspan: 2 })), row(), row(cell(p("a")), cell(p("b"))))]] }]],
+      ["two of different widths", [p("x"), p()], [{ insert: [[1], [table(row(wide(9, "One")), row(wide(5, "Two")), row(cell(p("a")), cell(p("b"))))]] }]],
+      ["behind another cell", [p("x"), p()], [{ insert: [[1], [table(row(cell(p("a")), wide(8, "Wide")), row(cell(p("b")), cell(p("c")), cell(p("d"))))]] }]],
+      ["as wide as every row", [p("x"), p()], [{ insert: [[1], [table(row(wide(4, "One")), row(wide(4, "Two")))]] }]],
+      ["a row lacks a cell besides", [p("x"), p()], [{ insert: [[1], [table(row(wide(6, "Title")), row(cell(p("a")), cell(p("b")), cell(p("c"))), row(cell(p("d"))))]] }]],
+    ];
+    return cases.map(([name, doc, steps]) => ({ name: `tables: wide cell, ${name}`, doc, steps }));
+  })(),
 ];
 
 /** The position before the node at `path` (child indices from the root). */
