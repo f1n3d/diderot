@@ -288,7 +288,12 @@ struct SelectionText {
 /// and other apps, and as text with a list's marks. What only Docmost has (images, files, embeds) is in the first alone.
 enum BlockClipboard {
     static let appType = "io.github.f1n3d.diderot.blocks"
-    private static let serverType = "io.github.f1n3d.diderot.server"
+
+    /// What `appType` holds: the blocks and the server whose page they are from.
+    nonisolated struct Copied: Codable, Sendable {
+        var server: URL?
+        var blocks: [PMNode]
+    }
 
     /// `asText`: a part of one line, which another line takes in its text, not as a block after it.
     static func copy(_ nodes: [PMNode], asText: Bool = false, from server: URL?) {
@@ -296,20 +301,13 @@ enum BlockClipboard {
         var item: [String: Any] = [
             UTType.html.identifier: nodes.map(html).joined(), UTType.utf8PlainText.identifier: nodes.flatMap(lines).joined(separator: "\n"),
         ]
-        if !asText, let data = try? JSONEncoder().encode(nodes) { item[appType] = data }
-        if let server { item[serverType] = Data(server.absoluteString.utf8) }
+        if !asText, let data = try? JSONEncoder().encode(Copied(server: server, blocks: nodes)) { item[appType] = data }
         UIPasteboard.general.setItems([item])
     }
 
     /// The blocks copied last, if nothing else was copied since.
-    static var blocks: [PMNode] {
-        UIPasteboard.general.data(forPasteboardType: appType).flatMap { try? JSONDecoder().decode([PMNode].self, from: $0) } ?? []
-    }
-
-    /// They are from a page on `server`, which knows them then, whatever version the app takes it for.
-    static func isFrom(_ server: URL?) -> Bool {
-        guard let server else { return false }
-        return UIPasteboard.general.data(forPasteboardType: serverType) == Data(server.absoluteString.utf8)
+    static var copied: Copied? {
+        UIPasteboard.general.data(forPasteboardType: appType).flatMap { try? JSONDecoder().decode(Copied.self, from: $0) }
     }
 
     /// Without ids, and without what belongs to the page: a comment's mark and a footnote's number would point to nothing

@@ -1409,11 +1409,13 @@ final class DocumentModel {
 
     /// Blocks copied in the app and pasted into the line being edited: in its place if it is empty, else after it; items
     /// into a list of their kind after the line's own. False in code, which takes their text.
-    func pasteBlocks(_ nodes: [PMNode]) -> Bool {
+    func pasteBlocks(_ nodes: [PMNode], from server: URL? = nil) -> Bool {
         guard let active, active.type != "codeBlock", !nodes.isEmpty else { return false }
-        if refusesBlocks(nodes) { return true }
-        let nodes = nodes.map { $0.markingHTMLCopies(on: document) }
+        if refusesBlocks(nodes, from: server) { return true }
         Task {
+            // The engine's page: this copy can lag behind an earlier paste.
+            let page = await engine?.currentDocument() ?? document
+            let nodes = nodes.map { $0.markingHTMLCopies(on: page) }
             if nodes.count == 1, let path = enclosingItemPath(active.ref.path), let item = node(at: path),
                nodes[0].type == node(at: path.dropLast())?.type {
                 await pasteItems(nodes[0].children, after: NodeRef(path: path, node: item))
@@ -1425,10 +1427,13 @@ final class DocumentModel {
         return true
     }
 
-    /// Says so if the server doesn't know one of the copied blocks, from a newer server: none of them go to the page then.
-    func refusesBlocks(_ nodes: [PMNode]) -> Bool {
-        guard nodes.contains(where: { !$0.types.isDisjoint(with: dependencies.unknownTypes) }),
-              !BlockClipboard.isFrom(dependencies.serverURL) else { return false }
+    /// Says so if this server doesn't know one of the blocks, copied from `server`: none of them go to the page then. It
+    /// knows those of its own pages, whatever version the app takes it for, and what this page holds, also once that is
+    /// deleted for the paste.
+    func refusesBlocks(_ nodes: [PMNode], from server: URL?) -> Bool {
+        dependencies.unknownTypes.subtract(document.types)
+        guard server == nil || server != dependencies.serverURL,
+              nodes.contains(where: { !$0.types.isDisjoint(with: dependencies.unknownTypes) }) else { return false }
         errorMessage = String(localized: "This server's Docmost doesn't know some of the copied blocks.")
         return true
     }

@@ -315,7 +315,8 @@ import DocmostKit
     }
 
     /// Blocks copied on a newer server's page don't go to one whose web editor would delete them, however deep the unknown
-    /// one is, and the app says why. Pasted over selected text, they leave it. Copied on the same server, they go.
+    /// one is, and the app says why. Pasted over selected text, they leave it. Copied on the same server, or of a
+    /// type the page holds, they go.
     @Test(.timeLimit(.minutes(1))) func blocksTheServerDoesNotKnowAreNotPasted() async throws {
         let box = PMNode(type: "callout", content: [Self.line("Oben"), PMNode(type: "cloudFile")])
         let engine = FakeDocumentEngine(document: Self.page)
@@ -327,6 +328,10 @@ import DocmostKit
         #expect(model.errorMessage != nil)
         #expect(engine.inserted.isEmpty && engine.replacedWith.isEmpty)
 
+        let holding = try Self.model(FakeDocumentEngine(document: PMNode(type: "doc", content: [Self.line("A"), box])))
+        holding.dependencies.unknownTypes = ["cloudFile", "date"]
+        #expect(!holding.refusesBlocks([box], from: nil) && holding.dependencies.unknownTypes == ["date"])
+
         let selecting = try Self.model(engine), view = PageSelectionView(model: selecting)
         selecting.dependencies.unknownTypes = ["cloudFile"]
         selecting.selectBlocks(from: try Self.end("Davor", 2), to: try Self.end("B", 1))
@@ -337,7 +342,7 @@ import DocmostKit
         #expect(selecting.errorMessage != nil && selecting.selectsBlocks && !selecting.replacesSelection)
 
         BlockClipboard.copy([box], from: server)
-        #expect(BlockClipboard.blocks == [box].compactMap(BlockClipboard.forCopy))
+        #expect(BlockClipboard.copied?.blocks == [box].compactMap(BlockClipboard.forCopy) && BlockClipboard.copied?.server == server)
         view.paste(nil)
         #expect(selecting.replacesSelection)
         #expect(await until { !selecting.replacesSelection })

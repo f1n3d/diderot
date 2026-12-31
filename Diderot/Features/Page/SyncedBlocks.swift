@@ -61,11 +61,11 @@ final class EditorPasteProxy: NSObject, UITextPasteDelegate {
     private nonisolated weak let previous: (any UITextPasteDelegate)?
     private let onReference: @MainActor (SyncedBlockClipboard.Reference) -> Void
     private let onLink: @MainActor (String) -> Bool
-    private let onBlocks: @MainActor ([PMNode]) -> Bool
+    private let onBlocks: @MainActor (BlockClipboard.Copied) -> Bool
     private static var key: UInt8 = 0
 
     private init(previous: (any UITextPasteDelegate)?, onReference: @escaping @MainActor (SyncedBlockClipboard.Reference) -> Void,
-                 onLink: @escaping @MainActor (String) -> Bool, onBlocks: @escaping @MainActor ([PMNode]) -> Bool) {
+                 onLink: @escaping @MainActor (String) -> Bool, onBlocks: @escaping @MainActor (BlockClipboard.Copied) -> Bool) {
         self.previous = previous
         self.onReference = onReference
         self.onLink = onLink
@@ -77,7 +77,7 @@ final class EditorPasteProxy: NSObject, UITextPasteDelegate {
     /// blocks copied in the app, and returns false where their text goes in instead.
     @MainActor static func install(onReference: @escaping @MainActor (SyncedBlockClipboard.Reference) -> Void,
                                    onLink: @escaping @MainActor (String) -> Bool,
-                                   onBlocks: @escaping @MainActor ([PMNode]) -> Bool) {
+                                   onBlocks: @escaping @MainActor (BlockClipboard.Copied) -> Bool) {
         guard let textView = FirstResponder.current as? UITextView else { return }
         if let proxy = objc_getAssociatedObject(textView, &key) as? EditorPasteProxy, textView.pasteDelegate === proxy {
             return
@@ -106,7 +106,7 @@ final class EditorPasteProxy: NSObject, UITextPasteDelegate {
         }
         if provider.hasItemConformingToTypeIdentifier(BlockClipboard.appType) {
             _ = provider.loadDataRepresentation(forTypeIdentifier: BlockClipboard.appType) { data, _ in
-                let blocks = data.flatMap { try? JSONDecoder().decode([PMNode].self, from: $0) }
+                let blocks = data.flatMap { try? JSONDecoder().decode(BlockClipboard.Copied.self, from: $0) }
                 Task { @MainActor in context.finish(with: nil, link: nil, blocks: blocks) }
             }
         } else if provider.hasItemConformingToTypeIdentifier(SyncedBlockClipboard.appType) {
@@ -137,11 +137,11 @@ private final class PasteContext {
     private weak var previous: (any UITextPasteDelegate)?
     private let onReference: @MainActor (SyncedBlockClipboard.Reference) -> Void
     private let onLink: @MainActor (String) -> Bool
-    private let onBlocks: @MainActor ([PMNode]) -> Bool
+    private let onBlocks: @MainActor (BlockClipboard.Copied) -> Bool
 
     init(item: any UITextPasteItem, supporting: any UITextPasteConfigurationSupporting, previous: (any UITextPasteDelegate)?,
          onReference: @escaping @MainActor (SyncedBlockClipboard.Reference) -> Void, onLink: @escaping @MainActor (String) -> Bool,
-         onBlocks: @escaping @MainActor ([PMNode]) -> Bool) {
+         onBlocks: @escaping @MainActor (BlockClipboard.Copied) -> Bool) {
         self.item = item
         self.supporting = supporting
         self.previous = previous
@@ -150,7 +150,7 @@ private final class PasteContext {
         self.onBlocks = onBlocks
     }
 
-    func finish(with reference: SyncedBlockClipboard.Reference?, link: String?, blocks: [PMNode]? = nil) {
+    func finish(with reference: SyncedBlockClipboard.Reference?, link: String?, blocks: BlockClipboard.Copied? = nil) {
         if let blocks, onBlocks(blocks) {
             item.setNoResult()
         } else if let reference {
