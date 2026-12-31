@@ -233,22 +233,23 @@ extension PMNode {
 
     /// The node to be put on `page`, with the HTML blocks the page holds already marked as copies: an HTML block's HTML is on
     /// the server under its id, and the web lets nobody change it through the copy, but offers to give that its own ("Copy
-    /// here", Docmost 0.99). One that was cut isn't there anymore, and keeps its HTML.
+    /// here", Docmost 0.99). One that was cut isn't there anymore, and keeps its HTML; one from another page the web tells
+    /// by itself.
     func markingHTMLCopies(on page: PMNode) -> PMNode {
         var held: Set<String> = []
         func collect(_ node: PMNode) {
-            if node.type == "htmlBlock", let id = node.string("htmlBlockId") { held.insert(id) }
+            if node.type == "htmlBlock", node.string("copyToken") == nil, let id = node.string("htmlBlockId") { held.insert(id) }
             node.children.forEach(collect)
         }
         func mark(_ node: PMNode) -> PMNode {
             var attrs = node.attrs
-            if node.type == "htmlBlock", let id = node.string("htmlBlockId"), held.contains(id) {
+            if node.type == "htmlBlock", node.string("copyToken") != nil || node.string("htmlBlockId").map(held.contains) == true {
                 attrs?["copyToken"] = .string(UUID().uuidString.lowercased())
             }
             return PMNode(type: node.type, attrs: attrs, content: node.content?.map(mark), marks: node.marks, text: node.text)
         }
         collect(page)
-        return held.isEmpty ? self : mark(self)
+        return mark(self)
     }
 }
 

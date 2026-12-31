@@ -362,9 +362,9 @@ final class PageSelectionView: UIView, UITextInput, UIEditMenuInteractionDelegat
     }
     override func delete(_ sender: Any?) { model?.replaceSelection(typing: .delete) }
     /// Read now: iOS lets the app do so without asking only as the menu's or the keyboard's Paste is tapped.
-    /// Blocks that can't be pasted leave the selection as it is.
+    /// Blocks that can't be pasted leave the selection as it is; code takes their text.
     override func paste(_ sender: Any?) {
-        if model?.refusesBlocks(BlockClipboard.blocks) == true { return }
+        if let model, model.blockRange?.start.ref.type != "codeBlock", model.refusesBlocks(BlockClipboard.blocks) { return }
         let items = UIPasteboard.general.itemProviders
         model?.replaceSelection(typing: .action { [weak model] in model?.editorTextView?.paste(itemProviders: items) })
     }

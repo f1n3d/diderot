@@ -1249,7 +1249,7 @@ final class DocumentModel {
     func copyBlockRange() {
         // From a line's end to the next one's start there is nothing to copy: what was copied before stays.
         guard let blockRange, !blockRange.nodes.isEmpty else { return }
-        BlockClipboard.copy(blockRange.nodes, asText: blockRange.isTextOfOneBlock)
+        BlockClipboard.copy(blockRange.nodes, asText: blockRange.isTextOfOneBlock, from: dependencies.serverURL)
         guard selectsWholeBlocks else { return }
         endBlockRange()
         notice = String(localized: "Copied")
@@ -1425,9 +1425,10 @@ final class DocumentModel {
         return true
     }
 
-    /// Says so if the server doesn't know one of the blocks, copied on a newer server: none of them go to the page then.
+    /// Says so if the server doesn't know one of the copied blocks, from a newer server: none of them go to the page then.
     func refusesBlocks(_ nodes: [PMNode]) -> Bool {
-        guard nodes.contains(where: { !$0.types.isDisjoint(with: dependencies.unknownTypes) }) else { return false }
+        guard nodes.contains(where: { !$0.types.isDisjoint(with: dependencies.unknownTypes) }),
+              !BlockClipboard.isFrom(dependencies.serverURL) else { return false }
         errorMessage = String(localized: "This server's Docmost doesn't know some of the copied blocks.")
         return true
     }

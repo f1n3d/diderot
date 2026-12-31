@@ -90,8 +90,8 @@ struct ServerVersionTests {
         #expect(ReadySession.typesUnknown(to: "0.98.0").isSuperset(of: ["linkCard", "cloudFile"]))
         #expect(!ReadySession.typesUnknown(to: "0.98.0").contains("date"))
         #expect(ReadySession.typesUnknown(to: "0.97.0").contains("date") && !ReadySession.typesUnknown(to: "0.97.0").contains("tabs"))
-        #expect(ReadySession.typesUnknown(to: "0.96.0").contains("tabs"))
-        #expect(ReadySession.typesUnknown(to: nil).isEmpty)
+        #expect(ReadySession.typesUnknown(to: nil) == ReadySession.typesUnknown(to: "0.96.0"))
+        #expect(ReadySession.typesUnknown(to: nil).contains("tabs"))
     }
 
     /// From 0.99 the engine cuts back a cell that spans more columns than its table has, as the web editor does.

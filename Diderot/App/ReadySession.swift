@@ -80,9 +80,8 @@ struct ReadySession: Sendable {
     }
 
     /// The blocks and inline content a server of this version doesn't know (Engine/FORMAT.md): its web editor deletes them
-    /// from a page for everyone. None where the version isn't known: Docmost Cloud, always the newest, names none.
+    /// from a page for everyone. For an unknown version, as for the features above, those of 0.96 alone are safe.
     static func typesUnknown(to version: String?) -> Set<String> {
-        guard majorMinor(version) != nil else { return [] }
         var types: Set<String> = []
         if !supportsDocmost097(version) { types.formUnion(["tabs", "integrationCard", "integrationMention"]) }
         if !supportsDocmost098(version) { types.formUnion(["date", "templatePlaceholder", "microsoftFile", "microsoftFolder"]) }
