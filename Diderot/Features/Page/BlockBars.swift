@@ -299,7 +299,7 @@ struct BlockMenu: View {
                     action(.Tabler.refresh, "Replace Image", id: "image-replace") { model.requestImageReplacement(of: ref) }
                 }
             }
-            // Not HTML: the web gives a copy its own HTML on the server, else a change to one would change both.
+            // Not HTML: a copy shows nothing until someone gives it its own HTML in the web editor (`strippingIds`).
             if kind != "html-block" {
                 action(.Tabler.copyPlus, "Duplicate", id: "\(kind)-duplicate") { Task { await model.duplicate(ref) } }
             }

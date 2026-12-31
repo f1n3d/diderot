@@ -313,4 +313,32 @@ import DocmostKit
         try Self.edit([2], in: model)
         #expect(!model.pasteBlocks(copied))
     }
+
+    /// Blocks copied on a newer server's page don't go to one whose web editor would delete them, however deep the unknown
+    /// one is, and the app says why; one the page holds already goes, also where the server's version isn't known.
+    @Test(.timeLimit(.minutes(1))) func blocksTheServerDoesNotKnowAreNotPasted() async throws {
+        let box = PMNode(type: "callout", content: [Self.line("Oben"), PMNode(type: "cloudFile")]), date = PMNode(type: "date")
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [
+            Self.line("A"), PMNode(type: "paragraph", content: [date]),
+        ]))
+        let model = try Self.model(engine)
+        model.dependencies.unknownTypes = ["cloudFile", "date"]
+
+        try Self.edit([0], in: model)
+        #expect(model.pasteBlocks([box]))
+        #expect(model.errorMessage != nil)
+        #expect(engine.inserted.isEmpty && engine.replacedWith.isEmpty)
+
+        #expect(model.pasteBlocks([PMNode(type: "paragraph", content: [date])]))
+        #expect(await until { engine.inserted.count == 1 })
+    }
+
+    /// A copy of an HTML block, also inside another block, is marked as waiting for HTML of its own; the rest stays.
+    @Test func copiedHTMLBlockIsMarked() throws {
+        let html = PMNode(type: "htmlBlock", attrs: ["htmlBlockId": "a", "revision": 3, "height": 240])
+        let copy = try #require(PMNode(type: "callout", content: [Self.line("Oben"), html]).strippingIds().children.last)
+        #expect(copy.string("copyToken")?.isEmpty == false)
+        #expect(copy.string("htmlBlockId") == "a" && copy.int("revision") == 3 && copy.int("height") == 240)
+        #expect(html.strippingIds().string("copyToken") != copy.string("copyToken"))
+    }
 }

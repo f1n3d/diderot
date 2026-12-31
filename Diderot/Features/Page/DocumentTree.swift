@@ -1,3 +1,4 @@
+import Foundation
 import DocmostKit
 
 /// Finding blocks in a document: by path, by id, by what encloses them, and where text lies before or under a path. Pure
@@ -218,10 +219,16 @@ extension PMNode {
         return overrides.isEmpty ? self : apply(to: self, path: [])
     }
 
-    /// The node without its own and its descendants' ids, for a copy.
+    /// The types of the node and of all in it.
+    var types: Set<String> { children.reduce(into: [type]) { $0.formUnion($1.types) } }
+
+    /// The node without its own and its descendants' ids, for a copy. An HTML block's copy is marked as one: its HTML is on
+    /// the server under the first one's id, and the web lets nobody change that through the copy, but offers to give it its
+    /// own ("Copy here", Docmost 0.99).
     func strippingIds() -> PMNode {
         var attrs = self.attrs
         attrs?["id"] = nil
+        if type == "htmlBlock" { attrs?["copyToken"] = .string(UUID().uuidString.lowercased()) }
         return PMNode(type: type, attrs: attrs?.isEmpty == true ? nil : attrs, content: content?.map { $0.strippingIds() }, marks: marks, text: text)
     }
 }

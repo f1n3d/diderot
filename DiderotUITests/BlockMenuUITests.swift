@@ -790,7 +790,7 @@ import XCTest
 
     /// Docmost 0.99's blocks on a page of a 0.99 server, which the app edits: HTML shows as a card whose menu opens the
     /// web editor and has no "Duplicate"; a file from Box and a folder in Dropbox show as links with the menu of the
-    /// SharePoint ones. The folder is duplicated, the file deleted, and text typed above. The script checks that every
+    /// SharePoint ones. The file is deleted, the folder duplicated, and text typed above. The script checks that every
     /// block left keeps its attributes, those the app doesn't show too.
     func test143_BlocksOfDocmost099() throws {
         let page = environment["DOCMOST_UITEST_DOCMOST099_PAGE"] ?? ""
@@ -808,6 +808,15 @@ import XCTest
         XCTAssertFalse(app.buttons["html-block-duplicate"].exists, "The HTML block's menu has “Duplicate”")
         snapshot(app, "143-html-menu")
 
+        // Before the folder: a block's menu lies over the block above it.
+        let file = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Datei\(stamp)")).firstMatch
+        XCTAssertTrue(scrollTo(file, in: app), "The Box file isn't on the page")
+        file.tap()
+        let removeFile = app.buttons["cloud-file-delete"]
+        XCTAssertTrue(removeFile.appears(within: 5), "A tap on the Box file shows no menu with “Delete”")
+        removeFile.tap()
+        XCTAssertTrue(file.goes(within: 5), "“Delete” leaves the Box file")
+
         let folders = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Ordner\(stamp)"))
         XCTAssertTrue(scrollTo(folders.firstMatch, in: app), "The Dropbox folder isn't on the page")
         folders.firstMatch.tap()
@@ -816,14 +825,6 @@ import XCTest
         app.buttons["cloud-folder-duplicate"].tap()
         let twoFolders = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: folders)
         XCTAssertEqual(XCTWaiter().wait(for: [twoFolders], timeout: 10), .completed, "“Duplicate” doesn't copy the Dropbox folder")
-
-        let file = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Datei\(stamp)")).firstMatch
-        XCTAssertTrue(scrollTo(file, in: app), "The Box file isn't on the page")
-        file.tap()
-        let removeFile = app.buttons["cloud-file-delete"]
-        XCTAssertTrue(removeFile.appears(within: 5), "A tap on the Box file shows no menu with “Delete”")
-        removeFile.tap()
-        XCTAssertTrue(file.goes(within: 5), "“Delete” leaves the Box file")
         waitForSync(app)
     }
 

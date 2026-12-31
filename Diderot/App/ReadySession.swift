@@ -79,6 +79,17 @@ struct ReadySession: Sendable {
         majorMinor(version).map { $0 >= (0, 99) } ?? false
     }
 
+    /// The blocks and inline content a server of this version doesn't know (Engine/FORMAT.md): its web editor deletes them
+    /// from a page for everyone. For an unknown version, as for the features above, those of 0.96 alone are safe.
+    static func typesUnknown(to version: String?) -> Set<String> {
+        var types: Set<String> = []
+        if !supportsDocmost097(version) { types.formUnion(["tabs", "integrationCard", "integrationMention"]) }
+        if !supportsDocmost098(version) { types.formUnion(["date", "templatePlaceholder", "microsoftFile", "microsoftFolder"]) }
+        if !supportsDocmost0981(version) { types.formUnion(["linkCard", "linkMention", "sectionAnchor", "recentlyUpdated", "itemsByLabel"]) }
+        if !supportsDocmost099(version) { types.formUnion(["htmlBlock", "cloudFile", "cloudFolder"]) }
+        return types
+    }
+
     static func isNewerThanEditor(_ version: String?) -> Bool {
         guard let release = majorMinor(version), let editor = majorMinor(newestSupportedVersion) else { return false }
         return (release.0, release.1, patch(version) ?? 0) > (editor.0, editor.1, patch(newestSupportedVersion) ?? 0)

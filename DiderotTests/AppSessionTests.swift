@@ -83,6 +83,17 @@ struct ServerVersionTests {
         }
     }
 
+    /// Every type the bundled editor knows beyond 0.96's belongs to a version; the newest knows them all.
+    @Test func typesUnknownToOlderServers() {
+        #expect(ReadySession.typesUnknown(to: "0.99.0").isEmpty)
+        #expect(ReadySession.typesUnknown(to: "0.98.2") == ["htmlBlock", "cloudFile", "cloudFolder"])
+        #expect(ReadySession.typesUnknown(to: "0.98.0").isSuperset(of: ["linkCard", "cloudFile"]))
+        #expect(!ReadySession.typesUnknown(to: "0.98.0").contains("date"))
+        #expect(ReadySession.typesUnknown(to: "0.97.0").contains("date") && !ReadySession.typesUnknown(to: "0.97.0").contains("tabs"))
+        #expect(ReadySession.typesUnknown(to: nil) == ReadySession.typesUnknown(to: "0.96.0"))
+        #expect(ReadySession.typesUnknown(to: nil).contains("tabs"))
+    }
+
     /// From 0.99 the engine cuts back a cell that spans more columns than its table has, as the web editor does.
     @Test func docmost099Features() {
         let versions: [(String?, Bool)] = [("0.98.2", false), ("0.98.10", false), ("0.99.0", true), ("v0.99.1", true), ("1.0.0", true),
