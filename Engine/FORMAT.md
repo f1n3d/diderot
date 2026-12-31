@@ -347,8 +347,8 @@ From TipTap 3.35.3 (Docmost 0.99) a cell's `colwidth` must be `null` or a list o
 a pasted table in which only some columns have a width, `[NaN]` for a column pasted with the width `auto` or `*`. So the
 engine doesn't ask for it: it opens such pages, on every server, and leaves these values as they are. It writes none
 itself where it changes a cell's list: for a column without a width it puts 0 there, which prosemirror-tables reads as no
-width, as it does a gap. A block the app sends (a copied table) keeps its list, in JSON with `null` for a gap.
-Docmost 0.99's own extensions remove a cell with such a list from the page (seen with them alone, not in a browser).
+width, as it does a gap. A block the app sends keeps its list; the app puts 0 for a gap when it copies a table.
+Docmost 0.99's web editor removes a cell with such a list, with its text, as soon as it opens the page (seen on 0.99.0).
 
 ### Lists next to each other
 

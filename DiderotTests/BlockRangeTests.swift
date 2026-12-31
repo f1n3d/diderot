@@ -341,4 +341,15 @@ import DocmostKit
         #expect(copy.string("htmlBlockId") == "a" && copy.int("revision") == 3 && copy.int("height") == 240)
         #expect(html.strippingIds().string("copyToken") != copy.string("copyToken"))
     }
+
+    /// Docmost 0.99's web editor deletes a cell whose widths have a gap: a copied table has 0 there.
+    @Test func copiedTableHasNoGapsInItsWidths() {
+        func table(_ gap: JSONValue) -> PMNode {
+            PMNode(type: "table", content: [PMNode(type: "tableRow", content: [
+                PMNode(type: "tableCell", attrs: ["colspan": 3, "colwidth": .array([155, gap, 120])]),
+                PMNode(type: "tableCell", attrs: ["colwidth": .null]),
+            ])])
+        }
+        #expect(table(.null).strippingIds() == table(0))
+    }
 }

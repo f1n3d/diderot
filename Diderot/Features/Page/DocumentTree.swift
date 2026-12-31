@@ -224,11 +224,13 @@ extension PMNode {
 
     /// The node without its own and its descendants' ids, for a copy. An HTML block's copy is marked as one: its HTML is on
     /// the server under the first one's id, and the web lets nobody change that through the copy, but offers to give it its
-    /// own ("Copy here", Docmost 0.99).
+    /// own ("Copy here", Docmost 0.99). A table column without a width gets 0 in a cell's list: Docmost 0.99's web editor
+    /// deletes cells whose list has a gap (Engine/FORMAT.md).
     func strippingIds() -> PMNode {
         var attrs = self.attrs
         attrs?["id"] = nil
         if type == "htmlBlock" { attrs?["copyToken"] = .string(UUID().uuidString.lowercased()) }
+        if let widths = attrs?["colwidth"]?.arrayValue { attrs?["colwidth"] = .array(widths.map { .number($0.doubleValue ?? 0) }) }
         return PMNode(type: type, attrs: attrs?.isEmpty == true ? nil : attrs, content: content?.map { $0.strippingIds() }, marks: marks, text: text)
     }
 }
