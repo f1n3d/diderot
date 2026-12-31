@@ -71,9 +71,24 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notes,knowledge base,documentation,self-hosted,editor,team,pages,markdown
 
-**What's New in This Version** (4000 at most; version 2.2, with 2.1's below it for those who skip it; older lists are left out)
+**What's New in This Version** (4000 at most; version 2.2.1, with 2.2's and 2.1's below it for those who skip them; older lists are left out)
 
-> With Diderot 2.2, you can change nearly everything in the app that used to send you to the web. You see what your role and your Docmost server allow.
+> Diderot 2.2.1 works with Docmost 0.99 and makes the app safer and steadier.
+>
+> DOCMOST 0.99
+> • Pages on servers with Docmost 0.99 can be edited in the app
+> • HTML blocks and files and folders from Box and Dropbox show as cards
+> • Settings › Workspace names your server's Docmost version and the versions Diderot supports. On a newer server, pages are read-only to protect your content, and the page says why
+>
+> SAFER
+> • Keys for two-factor authentication, backup codes and new API keys no longer show in the app switcher
+> • Very large images, deeply nested synced blocks and unusual drawings no longer slow the app down or end it
+>
+> TABLES AND COPYING
+> • Tables with a missing column width can be edited, and copies of them stay whole
+> • Blocks you copy are pasted only where the server knows them; otherwise the app tells you
+>
+> New in 2.2: change nearly everything in the app that used to send you to the web. You see what your role and your Docmost server allow.
 >
 > YOUR ACCOUNT
 > • Change your picture, name, email and password, and choose which emails you get
@@ -159,9 +174,24 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notizen,wissensdatenbank,dokumentation,selbst gehostet,editor,team,seiten,markdown
 
-**Neu in dieser Version** (höchstens 4000; Version 2.2, darunter die von 2.1 für alle, die sie überspringen; ältere sind weggelassen)
+**Neu in dieser Version** (höchstens 4000; Version 2.2.1, darunter die von 2.2 und 2.1 für alle, die sie überspringen; ältere sind weggelassen)
 
-> Mit Diderot 2.2 stellst du fast alles direkt in der App ein, wofür du bisher ins Web musstest. Du siehst, was deine Rolle und dein Docmost-Server erlauben.
+> Diderot 2.2.1 funktioniert mit Docmost 0.99 und macht die App sicherer und stabiler.
+>
+> DOCMOST 0.99
+> • Seiten auf Servern mit Docmost 0.99 lassen sich in der App bearbeiten
+> • HTML-Blöcke sowie Dateien und Ordner aus Box und Dropbox erscheinen als Karten
+> • Einstellungen › Workspace nennt die Docmost-Version deines Servers und die Versionen, die Diderot unterstützt. Auf einem neueren Server sind Seiten zum Schutz deiner Inhalte nur lesbar, und die Seite sagt dir, warum
+>
+> SICHERER
+> • Schlüssel für die Zwei-Faktor-Authentifizierung, Backup-Codes und neue API-Schlüssel sind im App-Umschalter nicht mehr zu sehen
+> • Sehr große Bilder, tief verschachtelte synchronisierte Blöcke und ungewöhnliche Zeichnungen bremsen oder beenden die App nicht mehr
+>
+> TABELLEN UND KOPIEREN
+> • Tabellen, bei denen eine Spaltenbreite fehlt, lassen sich bearbeiten, und Kopien davon bleiben vollständig
+> • Kopierte Blöcke fügt die App nur dort ein, wo der Server sie kennt; sonst sagt sie es dir
+>
+> Neu in 2.2: Stelle fast alles direkt in der App ein, wofür du bisher ins Web musstest. Du siehst, was deine Rolle und dein Docmost-Server erlauben.
 >
 > DEIN KONTO
 > • Ändere Bild, Name, E-Mail und Passwort, und wähle, welche E-Mails du bekommst
@@ -208,7 +238,7 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 Notes for Apple's reviewers (English, 4000 characters at most). They answer the six points App Review asks new developer accounts (Guideline 2.1, Information Needed, October 2026), and the same text goes into the reply in App Store Connect. The demo account's email and password go into the "Sign-in required" fields, never into this file. App Store Connect takes one attachment here: `Diderot-AppReview.mp4`, the screen recording of the release build on an iPhone (launch to sign-out), then the databases on a licensed server.
 
 > 1. Screen recording
-> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.2 works the same in these steps, with a new icon and colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The password manager's sign-in is cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
+> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.2.1 works the same in these steps, with a new icon and colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The password manager's sign-in is cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
 > • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members, also in the app. The app only signs in to existing accounts, so it has no registration or deletion flow.
 > • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. Someone who may edit a page can give it a public web link (off by default): whoever gets the link can read the page on the server's website, not comment. Administrators can turn public links off, decide who is a member and remove members; space administrators can delete any page or comment.
 > • Paid content: none. The app is free. Settings › Support Diderot has three voluntary tips (consumables) that unlock nothing.
