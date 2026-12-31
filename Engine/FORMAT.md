@@ -50,7 +50,8 @@ expect.
   to fill in required content (an empty cell, a new list item).
 - Some attributes must be of a type (ProseMirror's `validate`, in `spec/schema.json`). From 0.99 these too: a status's
   `text`, a footnote reference's `referenceNumber`, and `title` and `description` of link previews. ProseMirror tests it
-  only where a document is checked, not where a node is made.
+  wherever a node is made, so a value of another type also stops an edit or a colleague's change: the engine then opens the
+  page read-only, on every server version. No editor writes one; only the API could.
 - Attributes default to `null` unless noted. Some have no default at all (marked *unset* below): a node created without
   them leaves them out of its JSON, rather than writing `null`.
 
@@ -116,7 +117,9 @@ TipTap's StarterKit provides most of these unchanged; Docmost adds block ids and
 - `recentlyUpdated` and `itemsByLabel` (0.98.1) list pages the server finds when the page shows: the ones changed last,
   or the ones with the chosen labels, from the page's space (`scope` `"current"`), chosen spaces (`"spaces"`) or the
   whole workspace. They come right after `subpages` in the schema and may stand where it may (table cells, synced
-  blocks). As text (`leafText`) "Recently updated" is its title, nothing with `hideHeading`; "Pages by label" has none.
+  blocks). Docmost's `recentlyUpdated` also checks its values (functions, "(function)" in `spec/schema.json`): `scope` and
+  `match` must be one of theirs, the lists must be lists of texts, `limit` a whole number from 1 to 200. The engine doesn't check
+  them: it adds no such block and changes none, and keeps one with other values. As text (`leafText`) "Recently updated" is its title, nothing with `hideHeading`; "Pages by label" has none.
 - `linkCard` (0.98.1) previews a web page as a card: its address and what the server read from it. It comes after
   `integrationMention` in the schema, with `linkMention`, its inline form; only the Microsoft 365 types follow them.
 - `columns` lays out two or more `column`s; `layout` names the column widths, `width` overrides one column's.
@@ -324,15 +327,28 @@ other users, each table in the changed range (from the first to the last differe
 after) where some row lacks cells is looked at:
 
 - Its columns, spans included, are counted from the right. The last one isn't needed while no cell starts in it and at
-  least one row has nothing there. That repeats for the column before it; one column always stays.
-- Every cell that reaches into the columns not needed loses them from its `colspan` (a cell over several rows once). With
+  least one row has nothing there. The grid as it shows counts: where cells overlap, one that shows again behind a cell
+  covering it counts as starting there. That repeats for the column before it; one column always stays.
+- Every cell the grid shows in the first of the columns not needed loses them from its `colspan` (a cell over several rows
+  once; one covered there by another stays as it is): it
+  keeps the columns from the one it starts in to the last one needed, and never gets more than it had. Where cells
+  overlap, as after two people merged at the same time, the grid shows less of a cell than its `colspan` says. With
   `colwidth`, the widths of the columns it keeps stay the first ones, and each grows by the sum of the widths cut off,
   divided by the new `colspan` and rounded. The other attributes and the content stay.
 - What is still missing then, prosemirror-tables adds as before. A table where every row reaches equally far isn't
   touched.
+- A table inside another one's cell (in a callout, for example) is looked at as well.
 
 This comes before prosemirror-tables' own repair in the order of plugins (right before the table's other plugins). Older
 web editors don't do it, so on an older server the engine doesn't either.
+
+From TipTap 3.35.3 (Docmost 0.99) a cell's `colwidth` must be `null` or a list of finite numbers from 0. The web editors of
+0.96 to 0.98 store others after ordinary work: a list with a gap (`[155, undefined, 120]`) once a merged title stands over
+a pasted table in which only some columns have a width, `[NaN]` for a column pasted with the width `auto` or `*`. So the
+engine doesn't ask for it: it opens such pages, on every server, and leaves these values as they are. It writes none
+itself where it changes a cell's list: for a column without a width it puts 0 there, which prosemirror-tables reads as no
+width, as it does a gap. A block the app sends (a copied table) keeps its list, in JSON with `null` for a gap.
+Docmost 0.99's own extensions remove a cell with such a list from the page (seen with them alone, not in a browser).
 
 ### Lists next to each other
 

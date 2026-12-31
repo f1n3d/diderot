@@ -384,7 +384,8 @@
      "default": 1
     },
     "colwidth": {
-     "default": null
+     "default": null,
+     "validate": "(function)"
     },
     "align": {
      "default": null
@@ -425,7 +426,8 @@
      "default": 1
     },
     "colwidth": {
-     "default": null
+     "default": null,
+     "validate": "(function)"
     },
     "align": {
      "default": null
@@ -841,25 +843,32 @@
      "default": "auto"
     },
     "limit": {
-     "default": 15
+     "default": 15,
+     "validate": "(function)"
     },
     "scope": {
-     "default": "current"
+     "default": "current",
+     "validate": "(function)"
     },
     "spaceIds": {
-     "default": []
+     "default": [],
+     "validate": "(function)"
     },
     "excludeSpaceIds": {
-     "default": []
+     "default": [],
+     "validate": "(function)"
     },
     "labels": {
-     "default": []
+     "default": [],
+     "validate": "(function)"
     },
     "excludeLabels": {
-     "default": []
+     "default": [],
+     "validate": "(function)"
     },
     "match": {
-     "default": "any"
+     "default": "any",
+     "validate": "(function)"
     },
     "hideHeading": {
      "default": false,

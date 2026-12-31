@@ -42,6 +42,14 @@ function compare(label: string, want: unknown, have: unknown, key?: (entry: any)
 }
 
 const schema = expected("schema");
+// Left out on purpose (FORMAT.md), Docmost's checks that are functions: TipTap's of a cell's `colwidth`, as older web
+// editors store lists it refuses and pages with those have to open, and those of "Recently updated", which the engine only
+// keeps.
+for (const { name, attrs } of schema.nodes as { name: string; attrs: Record<string, { validate?: string }> }[]) {
+  for (const [attribute, spec] of Object.entries(attrs)) {
+    if (spec.validate === "(function)" && (attribute === "colwidth" || name === "recentlyUpdated")) delete spec.validate;
+  }
+}
 const ownSchema = describeSchema(schemaExtensions);
 compare("schema", { topNode: schema.topNode, nodeOrder: (schema.nodes as any[]).map((node) => node.name), markOrder: (schema.marks as any[]).map((mark) => mark.name) },
   { topNode: ownSchema.topNode, nodeOrder: ownSchema.nodes.map((node) => node.name), markOrder: ownSchema.marks.map((mark) => mark.name) });

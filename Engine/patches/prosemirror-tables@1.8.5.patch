@@ -1,8 +1,37 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 6c65eb7d57e207a8cd1f2a2ae3bb99507c405cef..043a9e4a01b4267c43b4b0a46f051c1fa2eb411d 100644
+index 6c65eb7d57e207a8cd1f2a2ae3bb99507c405cef..1a2fb6ee4719cd54b06c842c393bd317ab294af1 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -1485,6 +1485,7 @@ function removeRow(tr, { map, table, tableStart }, row) {
+@@ -224,9 +224,8 @@ function findBadColWidths(map, colWidths, table) {
+ 	}
+ }
+ function freshColWidth(attrs) {
+-	if (attrs.colwidth) return attrs.colwidth.slice();
+ 	const result = [];
+-	for (let i = 0; i < attrs.colspan; i++) result.push(0);
++	for (let i = 0; i < attrs.colspan; i++) result.push(attrs.colwidth && Number.isFinite(attrs.colwidth[i]) ? attrs.colwidth[i] : 0);
+ 	return result;
+ }
+ 
+@@ -465,7 +464,7 @@ function removeColSpan(attrs, pos, n = 1) {
+ 		colspan: attrs.colspan - n
+ 	};
+ 	if (result.colwidth) {
+-		result.colwidth = result.colwidth.slice();
++		result.colwidth = freshColWidth(attrs);
+ 		result.colwidth.splice(pos, n);
+ 		if (!result.colwidth.some((w) => w > 0)) result.colwidth = null;
+ 	}
+@@ -480,7 +479,7 @@ function addColSpan(attrs, pos, n = 1) {
+ 		colspan: attrs.colspan + n
+ 	};
+ 	if (result.colwidth) {
+-		result.colwidth = result.colwidth.slice();
++		result.colwidth = freshColWidth(attrs);
+ 		for (let i = 0; i < n; i++) result.colwidth.splice(pos, 0, 0);
+ 	}
+ 	return result;
+@@ -1485,6 +1484,7 @@ function removeRow(tr, { map, table, tableStart }, row) {
  				rowspan: attrs.rowspan - 1
  			});
  			col += attrs.colspan - 1;
@@ -10,7 +39,7 @@ index 6c65eb7d57e207a8cd1f2a2ae3bb99507c405cef..043a9e4a01b4267c43b4b0a46f051c1f
  		} else if (row < map.height && pos == map.map[index + map.width]) {
  			const cell = table.nodeAt(pos);
  			const attrs = cell.attrs;
-@@ -1495,6 +1496,7 @@ function removeRow(tr, { map, table, tableStart }, row) {
+@@ -1495,6 +1495,7 @@ function removeRow(tr, { map, table, tableStart }, row) {
  			const newPos = map.positionAt(row + 1, col, table);
  			tr.insert(tr.mapping.slice(mapFrom).map(tableStart + newPos), copy);
  			col += attrs.colspan - 1;
@@ -19,10 +48,39 @@ index 6c65eb7d57e207a8cd1f2a2ae3bb99507c405cef..043a9e4a01b4267c43b4b0a46f051c1f
  	}
  }
 diff --git a/dist/index.js b/dist/index.js
-index 5b4ac25594ba5722409332b1e5c812f108c9bf11..dbd02347741bac402cafd881366102ac0a8814af 100644
+index 5b4ac25594ba5722409332b1e5c812f108c9bf11..ffdbe5b7b9bbc8bd6baa66b9612cab39c0c70d53 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -1485,6 +1485,7 @@ function removeRow(tr, { map, table, tableStart }, row) {
+@@ -224,9 +224,8 @@ function findBadColWidths(map, colWidths, table) {
+ 	}
+ }
+ function freshColWidth(attrs) {
+-	if (attrs.colwidth) return attrs.colwidth.slice();
+ 	const result = [];
+-	for (let i = 0; i < attrs.colspan; i++) result.push(0);
++	for (let i = 0; i < attrs.colspan; i++) result.push(attrs.colwidth && Number.isFinite(attrs.colwidth[i]) ? attrs.colwidth[i] : 0);
+ 	return result;
+ }
+ 
+@@ -465,7 +464,7 @@ function removeColSpan(attrs, pos, n = 1) {
+ 		colspan: attrs.colspan - n
+ 	};
+ 	if (result.colwidth) {
+-		result.colwidth = result.colwidth.slice();
++		result.colwidth = freshColWidth(attrs);
+ 		result.colwidth.splice(pos, n);
+ 		if (!result.colwidth.some((w) => w > 0)) result.colwidth = null;
+ 	}
+@@ -480,7 +479,7 @@ function addColSpan(attrs, pos, n = 1) {
+ 		colspan: attrs.colspan + n
+ 	};
+ 	if (result.colwidth) {
+-		result.colwidth = result.colwidth.slice();
++		result.colwidth = freshColWidth(attrs);
+ 		for (let i = 0; i < n; i++) result.colwidth.splice(pos, 0, 0);
+ 	}
+ 	return result;
+@@ -1485,6 +1484,7 @@ function removeRow(tr, { map, table, tableStart }, row) {
  				rowspan: attrs.rowspan - 1
  			});
  			col += attrs.colspan - 1;
@@ -30,7 +88,7 @@ index 5b4ac25594ba5722409332b1e5c812f108c9bf11..dbd02347741bac402cafd881366102ac
  		} else if (row < map.height && pos == map.map[index + map.width]) {
  			const cell = table.nodeAt(pos);
  			const attrs = cell.attrs;
-@@ -1495,6 +1496,7 @@ function removeRow(tr, { map, table, tableStart }, row) {
+@@ -1495,6 +1495,7 @@ function removeRow(tr, { map, table, tableStart }, row) {
  			const newPos = map.positionAt(row + 1, col, table);
  			tr.insert(tr.mapping.slice(mapFrom).map(tableStart + newPos), copy);
  			col += attrs.colspan - 1;

@@ -12,7 +12,7 @@
 // and ROUNDS vary the run.
 import { Editor, getSchema, type JSONContent } from "@tiptap/core";
 import { Fragment, Node as PMNode, Slice } from "@tiptap/pm/model";
-import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
+import { EditorState } from "@tiptap/pm/state";
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
 import * as ours from "@tiptap/y-tiptap";
 // @ts-expect-error: y-tiptap with Docmost's patch, a copy run.mjs makes.
@@ -23,6 +23,7 @@ import { setFootnoteOrder } from "editor-ext/lib/footnotes/yjs-footnote-order";
 import { cellKey, installChildOrder } from "../src/order";
 import { editorOptions, pageExtensions } from "../src/schema";
 import { runTableCommand, type TableCommand } from "../src/tables";
+import { Headless } from "./headless";
 
 let seed = Number(process.env.SEED ?? 1);
 const rounds = Number(process.env.ROUNDS ?? 60);
@@ -55,33 +56,6 @@ const plugins = () => new Editor({ ...editorOptions, extensions, content: { type
 
 type Binding = typeof ours;
 const docmost = theirs as Binding;
-
-/**
- * Stands in for ProseMirror's view, which needs a DOM: it applies transactions and runs the views of the sync and undo
- * plugins, which is all the binding asks of a view.
- */
-class Headless {
-  state: EditorState;
-  private readonly views: { update?: (view: never, previous: EditorState) => void }[] = [];
-
-  constructor(state: EditorState) {
-    this.state = state;
-    for (const plugin of state.plugins as Plugin[]) {
-      const key = (plugin as unknown as { key: string }).key;
-      if (plugin.spec.view && /^y-(sync|undo)\$/.test(key)) this.views.push(plugin.spec.view(this as never));
-    }
-  }
-
-  dispatch(tr: Transaction) {
-    const previous = this.state;
-    this.state = this.state.apply(tr);
-    for (const view of this.views) view.update?.(this as never, previous);
-  }
-
-  hasFocus() {
-    return false;
-  }
-}
 
 /** A client: a Yjs document with a client id of its own (or shared, for the two compared sides) and an editor bound to it. */
 class Client {

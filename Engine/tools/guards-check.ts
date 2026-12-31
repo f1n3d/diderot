@@ -1,14 +1,19 @@
 // Checks the guards that keep a page's content intact (src/guards.ts): blocks from the app that the schema can't hold
 // and attribute values it doesn't set are refused, and pages that binding an editor would change are found, on a copy of
-// their content.
+// their content. Pages with the column widths older web editors store open in the engine's editor and stay editable.
 // Exits with 1 on any difference.
-import { getSchema, type JSONContent } from "@tiptap/core";
+import { Editor, getSchema, type JSONContent } from "@tiptap/core";
+import { Collaboration } from "@tiptap/extension-collaboration";
 import { Node as PMNode } from "@tiptap/pm/model";
+import { EditorState } from "@tiptap/pm/state";
 import { initProseMirrorDoc, prosemirrorJSONToYDoc, updateYFragment } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import { bindingChanges, checkAttributes, checkBlocks, unchanged } from "../src/guards";
 import { holdsChildOrder, installChildOrder } from "../src/order";
-import { schemaExtensions } from "../src/schema";
+import { ListJoiner } from "../src/extensions";
+import { editorOptions, pageExtensions, schemaExtensions } from "../src/schema";
+import { runTableCommand, type TableCommand } from "../src/tables";
+import { Headless } from "./headless";
 
 const schema = getSchema(schemaExtensions);
 let differences = 0;
@@ -285,6 +290,69 @@ const lastRow = (ydoc: Y.Doc, docmost099: boolean) => shows(ydoc, docmost099).fi
 expect("the 20th order is tried", "14235", lastRow(manyOrders(19), true));
 expect("the 21st isn't: the original order", "12345", lastRow(manyOrders(20), true));
 expect("…before 0.99 it is", "14235", lastRow(manyOrders(20), false));
+
+// MARK: Widths older web editors store
+
+/** The page's editor, bound as the engine binds it (`attachEditor`), on a server of each version. */
+function open(ydoc: Y.Doc, [docmost0981, docmost099]: [boolean, boolean]) {
+  if (bindingChanges(ydoc, schema, docmost0981)) throw new Error("unsupported content");
+  if (docmost0981) installChildOrder(ydoc, docmost099);
+  const onInvalidContent = (error: Error) => {
+    throw error;
+  };
+  const editor = new Editor({ ...editorOptions, content: { type: "doc", content: [{ type: "paragraph" }] },
+    extensions: [...pageExtensions(docmost0981, docmost099), ListJoiner, Collaboration.configure({ document: ydoc, ySyncOptions: { onInvalidContent } })] });
+  return new Headless(EditorState.create({ schema: editor.schema, plugins: editor.extensionManager.plugins }));
+}
+type Widths = unknown[] | null;
+/** A page with a table after a line: for each cell its text, its width list and its colspan (the list's length where left out). */
+const widthPage = (...rows: [string, Widths, number?][][]) => page(element("paragraph", [yText("x")]), element("table", rows.map((cells) => element("tableRow", cells.map(([value, colwidth, colspan = colwidth?.length ?? 1]) =>
+  element("tableCell", [element("paragraph", [yText(value)])], { colspan, rowspan: 1, ...(colwidth ? { colwidth } : {}) } as unknown as Record<string, string>))))));
+/** Each cell's text and widths in the page's document; anything but a finite number by its name. */
+const storedWidths = (ydoc: Y.Doc) => ((ydoc.getXmlFragment("default").get(1) as Y.XmlElement).toArray() as Y.XmlElement[]).map((row) =>
+  (row.toArray() as Y.XmlElement[]).map((cell) => {
+    const widths = cell.getAttribute("colwidth") as Widths | undefined;
+    const text = cell.toArray().map((block) => (block as Y.XmlElement).toArray().join("")).join("/");
+    return `${text} ${widths ? Array.from(widths, (width) => (Number.isFinite(width) ? width : String(width))).join(",") : "-"}`;
+  }));
+/** What `run` leaves of the widths, or the error that kept the page from opening or stopped the engine. */
+function widths(ydoc: Y.Doc, version: [boolean, boolean], run: (view: Headless) => void) {
+  try {
+    run(open(ydoc, version));
+    return storedWidths(ydoc);
+  } catch (error) {
+    return String(error);
+  }
+}
+const typeInFirstCell = (view: Headless) => view.dispatch(view.state.tr.insertText("x", 7));
+const command = (cell: [number, number], command: TableCommand) => (view: Headless) =>
+  view.dispatch(runTableCommand(view.state, 3, cell, command)!.tr!);
+for (const version of [[false, false], [true, false], [true, true]] as [boolean, boolean][]) {
+  const on = `(0.98.1: ${version[0]}, 0.99: ${version[1]})`;
+  for (const [stored, shown] of [[[64, undefined, 90], "64,undefined,90"], [[NaN], "NaN"], [[null], "null"]] as [unknown[], string][]) {
+    expect(`a page with the widths ${shown} opens and takes typing, its widths left alone ${on}`, [[`xA ${shown}`]], widths(widthPage([["A", stored]]), version, typeInFirstCell));
+    const live = widthPage([["A", stored.map(() => 70)]]);
+    expect(`…and goes on when they arrive ${on}`, [[`xA ${shown}`]], widths(live, version, (view) => {
+      const colleague = new Y.Doc();
+      Y.applyUpdate(colleague, Y.encodeStateAsUpdate(live));
+      (((colleague.getXmlFragment("default").get(1) as Y.XmlElement).get(0) as Y.XmlElement).get(0) as Y.XmlElement).setAttribute("colwidth", stored as unknown as string);
+      Y.applyUpdate(live, Y.encodeStateAsUpdate(colleague));
+      typeInFirstCell(view);
+    }));
+  }
+  // prosemirror-tables' repair gives each cell the widths other cells have in its columns, here 155, none, 120.
+  expect(`a merged cell with fewer widths than columns ${on}`, [["xA 155,0,120"], ["B 155", "C -", "D 120"]],
+    widths(widthPage([["A", [155], 3]], [["B", [155]], ["C", null], ["D", [120]]]), version, typeInFirstCell));
+  expect(`cells with and without a width merge ${on}`, [["A/B 0,0", "C 50"]], widths(widthPage([["A", [NaN]], ["B", null], ["C", [50]]]), version, command([0, 0], { name: "mergeRight" })));
+  expect(`…with columns below ${on}`, [["A/B 155,0,0,130"], ["C 155", "D -", "E -", "F 130"]],
+    widths(widthPage([["A", [155], 3], ["B", null]], [["C", [155]], ["D", null], ["E", null], ["F", [130]]]), version, command([0, 0], { name: "mergeRight" })));
+  expect(`a column goes into a merged cell ${on}`, [["A 0,0,90"], ["B -", " -", "C 90"]],
+    widths(widthPage([["A", [undefined, 90]]], [["B", null], ["C", null]]), version, command([1, 0], { name: "addColumnAfter" })));
+  expect(`a column goes out of a merged cell ${on}`, [["A 0,90"], ["C -", "D 90"]],
+    widths(widthPage([["A", [50, null, 90]]], [["B", null], ["C", null], ["D", null]]), version, command([1, 0], { name: "deleteColumn" })));
+}
+expect("a cell wider than its table is cut back to widths", [["xA 125,25"], ["B 125", "C 25"]],
+  widths(widthPage([["A", [100, undefined, 50, NaN]]], [["B", null], ["C", null]]), [true, true], typeInFirstCell));
 
 // References a, b and d deleted at once: the binding makes note a into c in place, so for a moment two notes are c. The
 // page kept note b, without a reference, and lost note c.

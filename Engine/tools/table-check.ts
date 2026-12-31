@@ -162,17 +162,24 @@ check("a cell that isn't there", plain, [0, 5], { name: "addRowAfter" }, null);
 
 // A cell wider than its table, as an import leaves it, put on a page (its `colwidth`: tools/check.ts, "wide cell"): cut
 // back on Docmost 0.99, on older servers every row gets a cell for each column it claims, as their web editors do.
-function inserted(name: string, docmost099: boolean, rows: Rows, want: Rows) {
+// `nested` puts the table in a callout in another one's cell.
+function inserted(name: string, docmost099: boolean, rows: Rows, want: Rows, nested = false) {
   const { schema, extensionManager: { plugins } } = new Editor({ ...editorOptions, extensions: pageExtensions(true, docmost099),
     content: { type: "doc", content: [{ type: "paragraph" }] } });
   const state = EditorState.create({ schema, plugins });
-  const have = describe(state.apply(state.tr.insert(0, PMNode.fromJSON(schema, table(rows).toJSON()))).doc.firstChild!);
+  const inner = table(rows).toJSON();
+  const outer = { type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [{ type: "callout", content: [inner] }] }] }] };
+  const after = state.apply(state.tr.insert(0, PMNode.fromJSON(schema, nested ? outer : inner))).doc.firstChild!;
+  const have = describe(nested ? after.firstChild!.firstChild!.firstChild!.firstChild! : after);
   if (JSON.stringify(have) === JSON.stringify(want)) return;
   differences++;
   console.log(`✗ ${name}\n  want: ${JSON.stringify(want)}\n  have: ${JSON.stringify(have)}`);
 }
 inserted("a cell wider than its table", true, [["T →4"], ["A", "B"]], [["T →2"], ["A", "B"]]);
 inserted("a cell wider than its table, before 0.99", false, [["T →4"], ["A", "B"]], [["T →4"], ["A", "B", "", ""]]);
+// C lies over B and shows again behind it; it grew to more columns than it had. As Docmost 0.99's editor leaves it.
+inserted("a wide cell over one from the row above", true, [["A", "B ↓2"], ["C →4"]], [["", "A", "B ↓2", "", ""], ["", "", "", "C"]]);
+inserted("a cell wider than its table, in another table's cell", true, [["T →4"], ["A", "B"]], [["T →2"], ["A", "B"]], true);
 
 // The table a command runs on, found through the block in the cell being edited (`tableAround`): by its id, as the path
 // the app saw goes stale once a collaborator adds a block above, and then pointed at the table beside it.

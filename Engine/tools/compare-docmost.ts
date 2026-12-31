@@ -52,6 +52,20 @@ const table = (...rows: JSONContent[][]) => ({ type: "table", content: rows.map(
 const wideTitle = table([cell("Title", { colspan: 9 })], [cell("a"), cell("b")]);
 const wideCells = table([cell("One"), cell("Wide", { colspan: 6, rowspan: 2, colwidth: [90, 80, 0, 70, 61, 50] })], [cell("c", { colwidth: [120] })],
   [cell("d"), cell("Less", { colspan: 4 })], [cell("e"), cell("f"), cell("g")], [cell("h")]);
+const inCallout = (...content: JSONContent[]) => ({ type: "tableCell", content: [{ type: "callout", content }] });
+/** Cells that overlap, as after two people merged at the same time, beside one with a table of its own. */
+const overlapping = table([cell("a"), cell("Tall", { rowspan: 3 }), cell("b")], [cell("Wide", { colspan: 5, colwidth: [90, 80, 70, 60, 50] })],
+  [cell("c", { colspan: 2, rowspan: 2 }), inCallout(wideTitle)], [cell("d"), cell("Wider", { colspan: 7 })]);
+/** A table with random spans and widths: cells overlap, rows are too short, a cell holds another table. */
+function randomTable(inner = false): JSONContent {
+  const upTo = (most: number) => 1 + Math.floor(random() * most);
+  return table(...Array.from({ length: upTo(4) }, () => Array.from({ length: upTo(3) }, (): JSONContent => {
+    if (!inner && random() < 0.1) return inCallout(p(t("in")), randomTable(true));
+    const colspan = random() < 0.5 ? 1 : upTo(6), rowspan = random() < 0.6 ? 1 : upTo(3);
+    const colwidth = random() < 0.6 ? null : Array.from({ length: colspan }, () => pick([0, 50, 75, 120]));
+    return cell("r", { colspan, rowspan, colwidth });
+  })));
+}
 const fixtures = "../Packages/DocmostKit/Tests/DocmostKitTests/Fixtures";
 const documents: JSONContent[] = [
   ...fs.readdirSync(fixtures).filter((name) => name.startsWith("fixture-")).map((name) => JSON.parse(fs.readFileSync(`${fixtures}/${name}`, "utf8"))),
@@ -101,6 +115,7 @@ const documents: JSONContent[] = [
     wideTitle,
     htmlBlock,
     { type: "transclusionSource", content: [htmlBlock, wideCells] },
+    overlapping,
     cloudFile,
     cloudFolder,
     folderAsPictures,
@@ -143,6 +158,7 @@ const newBlocks: JSONContent[] = [
   cloudFolder,
   wideTitle,
   wideCells,
+  overlapping,
 ];
 
 type Change = [label: string, apply: (tr: Transaction, schema: Schema) => void];
@@ -165,7 +181,7 @@ function randomChange(doc: PMNode): Change {
   const textblocks = blocks.filter(({ node }) => node.isTextblock && node.type.name !== "codeBlock");
 
   const target = pick(blocks), first = pick(top), second = pick(top), block = pick(textblocks);
-  const extra = pick(newBlocks);
+  const extra = random() < 0.2 ? randomTable() : pick(newBlocks);
   const indent = Math.floor(random() * 10), addReference = random() < 0.5, referenceId = pick(["f1", "f2", "fz"]);
   const offset = Math.floor(random() * (block.node.content.size + 1));
   const typed = pick(["a", " ", "x y ", "https://example.org ", "mail@example.org "]);
@@ -174,10 +190,12 @@ function randomChange(doc: PMNode): Change {
   const fromOthers = (tr: Transaction) => remote && tr.setMeta("y-sync$", { isChangeOrigin: true });
   const at = `${target.node.type.name}@${target.pos}`;
 
+  const cells = blocks.filter(({ node }) => node.type.name === "tableCell" || node.type.name === "tableHeader");
+  const spanTarget = cells.length ? pick(cells) : null, spans = { colspan: 1 + Math.floor(random() * 6), rowspan: 1 + Math.floor(random() * 3) };
   const tabsFound = blocks.filter(({ node }) => node.type.name === "tab");
   const tabTarget = tabsFound.length ? pick(tabsFound) : null, newTabId = pick(["", "ta", "tb", "zz"]);
 
-  switch (pick(["same", "edited", "insert", "delete", "move", "attributes", "everything", "split", "twoSteps", "type", "erase", "reference", "unreference", "tabId"])) {
+  switch (pick(["same", "edited", "insert", "delete", "move", "attributes", "everything", "split", "twoSteps", "type", "erase", "reference", "unreference", "tabId", "spans"])) {
     // Each side copies its own node: their random tab ids differ.
     case "same":
       return [`replace ${at} with itself`, (tr, schema) => tr.replaceWith(target.pos, target.pos + target.node.nodeSize, PMNode.fromJSON(schema, tr.doc.nodeAt(target.pos)!.toJSON()))];
@@ -230,6 +248,12 @@ function randomChange(doc: PMNode): Change {
     case "reference":
       return [`reference in ${block.node.type.name}@${block.pos}+${offset}${remote ? " (remote)" : ""}`, (tr, schema) => {
         tr.insert(block.pos + 1 + offset, PMNode.fromJSON(schema, ref(referenceId)));
+        fromOthers(tr);
+      }];
+    case "spans":
+      return [`spans ${spans.colspan}×${spans.rowspan} for the cell@${spanTarget?.pos}${remote ? " (remote)" : ""}`, (tr) => {
+        if (!spanTarget) return;
+        tr.setNodeMarkup(spanTarget.pos, undefined, { ...spanTarget.node.attrs, ...spans });
         fromOthers(tr);
       }];
     case "tabId":

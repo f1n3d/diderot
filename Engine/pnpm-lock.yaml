@@ -164,7 +164,7 @@ settings:
 
 patchedDependencies:
   '@tiptap/y-tiptap@3.3.3': 280553310e17f18cc509e0734f6fb829572f0ae1b7486b3780ed2bd2cb19245b
-  prosemirror-tables@1.8.5: 9828cc5a7d45b8e441b4f23828a2e8deb5ea3c8c88358ad687ae6140f72be98f
+  prosemirror-tables@1.8.5: 1a39f5ecb9ce43f71d6554e533eb164eeab95571d406cebfc40682f062eaa137
 
 importers:
 
@@ -1159,7 +1159,7 @@ snapshots:
       prosemirror-model: 1.25.12
       prosemirror-schema-list: 1.5.1
       prosemirror-state: 1.4.4
-      prosemirror-tables: 1.8.5(patch_hash=9828cc5a7d45b8e441b4f23828a2e8deb5ea3c8c88358ad687ae6140f72be98f)
+      prosemirror-tables: 1.8.5(patch_hash=1a39f5ecb9ce43f71d6554e533eb164eeab95571d406cebfc40682f062eaa137)
       prosemirror-transform: 1.12.2
       prosemirror-view: 1.42.6
 
@@ -1362,7 +1362,7 @@ snapshots:
       prosemirror-transform: 1.12.2
       prosemirror-view: 1.42.6
 
-  prosemirror-tables@1.8.5(patch_hash=9828cc5a7d45b8e441b4f23828a2e8deb5ea3c8c88358ad687ae6140f72be98f):
+  prosemirror-tables@1.8.5(patch_hash=1a39f5ecb9ce43f71d6554e533eb164eeab95571d406cebfc40682f062eaa137):
     dependencies:
       prosemirror-keymap: 1.2.3
       prosemirror-model: 1.25.12

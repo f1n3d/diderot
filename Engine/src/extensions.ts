@@ -1,7 +1,7 @@
 // Docmost's own node and mark types and the changes its web editor makes to documents on its own, as TipTap
 // extensions. Written from FORMAT.md and spec/, on TipTap's MIT extensions; `pnpm run check` compares them with
 // Docmost's editor. The engine's editor is never shown, so nodes render as plain elements.
-import { Extension, Mark, Node, mergeAttributes, type Attribute, type JSONContent, type NodeConfig } from "@tiptap/core";
+import { Extension, Mark, Node, mergeAttributes, type Attribute, type Attributes, type JSONContent, type NodeConfig } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Fragment, type Node as PMNode, type Slice } from "@tiptap/pm/model";
 import { ReplaceAroundStep, ReplaceStep, canJoin } from "@tiptap/pm/transform";
@@ -225,17 +225,22 @@ export const CodeBlock = TiptapCodeBlock.extend({ priority: 101, selectable: tru
 
 const cellContent = "(paragraph | heading | bulletList | orderedList | taskList | blockquote | callout | image | video | audio | subpages | recentlyUpdated | itemsByLabel | attachment | mathBlock | details | codeBlock)+";
 const cellAttributes = { align: { default: null }, backgroundColor: { default: null }, backgroundColorName: { default: null } };
+/**
+ * TipTap's attributes without its check of `colwidth`: older web editors store lists with a gap or NaN, and a page with
+ * one has to open (FORMAT.md).
+ */
+const uncheckedWidths = (attributes: Attributes) => ({ ...attributes, colwidth: { ...attributes.colwidth, validate: undefined } });
 
 export const TableCell = TiptapTableCell.extend({
   content: cellContent,
   addAttributes() {
-    return { ...this.parent?.(), ...cellAttributes };
+    return { ...uncheckedWidths(this.parent!()), ...cellAttributes };
   },
 });
 export const TableHeader = TiptapTableHeader.extend({
   content: cellContent,
   addAttributes() {
-    return { ...this.parent?.(), ...cellAttributes };
+    return { ...uncheckedWidths(this.parent!()), ...cellAttributes };
   },
 });
 
@@ -254,12 +259,16 @@ function cutWideCells(before: PMNode, state: EditorState): Transaction | null {
   if (from === null) return null;
   // Content put next to its like can differ from the end earlier than from the start.
   const to = Math.max(from, before.content.findDiffEnd(doc.content)!.b);
+  // Into the cells too: one can hold another table, in a callout for example.
   doc.nodesBetween(from, to, (table, pos) => {
-    if (table.type.name !== "table") return true;
+    if (table.type.name !== "table") return;
     const grid = TableMap.get(table);
-    if (!grid.problems?.some(({ type }) => type === "missing")) return false;
+    if (!grid.problems?.some(({ type }) => type === "missing")) return;
     const { width, height, map } = grid;
-    /** Whether a cell starts in the column (not the first) or every row has something there. */
+    /**
+     * Whether a cell starts in the column (not the first) or every row has something there, as the grid shows it: a cell
+     * that goes on behind one overlapping it counts as starting there.
+     */
     const needed = (column: number) => {
       const places = Array.from({ length: height }, (_, row) => row * width + column);
       return places.every((at) => map[at] !== 0) || places.some((at) => map[at] !== 0 && map[at] !== map[at - 1]);
@@ -268,12 +277,12 @@ function cutWideCells(before: PMNode, state: EditorState): Transaction | null {
     while (columns > 1 && !needed(columns - 1)) columns--;
     for (const cell of new Set(map.filter((at, index) => at !== 0 && index % width === columns))) {
       const { attrs } = table.nodeAt(cell)!;
-      const colspan = attrs.colspan - (grid.findCell(cell).right - columns);
-      const widths: number[] | null = Array.isArray(attrs.colwidth) ? attrs.colwidth : null;
+      // Counted from where it starts: where cells overlap, the grid shows less of one than its colspan.
+      const colspan = columns - (map.indexOf(cell) % width);
+      const widths = Array.isArray(attrs.colwidth) ? Array.from(attrs.colwidth, (value) => (Number.isFinite(value) ? (value as number) : 0)) : null;
       const share = widths ? Math.round(widths.slice(colspan).reduce((sum, cut) => sum + cut, 0) / colspan) : 0;
       tr.setNodeMarkup(pos + 1 + cell, undefined, { ...attrs, colspan, colwidth: widths && widths.slice(0, colspan).map((kept) => kept + share) });
     }
-    return false;
   });
   return tr.docChanged ? tr : null;
 }
