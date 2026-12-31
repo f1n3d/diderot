@@ -2027,8 +2027,9 @@ struct DocumentModelTests {
         #expect(engine.unsetComments == ["c1", "c2"])
     }
 
-    /// "Comment" isn't offered for inline code alone: code takes no other mark, so the comment would name no passage.
-    @Test func codeAloneTakesNoComment() throws {
+    /// Inline code alone takes no comment and no link, as code takes no other mark: the comment would name no passage, and
+    /// an address pasted over the code was gone with the next save, the link with it.
+    @Test func codeAloneTakesNoCommentAndNoLink() throws {
         let line = PMNode(type: "paragraph", attrs: ["id": "a"], content: [
             PMNode(type: "text", text: "run "), PMNode(type: "text", marks: [PMMark(type: "code")], text: "npm"),
         ])
@@ -2038,10 +2039,14 @@ struct DocumentModelTests {
         let text = model.activeText, code = text.characters.index(text.startIndex, offsetBy: 4)
         model.activeSelection = AttributedTextSelection(range: code..<text.endIndex)
         #expect(!model.canCommentOnSelection)
-        model.activeSelection = AttributedTextSelection(range: text.startIndex..<text.endIndex)
-        #expect(model.canCommentOnSelection)
+        #expect(!model.pasteLink("https://example.com/a"), "a plain paste puts the address in the code's place")
+        model.handleKey(.link)
+        #expect(!model.editsLink)
         model.activeSelection = AttributedTextSelection(insertionPoint: code)
         #expect(!model.canCommentOnSelection)
+        model.activeSelection = AttributedTextSelection(range: text.startIndex..<text.endIndex)
+        #expect(model.canCommentOnSelection)
+        #expect(model.pasteLink("https://example.com/a"))
     }
 
     /// A comment resolved by someone who may edit the page marks its passage so on the whole page (the engine's

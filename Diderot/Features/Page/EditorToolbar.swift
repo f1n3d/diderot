@@ -100,6 +100,7 @@ struct EditorToolbar: View, ToolbarButtons {
             iconButton("Highlight", .Tabler.highlight, id: "format-highlight", active: isHighlighted) { toggleHighlight() }
             iconButton("Color", .Tabler.palette, id: "format-color", active: hasTextColor) { mode = .color }
             iconButton("Link", .Tabler.link, id: "format-link", active: isActive { $0.link != nil }) { model.editsLink = true }
+                .disabled(model.selectsOnlyCode)
             iconButton("Line break", .Tabler.cornerDownLeft, id: "format-linebreak") { model.insertLineBreak() }
         }
         .disabled(isCode)
