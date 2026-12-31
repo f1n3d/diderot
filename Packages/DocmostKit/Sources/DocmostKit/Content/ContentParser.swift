@@ -162,16 +162,14 @@ public enum ContentParser {
             )
             return Block(id: id, kind: .pagesByLabel(query))
 
-        case "microsoftFile":
-            let items = node.attr("items")?.arrayValue ?? []
-            return Block(id: id, kind: .microsoftFiles(items.compactMap { item -> MicrosoftItem? in
-                let file = MicrosoftItem(name: item["name"]?.stringValue ?? "", webUrl: item["webUrl"]?.stringValue)
-                // The web leaves out a file without a SharePoint address.
-                return file.webURL == nil ? nil : file
-            }))
+        case "microsoftFile", "microsoftFolder", "cloudFile", "cloudFolder":
+            guard let service = cloudService(node) else { return Block(id: id, kind: .unknown(type: node.type, [])) }
+            let items = cloudItems(node)
+            if node.type.hasSuffix("Folder"), let folder = items.first { return Block(id: id, kind: .cloudFolder(folder)) }
+            return Block(id: id, kind: .cloudFiles(items, service))
 
-        case "microsoftFolder":
-            return Block(id: id, kind: .microsoftFolder(MicrosoftItem(name: node.string("name") ?? "", webUrl: node.string("webUrl"))))
+        case "htmlBlock":
+            return Block(id: id, kind: .htmlBlock)
 
         case "transclusionSource":
             if let anchor = node.string("id") {
@@ -399,6 +397,24 @@ public enum ContentParser {
             }
         }
         return style
+    }
+
+    // MARK: - Files and folders at other services (Docmost 0.98 and 0.99)
+
+    /// The service of a Microsoft 365, Box or Dropbox block; nil for one the app doesn't know.
+    public static func cloudService(_ node: PMNode) -> CloudItem.Service? {
+        node.type.hasPrefix("microsoft") ? .microsoft : CloudItem.Service(rawValue: node.string("provider") ?? "box")
+    }
+
+    /// The block's folder, or its files: as on the web without those that have no address at the service.
+    public static func cloudItems(_ node: PMNode) -> [CloudItem] {
+        guard let service = cloudService(node) else { return [] }
+        if node.type.hasSuffix("Folder") {
+            return [CloudItem(service: service, name: node.string("name") ?? "", webUrl: node.string("webUrl"))]
+        }
+        return (node.attr("items")?.arrayValue ?? []).map {
+            CloudItem(service: service, name: $0["name"]?.stringValue ?? "", webUrl: $0["webUrl"]?.stringValue)
+        }.filter { $0.webURL != nil }
     }
 
     // MARK: - Docmost 0.98.1's link previews and page lists

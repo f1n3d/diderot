@@ -1,14 +1,14 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c4cb8fde7 100644
+index 4c6ed2d5cea5fa92fe5d8cd2ea1ec31d15a61997..5efc67b28d8877cb859a7f4dfb81498b13305113 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -52,6 +52,63 @@ lib0_buffer = __toESM(lib0_buffer, 1);
+@@ -50,6 +50,62 @@ let lib0_buffer = require("lib0/buffer");
+ lib0_buffer = __toESM(lib0_buffer, 1);
  let lib0_object = require("lib0/object");
- lib0_object = __toESM(lib0_object, 1);
  let lib0_diff = require("lib0/diff");
-+//#region diderot: child order
++// diderot: child order
 +// Docmost 0.98.1 can show a table row's cells and the footnotes in another order than their Yjs children. The engine
-+// puts that order on the Y.Doc (its src/order.ts); where the binding reads, compares, writes or counts children and
++// puts that order on the yjs.Doc (its src/order.ts); where the binding reads, compares, writes or counts children and
 +// attributes, the helpers here go by it. A document without one takes y-tiptap's own paths, unchanged.
 +const childOrderOf = (type) => type.doc ? type.doc[Symbol.for("diderot.childOrder")] : void 0;
 +/** The children of `parent` in shown order where an order governs them, else null. */
@@ -62,11 +62,10 @@ index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c
 +	}
 +	return offset;
 +};
-+//#endregion
- //#region src/lib/utils/positions/getYType.ts
+ // src/lib/utils/positions/getYType.ts
  function getYType(item) {
  	if (!item) return null;
-@@ -83,29 +140,29 @@ const createRelativePosition = (type, item) => {
+@@ -78,29 +134,29 @@ const createRelativePosition = (type, item) => {
  /** Converts a ProseMirror position to a Yjs relative position. */
  const absolutePositionToRelativePosition = (pos, type, mapping) => {
  	if (pos === 0) return yjs.createRelativePositionFromTypeIndex(type, 0, -1);
@@ -103,7 +102,7 @@ index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c
  				else {
  					var _n$_item;
  					if (pos === 0) {
-@@ -117,10 +174,10 @@ const absolutePositionToRelativePosition = (pos, type, mapping) => {
+@@ -112,10 +168,10 @@ const absolutePositionToRelativePosition = (pos, type, mapping) => {
  						n = getYParent(n._item);
  						if (n === null) throw lib0_error.unexpectedCase();
  						pos--;
@@ -116,26 +115,35 @@ index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c
  					}
  				}
  			}
-@@ -167,6 +224,8 @@ function getYTypeSize(type, mapping) {
- //#endregion
- //#region src/lib/utils/positions/getParentOffset.ts
+@@ -159,6 +215,8 @@ function getYTypeSize(type, mapping) {
+ }
+ // src/lib/utils/positions/getParentOffset.ts
  function getParentOffset(parent, type, mapping) {
 +	const shown = orderedChildren(parent);
 +	if (shown !== null && shown.includes(type)) return shownOffset(shown, type, mapping);
  	let offset = 0;
  	let item = parent._first;
  	while (item !== null) {
-@@ -185,6 +244,8 @@ function getParentOffset(parent, type, mapping) {
- //#endregion
- //#region src/lib/utils/positions/getYContentOffset.ts
+@@ -176,6 +234,8 @@ function getParentOffset(parent, type, mapping) {
+ }
+ // src/lib/utils/positions/getYContentOffset.ts
  function getYContentOffset(type, index, mapping) {
 +	const shown = orderedChildren(type);
 +	if (shown !== null) return shownOffset(shown, index < type._length ? type.get(index) : null, mapping);
  	let offset = 0;
  	let childIndex = 0;
  	let item = type._first;
-@@ -777,7 +838,7 @@ const mergeNextYText = (text) => {
- //#region src/lib/utils/conversion/createNodeFromYElement.ts
+@@ -631,7 +691,7 @@ const getRangeItems = ({ ranges }, binding) => {
+ 		const start = $pos.start(depth - 1);
+ 		let children = childrenByStart.get(start);
+ 		if (!children) {
+-			children = getBlock($pos, depth - 1).toArray().filter((child) => child instanceof yjs.XmlFragment);
++			children = shownChildren(getBlock($pos, depth - 1)).filter((child) => child instanceof yjs.XmlFragment);
+ 			childrenByStart.set(start, children);
+ 		}
+ 		return children[getElementIndex($pos, depth - 1)];
+@@ -886,7 +946,7 @@ const mergeNextYText = (text) => {
+ // src/lib/utils/conversion/createNodeFromYElement.ts
  const isAbsentFromSnapshots = (type, snapshot, prevSnapshot) => snapshot !== void 0 && prevSnapshot !== void 0 && type._item !== null && !isVisible(type._item, snapshot) && !isVisible(type._item, prevSnapshot);
  const getSnapshotChildren = (el, snapshot, prevSnapshot, contentSnapshot) => {
 -	if (snapshot === void 0 || prevSnapshot === void 0) return el.toArray();
@@ -143,7 +151,7 @@ index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c
  	if (contentSnapshot !== snapshot) return contentSnapshot === void 0 ? el.toArray() : yjs.typeListToArraySnapshot(el, contentSnapshot);
  	return yjs.typeListToArraySnapshot(el, new yjs.Snapshot(prevSnapshot.ds, snapshot.sv));
  };
-@@ -820,7 +881,7 @@ const createNodeFromYElement = (el, schema, meta, snapshot, prevSnapshot, comput
+@@ -930,7 +990,7 @@ const createNodeFromYElement = (el, schema, meta, snapshot, prevSnapshot, comput
  	};
  	getSnapshotChildren(el, snapshot, prevSnapshot, contentSnapshot).forEach(createChildren);
  	try {
@@ -152,17 +160,26 @@ index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c
  		const ychange = snapshot ? getYChange(el, snapshot, prevSnapshot, computeYChange) : void 0;
  		if (ychange !== void 0) attrs.ychange = ychange;
  		let node = schema.node(el.nodeName, attrs, children);
-@@ -946,7 +1007,7 @@ const matchNodeName = (yElement, pNode) => !(pNode instanceof Array) && yElement
- const equalYTypePNode = (ytype, pnode, mapping) => {
+@@ -1079,7 +1139,7 @@ const mappedIdentity = (mapped, pcontent) => mapped === pcontent || mapped insta
+ const matchNodeName = (yElement, pNode) => !(pNode instanceof Array) && yElement.nodeName === pNode.type.name;
+ // src/lib/utils/reconciliation/equalYTypePNode.ts
+ const equalYElementAttrs = (element, node, allowMissingDefaults) => {
+-	const stored = element.getAttributes();
++	const stored = shownAttributes(element);
+ 	if (allowMissingDefaults) {
+ 		var _node$type$spec$attrs;
+ 		for (const [key, spec] of Object.entries((_node$type$spec$attrs = node.type.spec.attrs) !== null && _node$type$spec$attrs !== void 0 ? _node$type$spec$attrs : {})) if (spec.default != null && (0, lib0_object.hasProperty)(spec, "default") && !(0, lib0_object.hasProperty)(stored, key)) stored[key] = spec.default;
+@@ -1089,7 +1149,7 @@ const equalYElementAttrs = (element, node, allowMissingDefaults) => {
+ const equalYTypePNode = (ytype, pnode, mapping, options) => {
  	if (ytype instanceof yjs.XmlElement && !(pnode instanceof Array) && matchNodeName(ytype, pnode)) {
  		const normalizedContent = normalizePNodeContent(pnode);
--		return ytype._length === normalizedContent.length && equalAttrs(ytype.getAttributes(), pnode.attrs) && ytype.toArray().every((ychild, index) => mappedIdentity(mapping === null || mapping === void 0 ? void 0 : mapping.get(ychild), normalizedContent[index]) || equalYTypePNode(ychild, normalizedContent[index], mapping));
-+		return ytype._length === normalizedContent.length && equalAttrs(shownAttributes(ytype), pnode.attrs) && shownChildren(ytype).every((ychild, index) => mappedIdentity(mapping === null || mapping === void 0 ? void 0 : mapping.get(ychild), normalizedContent[index]) || equalYTypePNode(ychild, normalizedContent[index], mapping));
+-		return ytype._length === normalizedContent.length && equalYElementAttrs(ytype, pnode, options === null || options === void 0 ? void 0 : options.allowMissingDefaults) && ytype.toArray().every((ychild, index) => mappedIdentity(mapping === null || mapping === void 0 ? void 0 : mapping.get(ychild), normalizedContent[index]) || equalYTypePNode(ychild, normalizedContent[index], mapping, options));
++		return ytype._length === normalizedContent.length && equalYElementAttrs(ytype, pnode, options === null || options === void 0 ? void 0 : options.allowMissingDefaults) && shownChildren(ytype).every((ychild, index) => mappedIdentity(mapping === null || mapping === void 0 ? void 0 : mapping.get(ychild), normalizedContent[index]) || equalYTypePNode(ychild, normalizedContent[index], mapping, options));
  	}
- 	return ytype instanceof yjs.XmlText && pnode instanceof Array && equalYTextPText(ytype, pnode);
+ 	return ytype instanceof yjs.XmlText && pnode instanceof Array && equalYTextPText(ytype, pnode, options === null || options === void 0 ? void 0 : options.allowMissingDefaults);
  };
-@@ -1042,8 +1103,8 @@ const updateMatchingYChild = (y, yChild, pChild, meta, updateFragment) => {
- //#region src/lib/utils/reconciliation/deleteYChildren.ts
+@@ -1180,8 +1240,8 @@ const updateMatchingYChild = (y, yChild, pChild, meta, updateFragment) => {
+ // src/lib/utils/reconciliation/deleteYChildren.ts
  const deleteYChildren = (yDomFragment, index, length, meta) => {
  	if (length > 0) {
 -		yDomFragment.slice(index, index + length).forEach((type) => deleteMapping(meta.mapping, type));
@@ -171,8 +188,8 @@ index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c
 +		deleteShown(yDomFragment, index, length);
  	}
  };
- //#endregion
-@@ -1052,7 +1113,7 @@ const insertPChildren = (yDomFragment, index, pChildren, start, end, meta) => {
+ // src/lib/utils/reconciliation/insertPChildren.ts
+@@ -1189,7 +1249,7 @@ const insertPChildren = (yDomFragment, index, pChildren, start, end, meta) => {
  	if (start < end) {
  		const children = [];
  		for (let childIndex = start; childIndex < end; childIndex++) children.push(createTypeFromTextOrElementNode(pChildren[childIndex], meta));
@@ -180,27 +197,27 @@ index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c
 +		insertShown(yDomFragment, index, children);
  	}
  };
- //#endregion
-@@ -1093,7 +1154,7 @@ const reconcileMappedChildren = (y, yDomFragment, pChildren, yChildren, meta, up
- //#endregion
- //#region src/lib/utils/reconciliation/computeChildEqualityFactor.ts
+ // src/lib/utils/reconciliation/reconcileUnanchoredChildren.ts
+@@ -1227,7 +1287,7 @@ const reconcileMappedChildren = (y, yDomFragment, pChildren, yChildren, meta, up
+ };
+ // src/lib/utils/reconciliation/computeChildEqualityFactor.ts
  const computeChildEqualityFactor = (ytype, pnode, meta) => {
 -	const yChildren = ytype.toArray();
 +	const yChildren = shownChildren(ytype);
  	const pChildren = normalizePNodeContent(pnode);
  	const pChildCnt = pChildren.length;
  	const yChildCnt = yChildren.length;
-@@ -1125,7 +1186,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
- 	if (yDomFragment instanceof yjs.XmlElement && yDomFragment.nodeName !== pNode.type.name) throw new Error("node name mismatch!");
- 	meta.mapping.set(yDomFragment, pNode);
- 	if (yDomFragment instanceof yjs.XmlElement) {
--		const yDomAttrs = yDomFragment.getAttributes();
-+		const yDomAttrs = shownAttributes(yDomFragment);
- 		const pAttrs = pNode.attrs;
- 		for (const key in pAttrs) {
- 			if (pAttrs[key] === null) {
-@@ -1138,7 +1199,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
- 	}
+@@ -1254,7 +1314,7 @@ const computeChildEqualityFactor = (ytype, pnode, meta) => {
+ };
+ // src/lib/utils/reconciliation/updateYElementAttributes.ts
+ const updateYElementAttributes = (element, node, mapped) => {
+-	const previous = element.getAttributes();
++	const previous = shownAttributes(element);
+ 	const { attrs } = node;
+ 	for (const key in attrs) {
+ 		var _node$type$spec$attrs;
+@@ -1279,7 +1339,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+ 	if (yDomFragment instanceof yjs.XmlElement) updateYElementAttributes(yDomFragment, pNode, Array.isArray(mapped) ? void 0 : mapped);
  	const pChildren = normalizePNodeContent(pNode);
  	const pChildCnt = pChildren.length;
 -	const yChildren = yDomFragment.toArray();
@@ -208,7 +225,7 @@ index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c
  	const yChildCnt = yChildren.length;
  	const minCnt = lib0_math.min(pChildCnt, yChildCnt);
  	let reconciled = false;
-@@ -1193,9 +1254,9 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1334,9 +1394,9 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
  				right += 1;
  				continue;
  			}
@@ -221,7 +238,7 @@ index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c
  			left += 1;
  		}
  		const yDelLen = yChildCnt - left - right;
-@@ -1203,13 +1264,14 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1344,13 +1404,14 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
  			deleteMapping(meta.mapping, yChildren[0]);
  			yChildren[0].delete(0, yChildren[0].length);
  		} else if (yDelLen > 0) {
@@ -238,8 +255,17 @@ index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c
 +		insertShown(yDomFragment, left, childrenToInsert);
  	}, ySyncPluginKey);
  };
- //#endregion
-@@ -1460,6 +1522,8 @@ var ProsemirrorBinding = class {
+ // src/lib/utils/reconciliation/preservePrependedTextblock.ts
+@@ -1425,7 +1486,7 @@ const planInsertions = (root, before, after, meta) => {
+ 	const plans = [];
+ 	for (let depth = 0; depth < before.depth; depth += 1) {
+ 		const previous = before.node(depth);
+-		const children = parent.toArray();
++		const children = shownChildren(parent);
+ 		if (children.length !== previous.childCount || children.some((child, index) => meta.mapping.get(child) !== previous.child(index))) return;
+ 		const oldIndex = before.index(depth);
+ 		const newIndex = after.index(depth);
+@@ -1735,6 +1796,8 @@ var ProsemirrorBinding = class {
  			});
  			transaction.changed.forEach(delType);
  			transaction.changedParentTypes.forEach(delType);
@@ -248,7 +274,7 @@ index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c
  			let tr = replaceChangedChildren(this._tr, this.createDocumentContent());
  			newError = this.updateInvalidContentError();
  			if (this._invalidContentError === null) restoreRelativeSelection(tr, selection, this, oldDoc);
-@@ -1749,9 +1813,9 @@ function yXmlFragmentToProsemirrorJSON(xmlFragment) {
+@@ -2027,9 +2090,9 @@ function yXmlFragmentToProsemirrorJSON(xmlFragment) {
  		});
  		else if (item instanceof yjs.XmlElement) {
  			response = { type: item.nodeName };
@@ -261,14 +287,14 @@ index c0c4c65b0e1f3a6b4e44e021ccbd81bce0f9ab7d..46f4374b01ed24405f620d825d6b197c
  		} else lib0_error.unexpectedCase();
  		return response;
 diff --git a/dist/index.js b/dist/index.js
-index 186b363b7d87eb2e935882ca3b72919378df1041..543e69c0867c3fd660f55326cdf05e17bbb07d38 100644
+index d16fd4cd6e9517fab63faccf21788640bf840ca9..1564531e492fb093e52cd3b2a1c940815911895d 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -19,6 +19,63 @@ import * as sha256 from "lib0/hash/sha256";
+@@ -19,6 +19,62 @@ import * as sha256 from "lib0/hash/sha256";
  import * as buf from "lib0/buffer";
- import * as object from "lib0/object";
+ import { hasProperty } from "lib0/object";
  import { simpleDiff } from "lib0/diff";
-+//#region diderot: child order
++// diderot: child order
 +// Docmost 0.98.1 can show a table row's cells and the footnotes in another order than their Yjs children. The engine
 +// puts that order on the Y.Doc (its src/order.ts); where the binding reads, compares, writes or counts children and
 +// attributes, the helpers here go by it. A document without one takes y-tiptap's own paths, unchanged.
@@ -324,11 +350,10 @@ index 186b363b7d87eb2e935882ca3b72919378df1041..543e69c0867c3fd660f55326cdf05e17
 +	}
 +	return offset;
 +};
-+//#endregion
- //#region src/lib/utils/positions/getYType.ts
+ // src/lib/utils/positions/getYType.ts
  function getYType(item) {
  	if (!item) return null;
-@@ -50,29 +107,29 @@ const createRelativePosition = (type, item) => {
+@@ -47,29 +103,29 @@ const createRelativePosition = (type, item) => {
  /** Converts a ProseMirror position to a Yjs relative position. */
  const absolutePositionToRelativePosition = (pos, type, mapping) => {
  	if (pos === 0) return Y.createRelativePositionFromTypeIndex(type, 0, -1);
@@ -365,7 +390,7 @@ index 186b363b7d87eb2e935882ca3b72919378df1041..543e69c0867c3fd660f55326cdf05e17
  				else {
  					var _n$_item;
  					if (pos === 0) {
-@@ -84,10 +141,10 @@ const absolutePositionToRelativePosition = (pos, type, mapping) => {
+@@ -81,10 +137,10 @@ const absolutePositionToRelativePosition = (pos, type, mapping) => {
  						n = getYParent(n._item);
  						if (n === null) throw error.unexpectedCase();
  						pos--;
@@ -378,26 +403,35 @@ index 186b363b7d87eb2e935882ca3b72919378df1041..543e69c0867c3fd660f55326cdf05e17
  					}
  				}
  			}
-@@ -134,6 +191,8 @@ function getYTypeSize(type, mapping) {
- //#endregion
- //#region src/lib/utils/positions/getParentOffset.ts
+@@ -128,6 +184,8 @@ function getYTypeSize(type, mapping) {
+ }
+ // src/lib/utils/positions/getParentOffset.ts
  function getParentOffset(parent, type, mapping) {
 +	const shown = orderedChildren(parent);
 +	if (shown !== null && shown.includes(type)) return shownOffset(shown, type, mapping);
  	let offset = 0;
  	let item = parent._first;
  	while (item !== null) {
-@@ -152,6 +211,8 @@ function getParentOffset(parent, type, mapping) {
- //#endregion
- //#region src/lib/utils/positions/getYContentOffset.ts
+@@ -145,6 +203,8 @@ function getParentOffset(parent, type, mapping) {
+ }
+ // src/lib/utils/positions/getYContentOffset.ts
  function getYContentOffset(type, index, mapping) {
 +	const shown = orderedChildren(type);
 +	if (shown !== null) return shownOffset(shown, index < type._length ? type.get(index) : null, mapping);
  	let offset = 0;
  	let childIndex = 0;
  	let item = type._first;
-@@ -744,7 +805,7 @@ const mergeNextYText = (text) => {
- //#region src/lib/utils/conversion/createNodeFromYElement.ts
+@@ -600,7 +660,7 @@ const getRangeItems = ({ ranges }, binding) => {
+ 		const start = $pos.start(depth - 1);
+ 		let children = childrenByStart.get(start);
+ 		if (!children) {
+-			children = getBlock($pos, depth - 1).toArray().filter((child) => child instanceof Y.XmlFragment);
++			children = shownChildren(getBlock($pos, depth - 1)).filter((child) => child instanceof Y.XmlFragment);
+ 			childrenByStart.set(start, children);
+ 		}
+ 		return children[getElementIndex($pos, depth - 1)];
+@@ -855,7 +915,7 @@ const mergeNextYText = (text) => {
+ // src/lib/utils/conversion/createNodeFromYElement.ts
  const isAbsentFromSnapshots = (type, snapshot, prevSnapshot) => snapshot !== void 0 && prevSnapshot !== void 0 && type._item !== null && !isVisible(type._item, snapshot) && !isVisible(type._item, prevSnapshot);
  const getSnapshotChildren = (el, snapshot, prevSnapshot, contentSnapshot) => {
 -	if (snapshot === void 0 || prevSnapshot === void 0) return el.toArray();
@@ -405,7 +439,7 @@ index 186b363b7d87eb2e935882ca3b72919378df1041..543e69c0867c3fd660f55326cdf05e17
  	if (contentSnapshot !== snapshot) return contentSnapshot === void 0 ? el.toArray() : Y.typeListToArraySnapshot(el, contentSnapshot);
  	return Y.typeListToArraySnapshot(el, new Y.Snapshot(prevSnapshot.ds, snapshot.sv));
  };
-@@ -787,7 +848,7 @@ const createNodeFromYElement = (el, schema, meta, snapshot, prevSnapshot, comput
+@@ -899,7 +959,7 @@ const createNodeFromYElement = (el, schema, meta, snapshot, prevSnapshot, comput
  	};
  	getSnapshotChildren(el, snapshot, prevSnapshot, contentSnapshot).forEach(createChildren);
  	try {
@@ -414,17 +448,26 @@ index 186b363b7d87eb2e935882ca3b72919378df1041..543e69c0867c3fd660f55326cdf05e17
  		const ychange = snapshot ? getYChange(el, snapshot, prevSnapshot, computeYChange) : void 0;
  		if (ychange !== void 0) attrs.ychange = ychange;
  		let node = schema.node(el.nodeName, attrs, children);
-@@ -913,7 +974,7 @@ const matchNodeName = (yElement, pNode) => !(pNode instanceof Array) && yElement
- const equalYTypePNode = (ytype, pnode, mapping) => {
+@@ -1048,7 +1108,7 @@ const mappedIdentity = (mapped, pcontent) => mapped === pcontent || mapped insta
+ const matchNodeName = (yElement, pNode) => !(pNode instanceof Array) && yElement.nodeName === pNode.type.name;
+ // src/lib/utils/reconciliation/equalYTypePNode.ts
+ const equalYElementAttrs = (element, node, allowMissingDefaults) => {
+-	const stored = element.getAttributes();
++	const stored = shownAttributes(element);
+ 	if (allowMissingDefaults) {
+ 		var _node$type$spec$attrs;
+ 		for (const [key, spec] of Object.entries((_node$type$spec$attrs = node.type.spec.attrs) !== null && _node$type$spec$attrs !== void 0 ? _node$type$spec$attrs : {})) if (spec.default != null && hasProperty(spec, "default") && !hasProperty(stored, key)) stored[key] = spec.default;
+@@ -1058,7 +1118,7 @@ const equalYElementAttrs = (element, node, allowMissingDefaults) => {
+ const equalYTypePNode = (ytype, pnode, mapping, options) => {
  	if (ytype instanceof Y.XmlElement && !(pnode instanceof Array) && matchNodeName(ytype, pnode)) {
  		const normalizedContent = normalizePNodeContent(pnode);
--		return ytype._length === normalizedContent.length && equalAttrs(ytype.getAttributes(), pnode.attrs) && ytype.toArray().every((ychild, index) => mappedIdentity(mapping === null || mapping === void 0 ? void 0 : mapping.get(ychild), normalizedContent[index]) || equalYTypePNode(ychild, normalizedContent[index], mapping));
-+		return ytype._length === normalizedContent.length && equalAttrs(shownAttributes(ytype), pnode.attrs) && shownChildren(ytype).every((ychild, index) => mappedIdentity(mapping === null || mapping === void 0 ? void 0 : mapping.get(ychild), normalizedContent[index]) || equalYTypePNode(ychild, normalizedContent[index], mapping));
+-		return ytype._length === normalizedContent.length && equalYElementAttrs(ytype, pnode, options === null || options === void 0 ? void 0 : options.allowMissingDefaults) && ytype.toArray().every((ychild, index) => mappedIdentity(mapping === null || mapping === void 0 ? void 0 : mapping.get(ychild), normalizedContent[index]) || equalYTypePNode(ychild, normalizedContent[index], mapping, options));
++		return ytype._length === normalizedContent.length && equalYElementAttrs(ytype, pnode, options === null || options === void 0 ? void 0 : options.allowMissingDefaults) && shownChildren(ytype).every((ychild, index) => mappedIdentity(mapping === null || mapping === void 0 ? void 0 : mapping.get(ychild), normalizedContent[index]) || equalYTypePNode(ychild, normalizedContent[index], mapping, options));
  	}
- 	return ytype instanceof Y.XmlText && pnode instanceof Array && equalYTextPText(ytype, pnode);
+ 	return ytype instanceof Y.XmlText && pnode instanceof Array && equalYTextPText(ytype, pnode, options === null || options === void 0 ? void 0 : options.allowMissingDefaults);
  };
-@@ -1009,8 +1070,8 @@ const updateMatchingYChild = (y, yChild, pChild, meta, updateFragment) => {
- //#region src/lib/utils/reconciliation/deleteYChildren.ts
+@@ -1149,8 +1209,8 @@ const updateMatchingYChild = (y, yChild, pChild, meta, updateFragment) => {
+ // src/lib/utils/reconciliation/deleteYChildren.ts
  const deleteYChildren = (yDomFragment, index, length, meta) => {
  	if (length > 0) {
 -		yDomFragment.slice(index, index + length).forEach((type) => deleteMapping(meta.mapping, type));
@@ -433,8 +476,8 @@ index 186b363b7d87eb2e935882ca3b72919378df1041..543e69c0867c3fd660f55326cdf05e17
 +		deleteShown(yDomFragment, index, length);
  	}
  };
- //#endregion
-@@ -1019,7 +1080,7 @@ const insertPChildren = (yDomFragment, index, pChildren, start, end, meta) => {
+ // src/lib/utils/reconciliation/insertPChildren.ts
+@@ -1158,7 +1218,7 @@ const insertPChildren = (yDomFragment, index, pChildren, start, end, meta) => {
  	if (start < end) {
  		const children = [];
  		for (let childIndex = start; childIndex < end; childIndex++) children.push(createTypeFromTextOrElementNode(pChildren[childIndex], meta));
@@ -442,27 +485,27 @@ index 186b363b7d87eb2e935882ca3b72919378df1041..543e69c0867c3fd660f55326cdf05e17
 +		insertShown(yDomFragment, index, children);
  	}
  };
- //#endregion
-@@ -1060,7 +1121,7 @@ const reconcileMappedChildren = (y, yDomFragment, pChildren, yChildren, meta, up
- //#endregion
- //#region src/lib/utils/reconciliation/computeChildEqualityFactor.ts
+ // src/lib/utils/reconciliation/reconcileUnanchoredChildren.ts
+@@ -1196,7 +1256,7 @@ const reconcileMappedChildren = (y, yDomFragment, pChildren, yChildren, meta, up
+ };
+ // src/lib/utils/reconciliation/computeChildEqualityFactor.ts
  const computeChildEqualityFactor = (ytype, pnode, meta) => {
 -	const yChildren = ytype.toArray();
 +	const yChildren = shownChildren(ytype);
  	const pChildren = normalizePNodeContent(pnode);
  	const pChildCnt = pChildren.length;
  	const yChildCnt = yChildren.length;
-@@ -1092,7 +1153,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
- 	if (yDomFragment instanceof Y.XmlElement && yDomFragment.nodeName !== pNode.type.name) throw new Error("node name mismatch!");
- 	meta.mapping.set(yDomFragment, pNode);
- 	if (yDomFragment instanceof Y.XmlElement) {
--		const yDomAttrs = yDomFragment.getAttributes();
-+		const yDomAttrs = shownAttributes(yDomFragment);
- 		const pAttrs = pNode.attrs;
- 		for (const key in pAttrs) {
- 			if (pAttrs[key] === null) {
-@@ -1105,7 +1166,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
- 	}
+@@ -1223,7 +1283,7 @@ const computeChildEqualityFactor = (ytype, pnode, meta) => {
+ };
+ // src/lib/utils/reconciliation/updateYElementAttributes.ts
+ const updateYElementAttributes = (element, node, mapped) => {
+-	const previous = element.getAttributes();
++	const previous = shownAttributes(element);
+ 	const { attrs } = node;
+ 	for (const key in attrs) {
+ 		var _node$type$spec$attrs;
+@@ -1248,7 +1308,7 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+ 	if (yDomFragment instanceof Y.XmlElement) updateYElementAttributes(yDomFragment, pNode, Array.isArray(mapped) ? void 0 : mapped);
  	const pChildren = normalizePNodeContent(pNode);
  	const pChildCnt = pChildren.length;
 -	const yChildren = yDomFragment.toArray();
@@ -470,7 +513,7 @@ index 186b363b7d87eb2e935882ca3b72919378df1041..543e69c0867c3fd660f55326cdf05e17
  	const yChildCnt = yChildren.length;
  	const minCnt = math.min(pChildCnt, yChildCnt);
  	let reconciled = false;
-@@ -1160,9 +1221,9 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1303,9 +1363,9 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
  				right += 1;
  				continue;
  			}
@@ -483,7 +526,7 @@ index 186b363b7d87eb2e935882ca3b72919378df1041..543e69c0867c3fd660f55326cdf05e17
  			left += 1;
  		}
  		const yDelLen = yChildCnt - left - right;
-@@ -1170,13 +1231,14 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
+@@ -1313,13 +1373,14 @@ const updateYFragment = (y, yDomFragment, pNode, meta) => {
  			deleteMapping(meta.mapping, yChildren[0]);
  			yChildren[0].delete(0, yChildren[0].length);
  		} else if (yDelLen > 0) {
@@ -500,8 +543,17 @@ index 186b363b7d87eb2e935882ca3b72919378df1041..543e69c0867c3fd660f55326cdf05e17
 +		insertShown(yDomFragment, left, childrenToInsert);
  	}, ySyncPluginKey);
  };
- //#endregion
-@@ -1427,6 +1489,8 @@ var ProsemirrorBinding = class {
+ // src/lib/utils/reconciliation/preservePrependedTextblock.ts
+@@ -1394,7 +1455,7 @@ const planInsertions = (root, before, after, meta) => {
+ 	const plans = [];
+ 	for (let depth = 0; depth < before.depth; depth += 1) {
+ 		const previous = before.node(depth);
+-		const children = parent.toArray();
++		const children = shownChildren(parent);
+ 		if (children.length !== previous.childCount || children.some((child, index) => meta.mapping.get(child) !== previous.child(index))) return;
+ 		const oldIndex = before.index(depth);
+ 		const newIndex = after.index(depth);
+@@ -1704,6 +1765,8 @@ var ProsemirrorBinding = class {
  			});
  			transaction.changed.forEach(delType);
  			transaction.changedParentTypes.forEach(delType);
@@ -510,7 +562,7 @@ index 186b363b7d87eb2e935882ca3b72919378df1041..543e69c0867c3fd660f55326cdf05e17
  			let tr = replaceChangedChildren(this._tr, this.createDocumentContent());
  			newError = this.updateInvalidContentError();
  			if (this._invalidContentError === null) restoreRelativeSelection(tr, selection, this, oldDoc);
-@@ -1716,9 +1780,9 @@ function yXmlFragmentToProsemirrorJSON(xmlFragment) {
+@@ -1996,9 +2059,9 @@ function yXmlFragmentToProsemirrorJSON(xmlFragment) {
  		});
  		else if (item instanceof Y.XmlElement) {
  			response = { type: item.nodeName };

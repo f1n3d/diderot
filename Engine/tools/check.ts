@@ -42,6 +42,14 @@ function compare(label: string, want: unknown, have: unknown, key?: (entry: any)
 }
 
 const schema = expected("schema");
+// Left out on purpose (FORMAT.md), Docmost's checks that are functions: TipTap's of a cell's `colwidth`, as older web
+// editors store lists it refuses and pages with those have to open, and those of "Recently updated", which the engine only
+// keeps.
+for (const { name, attrs } of schema.nodes as { name: string; attrs: Record<string, { validate?: string }> }[]) {
+  for (const [attribute, spec] of Object.entries(attrs)) {
+    if (spec.validate === "(function)" && (attribute === "colwidth" || name === "recentlyUpdated")) delete spec.validate;
+  }
+}
 const ownSchema = describeSchema(schemaExtensions);
 compare("schema", { topNode: schema.topNode, nodeOrder: (schema.nodes as any[]).map((node) => node.name), markOrder: (schema.marks as any[]).map((mark) => mark.name) },
   { topNode: ownSchema.topNode, nodeOrder: ownSchema.nodes.map((node) => node.name), markOrder: ownSchema.marks.map((mark) => mark.name) });
@@ -58,11 +66,12 @@ const withoutLeftOut = (results: object) => Object.fromEntries(Object.entries(re
 compare("scenario", withoutLeftOut(behaviors.results as object), withoutLeftOut(runScenarios(schemaExtensions)));
 
 // Bound to a page, the engine makes the automatic changes of the server's version (`pageExtensions`): 0.98.1's web editor
-// writes no paragraph at the end there, and up to 0.98.0 diagrams got no ids. The schema stays the same.
-for (const docmost0981 of [false, true]) {
-  const extensions = pageExtensions(docmost0981);
+// writes no paragraph at the end there, and up to 0.98.0 diagrams got no ids. The schema stays the same. Only 0.99's cuts
+// back a cell wider than its table (the scenarios above, table-check).
+for (const [docmost0981, docmost099] of [[false, false], [true, false], [true, true]]) {
+  const extensions = pageExtensions(docmost0981, docmost099);
   const idTypes = (extensions.find((extension) => extension.name === "uniqueID")?.options as { types?: string[] } | undefined)?.types;
-  compare(`page extensions (0.98.1: ${docmost0981})`,
+  compare(`page extensions (0.98.1: ${docmost0981}, 0.99: ${docmost099})`,
     { trailingParagraph: !docmost0981, idTypes: docmost0981 ? ["heading", "paragraph", "transclusionSource", "sectionAnchor", "drawio", "excalidraw"] : ["heading", "paragraph", "transclusionSource"], schema: true },
     { trailingParagraph: extensions.some((extension) => extension.name === "trailingNode"), idTypes,
       schema: JSON.stringify(describeSchema(extensions)) === JSON.stringify(ownSchema) });

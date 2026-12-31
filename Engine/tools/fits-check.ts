@@ -19,14 +19,15 @@ const paragraph = (id: string, text = ""): JSONContent => ({ type: "paragraph", 
 const page = (...content: JSONContent[]) => PMNode.fromJSON(schema, { type: "doc", content });
 /** The types of the menus' blocks, each as the empty block of that type the app asks about. */
 const blocks = ["paragraph", "heading", "table", "horizontalRule", "pageBreak", "base", "tabs", "columns", "callout",
-  "image", "transclusionSource", "transclusionReference", "integrationCard", "footnotes"];
+  "image", "transclusionSource", "transclusionReference", "integrationCard", "htmlBlock", "cloudFile", "cloudFolder", "footnotes"];
 /** The types of `blocks` that fit at `place`. */
 const fitting = (doc: PMNode, place: Place) =>
   blocks.filter((type) => fits(doc, place, [schema.nodes[type].create()]));
 
-// A synced block holds no page breaks, databases, tabs, cards or other synced blocks (its content in FORMAT.md).
+// A synced block holds no page breaks, databases, tabs, cards, cloud files or other synced blocks (its content in
+// FORMAT.md); HTML blocks from 0.99.
 const synced = page({ type: "transclusionSource", content: [paragraph("s", "Synced")] });
-const inSynced = ["paragraph", "heading", "table", "horizontalRule", "columns", "callout", "image"];
+const inSynced = ["paragraph", "heading", "table", "horizontalRule", "columns", "callout", "image", "htmlBlock"];
 expect("in a synced block", inSynced, fitting(synced, { target: { id: "s" }, position: "after" }));
 expect("in place of a synced block's line", inSynced, fitting(synced, { target: { id: "s" }, position: "replace" }));
 // At the top level, after it, anything; the footnotes too, as the page has none yet.
@@ -41,7 +42,7 @@ const listPage = page({ type: "bulletList", content: [{ type: "listItem", conten
 expect("in place of an item's first line", ["paragraph"], fitting(listPage, { target: { id: "i" }, position: "replace" }));
 expect("before an item's first line", ["paragraph"], fitting(listPage, { target: { id: "i" }, position: "before" }));
 expect("after an item's first line", ["paragraph", "heading", "table", "horizontalRule", "pageBreak", "base", "tabs", "columns",
-  "callout", "image", "transclusionSource", "transclusionReference", "integrationCard"],
+  "callout", "image", "transclusionSource", "transclusionReference", "integrationCard", "htmlBlock", "cloudFile", "cloudFolder"],
   fitting(listPage, { target: { id: "i" }, position: "after" }));
 
 // A card or an inline database in place of a paragraph, with the text before it as a paragraph of its own.

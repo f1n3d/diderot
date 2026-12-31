@@ -152,18 +152,18 @@ import XCTest
         XCTAssertTrue(shown.appears(within: 3), "The line's text vanished after editing ended")
     }
 
-    /// A server newer than the app's editor (Docmost 0.99 via the debug override): the page opens read-only with a
+    /// A server newer than the app's editor (Docmost 99 via the debug override): the page opens read-only with a
     /// notice, and tapping its text starts no editing. Until the app knew 0.98 (November 21, 2026) the test faked 0.98.
     func test58_NewerServerOpensPagesReadOnly() {
         var extra = environment.filter { ["DOCMOST_DEBUG_PAGE", "DOCMOST_DEBUG_SPACE"].contains($0.key) }
-        extra["DOCMOST_DEBUG_SERVER_VERSION"] = "0.99.0"
+        extra["DOCMOST_DEBUG_SERVER_VERSION"] = "99.0.0"
         let app = launchApp(extraEnvironment: extra)
         let pill = element(app, "page-status")
         XCTAssertTrue(pill.appears(within: 40), "Page didn't load")
         XCTAssertTrue(["Read only", "Nur lesen"].contains(pill.label), "Status is “\(pill.label)”")
-        let notice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Docmost 0.99.0")).firstMatch
+        let notice = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Docmost 99.0.0")).firstMatch
         XCTAssertTrue(notice.exists, "No notice about the server version")
-        XCTAssertTrue(notice.label.contains("0.98.2"), "The notice doesn't say up to which version the app supports: “\(notice.label)”")
+        XCTAssertTrue(notice.label.contains("0.99.0"), "The notice doesn't say up to which version the app supports: “\(notice.label)”")
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Erster Absatz")).firstMatch.tap()
         XCTAssertFalse(app.buttons["format-bold"].appears(within: 3), "Editing started on a newer server")
         snapshot(app, "58-newer-server")

@@ -788,6 +788,46 @@ import XCTest
         waitForSync(app)
     }
 
+    /// Docmost 0.99's blocks on a page of a 0.99 server, which the app edits: HTML shows as a card whose menu opens the
+    /// web editor and has no "Duplicate"; a file from Box and a folder in Dropbox show as links with the menu of the
+    /// SharePoint ones. The file is deleted, the folder duplicated, and text typed above. The script checks that every
+    /// block left keeps its attributes, those the app doesn't show too.
+    func test143_BlocksOfDocmost099() throws {
+        let page = environment["DOCMOST_UITEST_DOCMOST099_PAGE"] ?? ""
+        try XCTSkipIf(page.isEmpty, "Needs a server with Docmost 0.99 (PORT=3005 Tools/run-uitests.sh)")
+        let app = launchScriptPage(page)
+        let html = element(app, "html-block")
+        XCTAssertTrue(html.appears(within: 20), "The HTML block shows no card")
+        snapshot(app, "143-blocks")
+        let editor = edit(app, blockContaining: "Über den Blöcken")
+        editor.typeText(stamp)
+
+        html.tap()
+        XCTAssertTrue(element(app, "html-block-menu").appears(within: 5), "A tap on the HTML block shows no menu")
+        XCTAssertTrue(app.buttons["html-block-edit"].exists, "The HTML block's menu has no “Edit in Web Editor”")
+        XCTAssertFalse(app.buttons["html-block-duplicate"].exists, "The HTML block's menu has “Duplicate”")
+        snapshot(app, "143-html-menu")
+
+        // Before the folder: a block's menu lies over the block above it.
+        let file = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Datei\(stamp)")).firstMatch
+        XCTAssertTrue(scrollTo(file, in: app), "The Box file isn't on the page")
+        file.tap()
+        let removeFile = app.buttons["cloud-file-delete"]
+        XCTAssertTrue(removeFile.appears(within: 5), "A tap on the Box file shows no menu with “Delete”")
+        removeFile.tap()
+        XCTAssertTrue(file.goes(within: 5), "“Delete” leaves the Box file")
+
+        let folders = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Ordner\(stamp)"))
+        XCTAssertTrue(scrollTo(folders.firstMatch, in: app), "The Dropbox folder isn't on the page")
+        folders.firstMatch.tap()
+        XCTAssertTrue(element(app, "cloud-folder-menu").appears(within: 5), "A tap on the Dropbox folder shows no menu")
+        XCTAssertTrue(app.buttons["cloud-folder-open"].exists, "The Dropbox folder's menu has no “Open”")
+        app.buttons["cloud-folder-duplicate"].tap()
+        let twoFolders = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: folders)
+        XCTAssertEqual(XCTWaiter().wait(for: [twoFolders], timeout: 10), .completed, "“Duplicate” doesn't copy the Dropbox folder")
+        waitForSync(app)
+    }
+
     /// A list's items are elements of their own, as on the web: holding and dragging moves one item, not the list, and
     /// "Duplicate" in an item copies the item (it used to add a second line to it). The script checks that the checklist
     /// holds "Zweiter<stamp>", "Erster<stamp>" and its copy, in that order, and the numbered list "Zwei<stamp>" before

@@ -1249,7 +1249,7 @@ final class DocumentModel {
     func copyBlockRange() {
         // From a line's end to the next one's start there is nothing to copy: what was copied before stays.
         guard let blockRange, !blockRange.nodes.isEmpty else { return }
-        BlockClipboard.copy(blockRange.nodes, asText: blockRange.isTextOfOneBlock)
+        BlockClipboard.copy(blockRange.nodes, asText: blockRange.isTextOfOneBlock, from: dependencies.serverURL)
         guard selectsWholeBlocks else { return }
         endBlockRange()
         notice = String(localized: "Copied")
@@ -1409,21 +1409,41 @@ final class DocumentModel {
 
     /// Blocks copied in the app and pasted into the line being edited: in its place if it is empty, else after it; items
     /// into a list of their kind after the line's own. False in code, which takes their text.
-    func pasteBlocks(_ nodes: [PMNode]) -> Bool {
+    func pasteBlocks(_ nodes: [PMNode], from server: URL? = nil) -> Bool {
         guard let active, active.type != "codeBlock", !nodes.isEmpty else { return false }
+        if refusesBlocks(nodes, from: server) { return true }
         Task {
             if nodes.count == 1, let path = enclosingItemPath(active.ref.path), let item = node(at: path),
                nodes[0].type == node(at: path.dropLast())?.type {
                 await pasteItems(nodes[0].children, after: NodeRef(path: path, node: item))
             } else {
                 let line = BlockPlacement.replaceOrAfter(active.ref)
+                let nodes = await markingHTMLCopies(nodes)
                 await insertBlocks(nodes, placement: await fits(nodes, at: line) ? line : .afterTopLevel(active.ref), focus: .after)
             }
         }
         return true
     }
 
+    /// Against the engine's page: this copy can lag behind an earlier paste.
+    private func markingHTMLCopies(_ nodes: [PMNode]) async -> [PMNode] {
+        let page = await engine?.currentDocument() ?? document
+        return nodes.map { $0.markingHTMLCopies(on: page) }
+    }
+
+    /// Says so if this server doesn't know one of the blocks, copied from `server`: none of them go to the page then. It
+    /// knows those of its own pages, whatever version the app takes it for, and what this page holds, also once that is
+    /// deleted for the paste.
+    func refusesBlocks(_ nodes: [PMNode], from server: URL?) -> Bool {
+        dependencies.unknownTypes.subtract(document.types)
+        guard server == nil || server != dependencies.serverURL,
+              nodes.contains(where: { !$0.types.isDisjoint(with: dependencies.unknownTypes) }) else { return false }
+        errorMessage = String(localized: "This server's Docmost doesn't know some of the copied blocks.")
+        return true
+    }
+
     private func pasteItems(_ items: [PMNode], after item: NodeRef) async {
+        let items = await markingHTMLCopies(items)
         guard let engine, let (ref, source, latest) = await currentBlock(item) else { return }
         // Pasted into a new, empty item: they take its place.
         let isEmpty = latest.children.count == 1 && latest.children[0].children.isEmpty
@@ -3216,7 +3236,7 @@ final class DocumentModel {
         // Uses the latest text, even if the last input hasn't reached the engine yet.
         guard let engine, let node = latestNode(at: ref.path) else { return }
         if active != nil { deactivate() }
-        report(await engine.insertBlocks([node.strippingIds()], relativeTo: ref.target, position: .after))
+        report(await engine.insertBlocks([node.strippingIds().markingHTMLCopies(on: document)], relativeTo: ref.target, position: .after))
     }
 
     /// Moves an element of the arrange sheet (`elements`) to another row. A list's item moves on its own, and a block

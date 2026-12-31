@@ -39,15 +39,15 @@ struct AppSessionTests {
     }
 }
 
-/// The bundled editor follows Docmost 0.98.2 (`Engine/`): newer servers, patch releases included, get read-only pages,
+/// The bundled editor follows Docmost 0.99.0 (`Engine/`): newer servers, patch releases included, get read-only pages,
 /// unknown versions don't.
 /// Only known 0.97 servers and newer get the blocks 0.96 doesn't know, only 0.98 and newer the dates.
 struct ServerVersionTests {
     @Test func versionsNewerThanTheEditor() {
         let versions = [("0.96.0", false), ("0.97.0", false), ("0.97.3", false), ("0.98.0", false), ("v0.98.0", false),
                         ("0.98", false), ("0.98.1", false), ("v0.98.1", false), ("0.98.1-beta.1", false), ("0.98.2", false),
-                        ("v0.98.2", false), ("0.98.3", true), ("0.98.10", true),
-                        ("0.99.0", true), ("v0.99.0-beta.1", true), ("1.0.0", true), ("", false), ("next", false)]
+                        ("v0.98.2", false), ("0.98.10", false),
+                        ("0.99.0", false), ("v0.99.0-beta.1", false), ("0.99.1", true), ("0.100.0", true), ("1.0.0", true), ("", false), ("next", false)]
         for (version, newer) in versions {
             #expect(ReadySession.isNewerThanEditor(version) == newer, "\(version)")
         }
@@ -80,6 +80,26 @@ struct ServerVersionTests {
                                            (nil, false), ("next", false)]
         for (version, expected) in versions {
             #expect(ReadySession.supportsDocmost0981(version) == expected, "\(version ?? "nil")")
+        }
+    }
+
+    /// Every type the bundled editor knows beyond 0.96's belongs to a version; the newest knows them all.
+    @Test func typesUnknownToOlderServers() {
+        #expect(ReadySession.typesUnknown(to: "0.99.0").isEmpty)
+        #expect(ReadySession.typesUnknown(to: "0.98.2") == ["htmlBlock", "cloudFile", "cloudFolder"])
+        #expect(ReadySession.typesUnknown(to: "0.98.0").isSuperset(of: ["linkCard", "cloudFile"]))
+        #expect(!ReadySession.typesUnknown(to: "0.98.0").contains("date"))
+        #expect(ReadySession.typesUnknown(to: "0.97.0").contains("date") && !ReadySession.typesUnknown(to: "0.97.0").contains("tabs"))
+        #expect(ReadySession.typesUnknown(to: nil) == ReadySession.typesUnknown(to: "0.96.0"))
+        #expect(ReadySession.typesUnknown(to: nil).contains("tabs"))
+    }
+
+    /// From 0.99 the engine cuts back a cell that spans more columns than its table has, as the web editor does.
+    @Test func docmost099Features() {
+        let versions: [(String?, Bool)] = [("0.98.2", false), ("0.98.10", false), ("0.99.0", true), ("v0.99.1", true), ("1.0.0", true),
+                                           (nil, false), ("next", false)]
+        for (version, expected) in versions {
+            #expect(ReadySession.supportsDocmost099(version) == expected, "\(version ?? "nil")")
         }
     }
 }

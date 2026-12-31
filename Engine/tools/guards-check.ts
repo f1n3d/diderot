@@ -1,14 +1,19 @@
 // Checks the guards that keep a page's content intact (src/guards.ts): blocks from the app that the schema can't hold
 // and attribute values it doesn't set are refused, and pages that binding an editor would change are found, on a copy of
-// their content.
+// their content. Pages with the column widths older web editors store open in the engine's editor and stay editable.
 // Exits with 1 on any difference.
-import { getSchema, type JSONContent } from "@tiptap/core";
+import { Editor, getSchema, type JSONContent } from "@tiptap/core";
+import { Collaboration } from "@tiptap/extension-collaboration";
 import { Node as PMNode } from "@tiptap/pm/model";
+import { EditorState } from "@tiptap/pm/state";
 import { initProseMirrorDoc, prosemirrorJSONToYDoc, updateYFragment } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import { bindingChanges, checkAttributes, checkBlocks, unchanged } from "../src/guards";
 import { holdsChildOrder, installChildOrder } from "../src/order";
-import { schemaExtensions } from "../src/schema";
+import { ListJoiner } from "../src/extensions";
+import { editorOptions, pageExtensions, schemaExtensions } from "../src/schema";
+import { runTableCommand, type TableCommand } from "../src/tables";
+import { Headless } from "./headless";
 
 const schema = getSchema(schemaExtensions);
 let differences = 0;
@@ -240,6 +245,115 @@ const moved = page(element("table", [row()], { docmostTableColumns: [2, 1] as un
 installChildOrder(moved);
 expect("moved columns show in their order (else run Tools/build-engine.sh: y-tiptap lacks its patch)", "BA",
   initProseMirrorDoc(moved.getXmlFragment("default"), schema).doc.textContent);
+// Spans and orders of columns that make no sense count from Docmost 0.99 only (FORMAT.md, "Child order"); the page keeps
+// them. Each row of `rows` is its attributes and its cells' texts and attributes.
+type Cells = [string, Record<string, unknown>?][];
+const tableOf = (columns: unknown, ...rows: [Record<string, unknown>, Cells][]) => page(element("table", rows.map(([attrs, cells]) =>
+  element("tableRow", cells.map(([value, cellAttrs]) => element("tableCell", [element("paragraph", [yText(value)])], cellAttrs as Record<string, string>)),
+    attrs as Record<string, string>)), { docmostTableColumns: columns as string }));
+const shows = (ydoc: Y.Doc, docmost099: boolean) => {
+  installChildOrder(ydoc, docmost099);
+  return initProseMirrorDoc(ydoc.getXmlFragment("default"), schema).doc;
+};
+const spans = () => page(element("table", [element("tableRow", [[5000, 65535], [0, 1.5], ["2", -1], [1000, 65534]].map(([colspan, rowspan]) =>
+  element("tableCell", [element("paragraph", [yText("A")])], { colspan, rowspan } as unknown as Record<string, string>)))]));
+const spansShown = (docmost099: boolean) => {
+  const ydoc = spans();
+  const shown: unknown[] = [];
+  shows(ydoc, docmost099).descendants((node) => void (node.type.name === "tableCell" && shown.push([node.attrs.colspan, node.attrs.rowspan])));
+  const stored = (ydoc.getXmlFragment("default").get(0) as Y.XmlElement).get(0) as Y.XmlElement;
+  return { shown, stored: (stored.toArray() as Y.XmlElement[]).map((cell) => [cell.getAttribute("colspan"), cell.getAttribute("rowspan")]) };
+};
+const storedSpans = [[5000, 65535], [0, 1.5], ["2", -1], [1000, 65534]];
+expect("spans that make no sense count as 1, and stay in the page", { shown: [[1, 1], [1, 1], [1, 1], [1000, 65534]], stored: storedSpans }, spansShown(true));
+expect("…before 0.99 as they are", { shown: storedSpans, stored: storedSpans }, spansShown(false));
+// With fewer cells than the table has columns, a row shows in its original order, which its own order tells.
+const oddRow = () => tableOf([2, 1, 3], [{ docmostColumnBasis: [3, 1] }, [["A"], ["B"]]]);
+expect("a row's order that skips a column is none", "AB", shows(oddRow(), true).textContent);
+expect("…before 0.99 it is one", "BA", shows(oddRow(), false).textContent);
+// Rows of 21 orders and a cell over columns 1 and 4, which only the last row's order keeps together.
+const splitting = (n: number) => {
+  const all: number[][] = [];
+  const add = (order: number[], left: number[]) => {
+    if (left.length) return left.forEach((column) => add([...order, column], left.filter((other) => other !== column)));
+    if (Math.abs(order.indexOf(1) - order.indexOf(4)) > 1 && order.join() !== "1,2,3,4,5") all.push(order);
+  };
+  add([], [1, 2, 3, 4, 5]);
+  return all.slice(0, n);
+};
+const manyOrders = (n: number) => {
+  const [shown, ...written] = splitting(n - 1);
+  return tableOf(shown, ...written.map((order): [Record<string, unknown>, Cells] => [{ docmostColumnBasis: order }, order.map((column) => [String(column)])]),
+    [{ docmostColumnBasis: [1, 4, 2, 3, 5] }, [["14", { colspan: 2 }], ["2"], ["3"], ["5"]]]);
+};
+const lastRow = (ydoc: Y.Doc, docmost099: boolean) => shows(ydoc, docmost099).firstChild!.firstChild!.textContent;
+expect("the 20th order is tried", "14235", lastRow(manyOrders(19), true));
+expect("the 21st isn't: the original order", "12345", lastRow(manyOrders(20), true));
+expect("…before 0.99 it is", "14235", lastRow(manyOrders(20), false));
+
+// MARK: Widths older web editors store
+
+/** The page's editor, bound as the engine binds it (`attachEditor`), on a server of each version. */
+function open(ydoc: Y.Doc, [docmost0981, docmost099]: [boolean, boolean]) {
+  if (bindingChanges(ydoc, schema, docmost0981)) throw new Error("unsupported content");
+  if (docmost0981) installChildOrder(ydoc, docmost099);
+  const onInvalidContent = (error: Error) => {
+    throw error;
+  };
+  const editor = new Editor({ ...editorOptions, content: { type: "doc", content: [{ type: "paragraph" }] },
+    extensions: [...pageExtensions(docmost0981, docmost099), ListJoiner, Collaboration.configure({ document: ydoc, ySyncOptions: { onInvalidContent } })] });
+  return new Headless(EditorState.create({ schema: editor.schema, plugins: editor.extensionManager.plugins }));
+}
+type Widths = unknown[] | null;
+/** A page with a table after a line: for each cell its text, its width list and its colspan (the list's length where left out). */
+const widthPage = (...rows: [string, Widths, number?][][]) => page(element("paragraph", [yText("x")]), element("table", rows.map((cells) => element("tableRow", cells.map(([value, colwidth, colspan = colwidth?.length ?? 1]) =>
+  element("tableCell", [element("paragraph", [yText(value)])], { colspan, rowspan: 1, ...(colwidth ? { colwidth } : {}) } as unknown as Record<string, string>))))));
+/** Each cell's text and widths in the page's document; anything but a finite number by its name. */
+const storedWidths = (ydoc: Y.Doc) => ((ydoc.getXmlFragment("default").get(1) as Y.XmlElement).toArray() as Y.XmlElement[]).map((row) =>
+  (row.toArray() as Y.XmlElement[]).map((cell) => {
+    const widths = cell.getAttribute("colwidth") as Widths | undefined;
+    const text = cell.toArray().map((block) => (block as Y.XmlElement).toArray().join("")).join("/");
+    return `${text} ${widths ? Array.from(widths, (width) => (Number.isFinite(width) ? width : String(width))).join(",") : "-"}`;
+  }));
+/** What `run` leaves of the widths, or the error that kept the page from opening or stopped the engine. */
+function widths(ydoc: Y.Doc, version: [boolean, boolean], run: (view: Headless) => void) {
+  try {
+    run(open(ydoc, version));
+    return storedWidths(ydoc);
+  } catch (error) {
+    return String(error);
+  }
+}
+const typeInFirstCell = (view: Headless) => view.dispatch(view.state.tr.insertText("x", 7));
+const command = (cell: [number, number], command: TableCommand) => (view: Headless) =>
+  view.dispatch(runTableCommand(view.state, 3, cell, command)!.tr!);
+for (const version of [[false, false], [true, false], [true, true]] as [boolean, boolean][]) {
+  const on = `(0.98.1: ${version[0]}, 0.99: ${version[1]})`;
+  for (const [stored, shown] of [[[64, undefined, 90], "64,undefined,90"], [[NaN], "NaN"], [[null], "null"]] as [unknown[], string][]) {
+    expect(`a page with the widths ${shown} opens and takes typing, its widths left alone ${on}`, [[`xA ${shown}`]], widths(widthPage([["A", stored]]), version, typeInFirstCell));
+    const live = widthPage([["A", stored.map(() => 70)]]);
+    expect(`…and goes on when they arrive ${on}`, [[`xA ${shown}`]], widths(live, version, (view) => {
+      const colleague = new Y.Doc();
+      Y.applyUpdate(colleague, Y.encodeStateAsUpdate(live));
+      (((colleague.getXmlFragment("default").get(1) as Y.XmlElement).get(0) as Y.XmlElement).get(0) as Y.XmlElement).setAttribute("colwidth", stored as unknown as string);
+      Y.applyUpdate(live, Y.encodeStateAsUpdate(colleague));
+      typeInFirstCell(view);
+    }));
+  }
+  // prosemirror-tables' repair gives each cell the widths other cells have in its columns, here 155, none, 120.
+  expect(`a merged cell with fewer widths than columns ${on}`, [["xA 155,0,120"], ["B 155", "C -", "D 120"]],
+    widths(widthPage([["A", [155], 3]], [["B", [155]], ["C", null], ["D", [120]]]), version, typeInFirstCell));
+  expect(`cells with and without a width merge ${on}`, [["A/B 0,0", "C 50"]], widths(widthPage([["A", [NaN]], ["B", null], ["C", [50]]]), version, command([0, 0], { name: "mergeRight" })));
+  expect(`…with columns below ${on}`, [["A/B 155,0,0,130"], ["C 155", "D -", "E -", "F 130"]],
+    widths(widthPage([["A", [155], 3], ["B", null]], [["C", [155]], ["D", null], ["E", null], ["F", [130]]]), version, command([0, 0], { name: "mergeRight" })));
+  expect(`a column goes into a merged cell ${on}`, [["A 0,0,90"], ["B -", " -", "C 90"]],
+    widths(widthPage([["A", [undefined, 90]]], [["B", null], ["C", null]]), version, command([1, 0], { name: "addColumnAfter" })));
+  expect(`a column goes out of a merged cell ${on}`, [["A 0,90"], ["C -", "D 90"]],
+    widths(widthPage([["A", [50, null, 90]]], [["B", null], ["C", null], ["D", null]]), version, command([1, 0], { name: "deleteColumn" })));
+}
+expect("a cell wider than its table is cut back to widths", [["xA 125,25"], ["B 125", "C 25"]],
+  widths(widthPage([["A", [100, undefined, 50, NaN]]], [["B", null], ["C", null]]), [true, true], typeInFirstCell));
+
 // References a, b and d deleted at once: the binding makes note a into c in place, so for a moment two notes are c. The
 // page kept note b, without a reference, and lost note c.
 const notes = (...ids: string[]) => schema.nodeFromJSON({ type: "doc", content: [

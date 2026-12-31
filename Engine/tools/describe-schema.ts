@@ -20,7 +20,8 @@ function attributes(attrs: Record<string, { default?: unknown; validate?: unknow
     const attr = attrs[name];
     // An undefined default would drop the attribute from the document's JSON, unlike null.
     result[name] = "default" in attr ? { default: attr.default === undefined ? "(undefined)" : attr.default } : { required: true };
-    if (typeof attr.validate === "string") (result[name] as Described).validate = attr.validate;
+    // Of a check that is a function, only that there is one.
+    if (attr.validate) (result[name] as Described).validate = typeof attr.validate === "string" ? attr.validate : "(function)";
   }
   return result;
 }

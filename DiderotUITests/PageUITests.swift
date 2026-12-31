@@ -689,6 +689,8 @@ import XCTest
         link.tap()
         // The popover's link shows its address (twice in the tree: the link and its text).
         let open = app.webViews.links["https://example.com/diderot-uitest"].firstMatch
+        // On Docmost 0.99 the first tap only shows the line's handle, the second opens the popover.
+        if !open.appears(within: 3) { link.tap() }
         XCTAssertTrue(open.appears(within: 5), "The link's popover doesn't open in the web editor")
         // The keyboard the tap brought can move the popover behind the bar all the same: a tap there went to the bar's
         // arrow, into the field before. The bar begins 102 points above the keyboard's frame, which leaves out the suggestions.

@@ -63,9 +63,9 @@ const docmostBinding = {
           const result = spawnSync("git", ["apply", "--unidiff-zero", ...(reverse ? ["-R"] : []), file], { cwd: copy, env, encoding: "utf8" });
           if (result.status !== 0) throw new Error(`git apply ${file}: ${result.stdout}${result.stderr}`);
         };
-        const theirs = path.join(checkoutDirectory, "patches/@tiptap__y-tiptap@3.3.1.patch");
+        const theirs = path.join(checkoutDirectory, "patches/@tiptap__y-tiptap@3.3.3.patch");
         if (!fs.existsSync(theirs)) throw new Error(`No change to y-tiptap in ${checkoutDirectory}: Docmost has it from 0.98.1`);
-        patch(path.join(engine, "patches/@tiptap__y-tiptap@3.3.1.patch"), true);
+        patch(path.join(engine, "patches/@tiptap__y-tiptap@3.3.3.patch"), true);
         patch(theirs, false);
       }
       return { path: path.join(copy, "dist/index.js"), namespace: "file" };

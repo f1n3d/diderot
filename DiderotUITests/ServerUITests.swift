@@ -47,6 +47,13 @@ import XCTest
         XCTAssertTrue(shown.appears(within: 10), "Settings don't show \(server)")
     }
 
+    /// Opens the server list from the settings, where its row can lie below the screen.
+    private func openServers(_ app: XCUIApplication) {
+        let servers = app.buttons["settings-servers"]
+        for _ in 0..<4 where !(servers.exists && servers.isHittable) { app.swipeUp() }
+        servers.tap()
+    }
+
     // MARK: - Test
 
     func test12_AddServerSwitchAndSignOut() {
@@ -92,7 +99,7 @@ import XCTest
         assertSettingsShow(server: primary, in: app)
 
         // To the second server via the server list in settings.
-        app.buttons["settings-servers"].tap()
+        openServers(app)
         let alternateRow = serverRow(app, alternate)
         XCTAssertTrue(alternateRow.appears(within: 5), "Second server missing from the list")
         snapshot(app, "12-servers")
@@ -107,7 +114,7 @@ import XCTest
         signOut.tap()
         waitForHome(app, "Home screen of the first server missing after sign-out")
         assertSettingsShow(server: primary, in: app)
-        app.buttons["settings-servers"].tap()
+        openServers(app)
         XCTAssertTrue(serverRow(app, primary).appears(within: 5), "First server missing from the list")
         XCTAssertFalse(serverRow(app, alternate).exists, "Second server still saved after sign-out")
         snapshot(app, "12-after")

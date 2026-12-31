@@ -83,10 +83,12 @@ public struct Block: Sendable, Hashable, Identifiable {
         case recentlyUpdated(RecentlyUpdatedQuery, hidesHeading: Bool)
         /// Pages with the block's labels (Docmost 0.98.1).
         case pagesByLabel(PagesByLabelQuery)
-        /// Files in SharePoint or OneDrive (Docmost 0.98, Microsoft 365): the ones with an address the web keeps.
-        case microsoftFiles([MicrosoftItem])
-        /// A folder in SharePoint or OneDrive (Docmost 0.98).
-        case microsoftFolder(MicrosoftItem)
+        /// Files in SharePoint or OneDrive (Docmost 0.98), Box or Dropbox (0.99): the ones with an address the web keeps.
+        case cloudFiles([CloudItem], CloudItem.Service)
+        /// A folder in one of them.
+        case cloudFolder(CloudItem)
+        /// HTML the server keeps apart from the page and the web shows in a frame (Docmost 0.99).
+        case htmlBlock
         case transclusionSource([Block])
         case transclusionReference(sourcePageId: String?, transclusionId: String?)
         case base(pageId: String?)
@@ -153,23 +155,37 @@ public struct IntegrationLink: Sendable, Hashable {
     }
 }
 
-/// A file or folder in SharePoint or OneDrive (Docmost 0.98's Microsoft 365 blocks).
-public struct MicrosoftItem: Sendable, Hashable {
-    public let name: String
-    /// Only an `https` address on `sharepoint.com` or a subdomain, without credentials, as the web keeps them.
-    public let webURL: URL?
+/// A file or folder in SharePoint or OneDrive (Docmost 0.98's Microsoft 365 blocks), Box or Dropbox (0.99's).
+public struct CloudItem: Sendable, Hashable {
+    /// The raw values are the `provider` of 0.99's blocks; the Microsoft 365 blocks have types of their own.
+    public enum Service: String, Sendable, Hashable {
+        case microsoft, box, dropbox
 
-    public init(name: String, webUrl: String?) {
-        self.name = name
-        webURL = Self.sharePointURL(webUrl)
+        func owns(_ host: String) -> Bool {
+            switch self {
+            case .microsoft: host == "sharepoint.com" || host.hasSuffix(".sharepoint.com")
+            case .box: host == "box.com" || host.hasSuffix(".box.com")
+            case .dropbox: host == "dropbox.com" || host == "www.dropbox.com"
+            }
+        }
     }
 
-    /// The web's `sanitizeMicrosoftFolderUrl`: anything else is no address at all.
-    static func sharePointURL(_ value: String?) -> URL? {
+    public let service: Service
+    public let name: String
+    /// Only an `https` address at the service, without credentials, as the web keeps them: anything else is no address.
+    public let webURL: URL?
+
+    public init(service: Service, name: String, webUrl: String?) {
+        self.service = service
+        self.name = name
+        webURL = Self.url(webUrl, at: service)
+    }
+
+    private static func url(_ value: String?, at service: Service) -> URL? {
         guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), value.hasPrefix("https://"),
               let components = URLComponents(string: value), components.scheme == "https",
-              let host = components.host?.lowercased(), host == "sharepoint.com" || host.hasSuffix(".sharepoint.com"),
-              components.user == nil, components.password == nil
+              let host = components.host?.lowercased(), service.owns(host),
+              components.user == nil, components.password == nil, components.port == nil || components.port == 443
         else { return nil }
         return components.url
     }

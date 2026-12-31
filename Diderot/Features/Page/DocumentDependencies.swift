@@ -20,6 +20,8 @@ extension DocumentModel {
         var hasDocmost097Features = false
         /// The server is Docmost 0.98 or newer: "/date" adds a date the web shows as a chip (older ones get the text).
         var hasDocmost098Features = false
+        /// What the server doesn't know (`ReadySession.typesUnknown`): not to be pasted from another server's page.
+        var unknownTypes: Set<String> = []
         /// Suggestions for mentions and page links.
         var suggest: (@MainActor (String) async throws -> SearchSuggestions)?
         /// The page a link of this server points to (page mentions, database links).

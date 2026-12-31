@@ -289,14 +289,25 @@ struct SelectionText {
 enum BlockClipboard {
     static let appType = "io.github.f1n3d.diderot.blocks"
 
+    /// What `appType` holds: the blocks and the server whose page they are from.
+    nonisolated struct Copied: Codable, Sendable {
+        var server: URL?
+        var blocks: [PMNode]
+    }
+
     /// `asText`: a part of one line, which another line takes in its text, not as a block after it.
-    static func copy(_ nodes: [PMNode], asText: Bool = false) {
+    static func copy(_ nodes: [PMNode], asText: Bool = false, from server: URL?) {
         let nodes = nodes.compactMap(forCopy)
         var item: [String: Any] = [
             UTType.html.identifier: nodes.map(html).joined(), UTType.utf8PlainText.identifier: nodes.flatMap(lines).joined(separator: "\n"),
         ]
-        if !asText, let data = try? JSONEncoder().encode(nodes) { item[appType] = data }
+        if !asText, let data = try? JSONEncoder().encode(Copied(server: server, blocks: nodes)) { item[appType] = data }
         UIPasteboard.general.setItems([item])
+    }
+
+    /// The blocks copied last, if nothing else was copied since.
+    static var copied: Copied? {
+        UIPasteboard.general.data(forPasteboardType: appType).flatMap { try? JSONDecoder().decode(Copied.self, from: $0) }
     }
 
     /// Without ids, and without what belongs to the page: a comment's mark and a footnote's number would point to nothing

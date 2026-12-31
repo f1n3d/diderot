@@ -27,7 +27,8 @@ struct BlockSelectionModifier: ViewModifier {
     /// Selected by a tap.
     private static let selectable: Set<String> = [
         "image", "video", "drawio", "excalidraw", "pdf", "attachment", "audio", "embed", "youtube", "horizontalRule", "pageBreak",
-        "subpages", "recentlyUpdated", "itemsByLabel", "linkCard", "integrationCard", "microsoftFile", "microsoftFolder", "base",
+        "subpages", "recentlyUpdated", "itemsByLabel", "linkCard", "integrationCard", "microsoftFile", "microsoftFolder", "cloudFile", "cloudFolder",
+        "htmlBlock", "base",
     ]
 
     private var selects: Bool { model.isEditable && Self.selectable.contains(entry.node.type) }

@@ -32,7 +32,7 @@ struct ReadySession: Sendable {
     /// The Docmost versions the app names as supported (settings, the notice on read-only pages). Older servers aren't held
     /// back; the newest is the bundled editor's (`Engine/`), and `isNewerThanEditor` goes by it.
     static let oldestSupportedVersion = "0.96"
-    static let newestSupportedVersion = "0.98.2"
+    static let newestSupportedVersion = "0.99.0"
 
     /// The server's version if it is newer than the bundled editor's (`newestSupportedVersion`), which could damage
     /// content it doesn't know: pages there open read-only. An unknown version counts as supported. Patch releases
@@ -49,6 +49,10 @@ struct ReadySession: Sendable {
     /// Docmost 0.98.1 or newer: the web editor no longer writes an empty paragraph after a last block that isn't one, so
     /// the engine doesn't either.
     var hasDocmost0981Features: Bool { Self.supportsDocmost0981(serverVersion) }
+
+    /// Docmost 0.99 or newer: the web editor cuts a cell back that spans more columns than its table has, so the engine
+    /// does too.
+    var hasDocmost099Features: Bool { Self.supportsDocmost099(serverVersion) }
 
     /// Whether people may make a space of their own: a license feature, which an admin allows for the workspace.
     var allowsPersonalSpaces: Bool {
@@ -69,6 +73,21 @@ struct ReadySession: Sendable {
     static func supportsDocmost0981(_ version: String?) -> Bool {
         guard let release = majorMinor(version) else { return false }
         return (release.0, release.1, patch(version) ?? 0) >= (0, 98, 1)
+    }
+
+    static func supportsDocmost099(_ version: String?) -> Bool {
+        majorMinor(version).map { $0 >= (0, 99) } ?? false
+    }
+
+    /// The blocks and inline content a server of this version doesn't know (Engine/FORMAT.md): its web editor deletes them
+    /// from a page for everyone. For an unknown version, as for the features above, those of 0.96 alone are safe.
+    static func typesUnknown(to version: String?) -> Set<String> {
+        var types: Set<String> = []
+        if !supportsDocmost097(version) { types.formUnion(["tabs", "integrationCard", "integrationMention"]) }
+        if !supportsDocmost098(version) { types.formUnion(["date", "templatePlaceholder", "microsoftFile", "microsoftFolder"]) }
+        if !supportsDocmost0981(version) { types.formUnion(["linkCard", "linkMention", "sectionAnchor", "recentlyUpdated", "itemsByLabel"]) }
+        if !supportsDocmost099(version) { types.formUnion(["htmlBlock", "cloudFile", "cloudFolder"]) }
+        return types
     }
 
     static func isNewerThanEditor(_ version: String?) -> Bool {

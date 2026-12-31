@@ -1,15 +1,16 @@
 // Docmost's own node and mark types and the changes its web editor makes to documents on its own, as TipTap
 // extensions. Written from FORMAT.md and spec/, on TipTap's MIT extensions; `pnpm run check` compares them with
 // Docmost's editor. The engine's editor is never shown, so nodes render as plain elements.
-import { Extension, Mark, Node, mergeAttributes, type Attribute, type JSONContent, type NodeConfig } from "@tiptap/core";
+import { Extension, Mark, Node, mergeAttributes, type Attribute, type Attributes, type JSONContent, type NodeConfig } from "@tiptap/core";
 import { Plugin, PluginKey, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Fragment, type Node as PMNode, type Slice } from "@tiptap/pm/model";
 import { ReplaceAroundStep, ReplaceStep, canJoin } from "@tiptap/pm/transform";
+import { TableMap } from "@tiptap/pm/tables";
 import { isChangeOrigin } from "@tiptap/extension-collaboration";
 import { CodeBlock as TiptapCodeBlock } from "@tiptap/extension-code-block";
 import { Highlight as TiptapHighlight } from "@tiptap/extension-highlight";
 import { Link as TiptapLink } from "@tiptap/extension-link";
-import { TableCell as TiptapTableCell, TableHeader as TiptapTableHeader } from "@tiptap/extension-table";
+import { Table as TiptapTable, TableCell as TiptapTableCell, TableHeader as TiptapTableHeader } from "@tiptap/extension-table";
 import { customAlphabet } from "nanoid";
 
 /** New block ids: 12 random lowercase letters. */
@@ -33,6 +34,8 @@ function attributeSpec(spec: Partial<Attribute>) {
 const required = attributeSpec({ isRequired: true });
 /** A string attribute with its default; ProseMirror refuses other values (the attribute's `validate`). */
 const string = (value: string) => attributeSpec({ default: value, validate: "string" });
+/** A string attribute without a value by default; ProseMirror refuses others. */
+const optionalString = attributeSpec({ default: null, validate: "string|null" });
 /** A boolean attribute with its default; ProseMirror refuses other values. */
 const boolean = (value: boolean) => attributeSpec({ default: value, validate: "boolean" });
 
@@ -60,7 +63,10 @@ function docmostNode(name: string, fields: Partial<NodeConfig>, attributes: Reco
 // MARK: Blocks
 
 export const Callout = docmostNode("callout", { group: "block", content: "block+", defining: true, isolating: true }, { type: "info", icon: null });
-export const Details = docmostNode("details", { group: "block", content: "detailsSummary detailsContent", defining: true, isolating: true }, { open: false });
+export const Details = docmostNode("details", { group: "block", content: "detailsSummary detailsContent", defining: true, isolating: true }, { open: false }).extend({
+  // Docmost's (from 0.99) only moves the selection out of a closed toggle: a stand-in, as for the tabs below.
+  addProseMirrorPlugins: () => [new Plugin({ key: new PluginKey("detailsSelection"), appendTransaction: () => null })],
+});
 export const DetailsSummary = docmostNode("detailsSummary", { group: "block", content: "inline*", selectable: false, defining: true, isolating: true });
 export const DetailsContent = docmostNode("detailsContent", { group: "block", content: "block*", selectable: false, defining: true });
 export const MathBlock = docmostNode("mathBlock", { group: "block", atom: true, isolating: true }, { text: "" });
@@ -88,12 +94,16 @@ export const Columns = docmostNode("columns", { group: "block", content: "column
 export const Column = docmostNode("column", { group: "block", content: "block+", selectable: false, defining: true, isolating: true }, { width: null });
 export const TransclusionSource = docmostNode("transclusionSource", {
   group: "block",
-  content: "(paragraph | heading | blockquote | codeBlock | horizontalRule | bulletList | orderedList | taskList | image | video | audio | attachment | callout | details | embed | mathBlock | table | drawio | excalidraw | pdf | subpages | recentlyUpdated | itemsByLabel | columns | youtube)+",
+  content: "(paragraph | heading | blockquote | codeBlock | horizontalRule | bulletList | orderedList | taskList | image | video | audio | attachment | callout | details | embed | mathBlock | table | drawio | excalidraw | pdf | subpages | recentlyUpdated | itemsByLabel | columns | youtube | htmlBlock)+",
   defining: true,
   isolating: true,
 });
 export const TransclusionReference = docmostNode("transclusionReference", { group: "block", atom: true, selectable: true, draggable: false }, { sourcePageId: null, transclusionId: null });
 export const BaseEmbed = docmostNode("base", { group: "block", atom: true, selectable: true, draggable: true }, { pageId: null, pendingKey: null });
+/** HTML the server keeps apart from the page (Docmost 0.99): `htmlBlockId` in its `revision`. */
+export const HtmlBlock = docmostNode("htmlBlock", { group: "block", inline: false, atom: true, selectable: true, draggable: true, defining: true, isolating: true }, {
+  htmlBlockId: null, revision: 1, copyToken: null, width: null, height: null,
+});
 
 // MARK: Tabs
 
@@ -215,19 +225,67 @@ export const CodeBlock = TiptapCodeBlock.extend({ priority: 101, selectable: tru
 
 const cellContent = "(paragraph | heading | bulletList | orderedList | taskList | blockquote | callout | image | video | audio | subpages | recentlyUpdated | itemsByLabel | attachment | mathBlock | details | codeBlock)+";
 const cellAttributes = { align: { default: null }, backgroundColor: { default: null }, backgroundColorName: { default: null } };
+/**
+ * TipTap's attributes without its check of `colwidth`: older web editors store lists with a gap or NaN, and a page with
+ * one has to open (FORMAT.md).
+ */
+const uncheckedWidths = (attributes: Attributes) => ({ ...attributes, colwidth: { ...attributes.colwidth, validate: undefined } });
 
 export const TableCell = TiptapTableCell.extend({
   content: cellContent,
   addAttributes() {
-    return { ...this.parent?.(), ...cellAttributes };
+    return { ...uncheckedWidths(this.parent!()), ...cellAttributes };
   },
 });
 export const TableHeader = TiptapTableHeader.extend({
   content: cellContent,
   addAttributes() {
-    return { ...this.parent?.(), ...cellAttributes };
+    return { ...uncheckedWidths(this.parent!()), ...cellAttributes };
   },
 });
+
+/** TipTap's table, with cells that span more columns than it has cut back (from Docmost 0.99); see FORMAT.md. */
+export const Table = TiptapTable.extend({
+  addProseMirrorPlugins() {
+    // In front of prosemirror-tables' repair, which would give every other row a cell for each of those columns.
+    return [new Plugin({ appendTransaction: (_, oldState, newState) => cutWideCells(oldState.doc, newState) }), ...(this.parent?.() ?? [])];
+  },
+});
+
+/** Cuts back the wide cells of the tables from the first to the last difference to the document `before`; null for none. */
+function cutWideCells(before: PMNode, state: EditorState): Transaction | null {
+  const { doc, tr } = state;
+  const from = before.content.findDiffStart(doc.content);
+  if (from === null) return null;
+  // Content put next to its like can differ from the end earlier than from the start.
+  const to = Math.max(from, before.content.findDiffEnd(doc.content)!.b);
+  // Into the cells too: one can hold another table, in a callout for example.
+  doc.nodesBetween(from, to, (table, pos) => {
+    if (table.type.name !== "table") return;
+    const grid = TableMap.get(table);
+    if (!grid.problems?.some(({ type }) => type === "missing")) return;
+    const { width, height, map } = grid;
+    /**
+     * Whether a cell starts in the column (not the first) or every row has something there, as the grid shows it: a cell
+     * that goes on behind one overlapping it counts as starting there.
+     */
+    const needed = (column: number) => {
+      const places = Array.from({ length: height }, (_, row) => row * width + column);
+      return places.every((at) => map[at] !== 0) || places.some((at) => map[at] !== 0 && map[at] !== map[at - 1]);
+    };
+    let columns = width;
+    while (columns > 1 && !needed(columns - 1)) columns--;
+    for (const cell of new Set(map.filter((at, index) => at !== 0 && index % width === columns))) {
+      const { attrs } = table.nodeAt(cell)!;
+      // Counted from where it starts: where cells overlap, the grid shows less of one than its colspan.
+      const colspan = columns - (map.indexOf(cell) % width);
+      const widths = Array.isArray(attrs.colwidth) ? Array.from(attrs.colwidth, (value) => (Number.isFinite(value) ? (value as number) : 0)) : null;
+      const share = widths ? Math.round(widths.slice(colspan).reduce((sum, cut) => sum + cut, 0) / colspan) : 0;
+      tr.setNodeMarkup(pos + 1 + cell, undefined, { ...attrs, colspan, colwidth: widths && widths.slice(0, colspan).map((kept) => kept + share) });
+    }
+  });
+  return tr.docChanged ? tr : null;
+}
 
 // MARK: Files and embeds
 
@@ -262,7 +320,7 @@ export const Mention = docmostNode("mention", { ...inline, priority: 101, select
 export const MathInline = docmostNode("mathInline", inline, { text: "" });
 /** A place in the text that a link can point to (Docmost 0.98.1), named by `id`; it shows nothing. */
 export const SectionAnchor = docmostNode("sectionAnchor", { ...inline, selectable: false }, { id: null });
-export const Status = docmostNode("status", { ...inline, selectable: true, draggable: true }, { text: "", color: "gray" });
+export const Status = docmostNode("status", { ...inline, selectable: true, draggable: true }, { text: string(""), color: "gray" });
 
 /**
  * A calendar date (Docmost 0.98): `date` as `YYYY-MM-DD`. As text it is the date the way Docmost's server writes it
@@ -309,7 +367,7 @@ export const IntegrationCard = docmostNode("integrationCard", { group: "block", 
 export const IntegrationMention = docmostNode("integrationMention", { group: "inline", inline: true, atom: true, selectable: true, draggable: false }, { url: "", provider: "" });
 
 /** A web page's preview (Docmost 0.98.1) as a card or, inline, as a chip: its address, title, description and images. */
-const preview = { url: "", title: null, description: null, image: null, icon: null };
+const preview = { url: "", title: optionalString, description: optionalString, image: null, icon: null };
 export const LinkCard = docmostNode("linkCard", { group: "block", inline: false, atom: true, draggable: true, defining: true, isolating: true }, preview);
 export const LinkMention = docmostNode("linkMention", { group: "inline", inline: true, atom: true, selectable: true, draggable: false }, preview);
 
@@ -319,13 +377,18 @@ const microsoftBlock = { group: "block", inline: false, atom: true, draggable: t
  * and `name` of each.
  */
 export const MicrosoftFile = docmostNode("microsoftFile", microsoftBlock, { items: [], width: 800, height: 600, align: "center", pendingKey: null });
-/** A folder in SharePoint or OneDrive (Docmost 0.98). */
-export const MicrosoftFolder = docmostNode("microsoftFolder", microsoftBlock, { driveId: "", itemId: "", webUrl: "", name: "" });
+/** A folder in SharePoint or OneDrive (Docmost 0.98); `view` (0.99): "list" or "gallery". */
+export const MicrosoftFolder = docmostNode("microsoftFolder", microsoftBlock, { view: "list", driveId: "", itemId: "", webUrl: "", name: "" });
+
+/** Files in Box or Dropbox (Docmost 0.99), the `provider`; `items` as a `microsoftFile`'s. */
+export const CloudFile = docmostNode("cloudFile", media, { provider: "box", items: [], width: 800, height: 600, align: "left", pendingKey: null });
+/** A folder in Box or Dropbox (Docmost 0.99). */
+export const CloudFolder = docmostNode("cloudFolder", media, { provider: "box", itemId: "", name: "", webUrl: "", view: "list" });
 
 // MARK: Footnotes
 
 export const FootnoteReference = docmostNode("footnoteReference", { ...inline, draggable: true, content: "text*" }, {
-  class: "footnote-ref", "data-id": null, referenceNumber: null, href: null,
+  class: "footnote-ref", "data-id": null, referenceNumber: optionalString, href: null,
 });
 export const Footnote = docmostNode("footnote", { content: "paragraph+", defining: true, isolating: true, draggable: false }, { id: required, "data-id": required });
 

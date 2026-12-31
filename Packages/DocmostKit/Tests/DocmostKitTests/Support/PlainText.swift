@@ -25,9 +25,9 @@ extension Block {
             return tabs.map { ([$0.label] + $0.blocks.map(\.plainText)).joined(separator: "\n") }.joined(separator: "\n")
         case .integrationCard(let link): return link.url
         case .linkCard(let preview): return preview.title ?? preview.url
-        case .microsoftFiles(let items): return items.map(\.title).joined(separator: "\n")
-        case .microsoftFolder(let item): return item.title
-        case .horizontalRule, .subpages, .recentlyUpdated, .pagesByLabel, .transclusionReference, .base, .pageBreak, .tooDeep:
+        case .cloudFiles(let items, _): return items.map(\.title).joined(separator: "\n")
+        case .cloudFolder(let item): return item.title
+        case .horizontalRule, .subpages, .recentlyUpdated, .pagesByLabel, .transclusionReference, .base, .htmlBlock, .pageBreak, .tooDeep:
             return ""
         }
     }

@@ -13,13 +13,13 @@ import { TextStyle } from "@tiptap/extension-text-style";
 import { Color } from "@tiptap/extension-color";
 import { Youtube } from "@tiptap/extension-youtube";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
-import { Table, TableRow } from "@tiptap/extension-table";
+import { Table as TiptapTable, TableRow } from "@tiptap/extension-table";
 import { UniqueID } from "@tiptap/extension-unique-id";
 import {
-  Attachment, Audio, BaseEmbed, Callout, CodeBlock, Column, Columns, Comment, DateNode, Details, DetailsContent,
-  DetailsSummary, Drawio, Embed, Excalidraw, Footnote, FootnoteReference, Footnotes, Highlight, Image, Indent,
+  Attachment, Audio, BaseEmbed, Callout, CloudFile, CloudFolder, CodeBlock, Column, Columns, Comment, DateNode, Details, DetailsContent,
+  DetailsSummary, Drawio, Embed, Excalidraw, Footnote, FootnoteReference, Footnotes, Highlight, HtmlBlock, Image, Indent,
   IntegrationCard, IntegrationMention, Link, LinkCard, LinkMention, MathBlock, MathInline, Mention, MicrosoftFile, MicrosoftFolder, PageBreak,
-  Pdf, ItemsByLabel, RecentlyUpdated, SectionAnchor, Status, Subpages, Tab, TabLabel, TabPanel, Tabs, TableCell, TableHeader, TemplatePlaceholder, TrailingNode,
+  Pdf, ItemsByLabel, RecentlyUpdated, SectionAnchor, Status, Subpages, Tab, TabLabel, TabPanel, Tabs, Table, TableCell, TableHeader, TemplatePlaceholder, TrailingNode,
   TransclusionReference, TransclusionSource, Video, newBlockId, olderUniqueIdTypes, uniqueIdTypes,
 } from "./extensions";
 
@@ -101,6 +101,7 @@ export const schemaExtensions: AnyExtension[] = [
   TransclusionSource,
   TransclusionReference,
   BaseEmbed,
+  HtmlBlock,
   Footnotes,
   Footnote,
   FootnoteReference,
@@ -110,6 +111,8 @@ export const schemaExtensions: AnyExtension[] = [
   LinkMention,
   MicrosoftFile,
   MicrosoftFolder,
+  CloudFile,
+  CloudFolder,
 ];
 
 /** The `id` of diagrams and section anchors without UniqueID giving them one, so the schema stays 0.98.1's. */
@@ -124,10 +127,12 @@ const diagramIds = Extension.create({
  * The extensions for a page on a server of Docmost 0.98.1 or newer (`docmost0981`) or an older one: the same schema, with
  * the web editor's automatic changes of that version. Up to 0.98.0 it wrote an empty paragraph after a last block that
  * isn't one and gave ids to paragraphs, headings and synced blocks only (FORMAT.md, "Block ids", "A paragraph at the
- * end"); from 0.98.1 bound to a page it writes no such paragraph, and diagrams and section anchors get ids too.
+ * end"); from 0.98.1 bound to a page it writes no such paragraph, and diagrams and section anchors get ids too. Only
+ * from 0.99 (`docmost099`) does it cut back cells wider than their table ("Tables").
  */
-export function pageExtensions(docmost0981: boolean): AnyExtension[] {
+export function pageExtensions(docmost0981: boolean, docmost099: boolean): AnyExtension[] {
   return schemaExtensions.flatMap((extension) => {
+    if (extension.name === "table" && !docmost099) return [TiptapTable];
     if (extension.name === "trailingNode") return docmost0981 ? [] : [extension];
     if (extension.name === "uniqueID" && !docmost0981) {
       return [UniqueID.configure({ types: olderUniqueIdTypes, generateID: () => newBlockId() }), diagramIds];

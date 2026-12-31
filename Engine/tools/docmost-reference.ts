@@ -9,11 +9,13 @@ import { Superscript } from "@tiptap/extension-superscript";
 import SubScript from "@tiptap/extension-subscript";
 import { Typography } from "@tiptap/extension-typography";
 import { TextStyle } from "@tiptap/extension-text-style";
-import { Youtube } from "@tiptap/extension-youtube";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
 import { extensions as coreExtensions } from "@tiptap/core";
 import { Heading } from "editor-ext/lib/heading/heading";
 import { SectionAnchor } from "editor-ext/lib/section-anchor";
+import { Youtube } from "editor-ext/lib/youtube";
+import { HtmlBlock } from "editor-ext/lib/html-block";
+import { CloudFile, CloudFolder } from "editor-ext/lib/cloud-storage";
 import { Callout } from "editor-ext/lib/callout";
 import { Comment } from "editor-ext/lib/comment/comment";
 import { CustomCodeBlock } from "editor-ext/lib/custom-code-block";
@@ -123,6 +125,7 @@ export const docmostExtensions = [
   TransclusionSource,
   TransclusionReference,
   BaseEmbed,
+  HtmlBlock,
   Footnotes,
   Footnote,
   FootnoteReference,
@@ -132,4 +135,6 @@ export const docmostExtensions = [
   LinkMention,
   MicrosoftFile,
   MicrosoftFolder,
+  CloudFile,
+  CloudFolder,
 ] as any[];
