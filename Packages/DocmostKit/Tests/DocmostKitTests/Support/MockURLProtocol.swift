@@ -12,6 +12,8 @@ final class MockURLProtocol: URLProtocol {
         var error: URLError?
         /// Redirects there with `status` (e.g. 307) first; a request to it gets status 200 and `body`.
         var redirect: URL?
+        /// Sends the answer without its end, as a file that is still loading.
+        var neverEnds = false
     }
 
     private static let state = Mutex<(response: Response?, byPath: [String: Response], requests: [URLRequest])>((nil, [:], []))
@@ -83,7 +85,7 @@ final class MockURLProtocol: URLProtocol {
         let http = HTTPURLResponse(url: url, statusCode: response.status, httpVersion: "HTTP/1.1", headerFields: response.headers)!
         client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: response.body)
-        client?.urlProtocolDidFinishLoading(self)
+        if !response.neverEnds { client?.urlProtocolDidFinishLoading(self) }
     }
 
     override func stopLoading() {}

@@ -138,6 +138,8 @@ struct VideoBlockView: View {
     @Environment(\.selectBlock) private var selectBlock
     @Environment(\.isSelectedBlock) private var isSelected
     @State private var player: AVPlayer?
+    /// The server didn't answer for the file, or it is a playlist.
+    @State private var isUnavailable = false
     @State private var loadsFromOtherServer = false
 
     var body: some View {
@@ -146,7 +148,8 @@ struct VideoBlockView: View {
                 OtherServerCard(icon: media.kind == .audio ? "waveform" : "video", title: media.name ?? media.kind.title, url: url) {
                     loadsFromOtherServer = true
                 }
-            } else if let player {
+            } else if !isUnavailable, context.mediaURL(media.src) != nil {
+                // Without a player while the server is asked for the type: the page keeps its height.
                 VideoPlayer(player: player)
                     .aspectRatio(media.kind == .audio ? nil : 16 / 9, contentMode: .fit)
                     .frame(height: media.kind == .audio ? 64 : nil)
@@ -176,6 +179,15 @@ struct VideoBlockView: View {
             guard let url = context.mediaURL(media.src), context.loadsByItself(url) || loadsFromOtherServer,
                   player?.currentItem?.status == .failed || (player?.currentItem?.asset as? AVURLAsset)?.url != url else { return }
             var options: [String: Any] = [:]
+            if context.isOnServer(url) {
+                let type = try? await context.perform { try await $0.contentType(of: url) }
+                // The page was left: back on it, it asks again.
+                if Task.isCancelled { return }
+                isUnavailable = type.map { Self.isPlaylist(url, type: $0) } ?? true
+                if isUnavailable { return }
+                // References in a movie file are limited to the server's host.
+                options[AVURLAssetReferenceRestrictionsKey] = AVAssetReferenceRestrictions.forbidAll.rawValue
+            }
             if let cookie = context.authCookie(for: url) {
                 // The server checks the cookie before the bearer header; AVFoundation can't set custom headers.
                 options[AVURLAssetHTTPCookiesKey] = [cookie]
@@ -185,6 +197,16 @@ struct VideoBlockView: View {
             player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
         }
         .onDisappear { player?.pause() }
+    }
+
+    /// Whether AVFoundation takes a file for a playlist, which only lists the files to play. It goes by the address's ending
+    /// or the type (tried on iOS 27.0 with about 1,000 endings and 1,000 types, January 1, 2027).
+    nonisolated static func isPlaylist(_ url: URL, type: String) -> Bool {
+        // By code point: some letters make one character with the dot after them. An address that can't be decoded counts
+        // as one, too.
+        guard let ending = url.path(percentEncoded: false).unicodeScalars.split(whereSeparator: { $0 == "." || $0 == "/" }).last else { return true }
+        return ["m3u8", "m3u", "pls", "movpkg"].contains(String(ending).lowercased())
+            || ["mpegurl", "scpls"].contains { type.lowercased().contains($0) }
     }
 }
 
