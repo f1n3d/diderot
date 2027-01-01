@@ -77,6 +77,7 @@ struct ActiveTextEditor: View {
 
     var body: some View {
         TextEditor(text: text, selection: selection)
+            .attributedTextFormattingDefinition(EditorText.Scope.self)
             .font(font)
             .foregroundStyle(model.active?.type == "heading" ? AnyShapeStyle(.themeInk) : AnyShapeStyle(Color.primary))
             .autocorrectionDisabled(isCode)
@@ -192,7 +193,9 @@ struct ActiveTextEditor: View {
             case .offset(let offset):
                 index = characters.index(text.startIndex, offsetBy: min(offset, characters.count))
             }
-            model.activeSelection = AttributedTextSelection(insertionPoint: index)
+            let cursor = AttributedTextSelection(insertionPoint: index)
+            // Here too: where the cursor is there already, `activeSelectionChanged` isn't called.
+            model.activeSelection = EditorText.pastLink(cursor, in: text) ?? cursor
             model.cursorRequest = nil
         }
     }

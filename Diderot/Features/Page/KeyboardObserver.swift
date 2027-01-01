@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import DocmostKit
 
 /// Reports the keyboard's top edge (accessory bar included) in window coordinates and its animation duration. The page
 /// view turns off SwiftUI's keyboard avoidance and centers the active block itself, in one motion with the keyboard.
@@ -96,7 +97,8 @@ private extension UIResponder {
 ///   letter and no sentence-start suggestions at a block's start. Other text views of that class pass through (the
 ///   handler answers `false`). The Return key stays with the text view: hooking `insertText` too left the keyboard at a
 ///   sentence start while typing.
-/// - Keys that wait while editing goes to another line (`holdsKey`), asked in the text view's delegate.
+/// - Keys that wait while editing goes to another line (`holdsKey`), and the marks typed text takes on
+///   (`setTypingAttributes`), both in the text view's delegate.
 /// - Formats saving can't keep, refused (`refusedActions`), so the selection menu and the keyboard don't offer them.
 /// - "Comment" in the selection menu (`commentsOnSelection`, `commentOnSelection`), and "Select Blocks" (`selectBlocks`).
 /// - The web editor's keys (`EditorKeyAction`) as key commands, ahead of the text view's own Tab and Return.
@@ -306,6 +308,7 @@ enum TextInputHooks {
         let block: @convention(block) (AnyObject, UITextView, NSRange, NSString) -> Bool = { object, view, range, text in
             // Only typing: not what replaces text (a correction, a paste over a selection).
             if range.length == 0, text.length > 0, MainActor.assumeIsolated({ holdsKey?(view, .text(text as String)) == true }) { return false }
+            if text.length > 0 { MainActor.assumeIsolated { setTypingAttributes(for: text as String, over: range, in: view) } }
             return own?(object, selector, view, range, text) ?? true
         }
         let implementation = imp_implementationWithBlock(block)
@@ -318,6 +321,47 @@ enum TextInputHooks {
             view.delegate = nil
             view.delegate = delegate
         }
+    }
+
+    /// The cursor while words before it are corrected: its place from the text's end, and its own typing attributes.
+    private static var cursor: (view: UITextView, toEnd: Int, attributes: [NSAttributedString.Key: Any])?
+
+    /// What typed text takes on. A correction takes all its word had, and the cursor then goes on with its own: a format
+    /// switched off there, or a mark it has left (`EditorText.pastLink`), ended with the word. Typed over a whole mark,
+    /// text leaves the mark: before SwiftUI's next update only the first letter would have it.
+    static func setTypingAttributes(for typed: String, over range: NSRange, in view: UITextView) {
+        let text = view.textStorage
+        // Not while the keyboard composes text (Japanese input), which replaces it at each key.
+        guard view.markedTextRange == nil, range.upperBound <= text.length else { return }
+        guard range == view.selectedRange else {
+            guard range.length > 0 else { return }
+            cursor = cursor ?? (view, text.length - view.selectedRange.upperBound, view.typingAttributes)
+            view.typingAttributes = text.attributes(at: range.location, effectiveRange: nil)
+            // For the toolbar, where no key comes right away.
+            DispatchQueue.main.async { endCorrection() }
+            return
+        }
+        endCorrection()
+        let next = range.upperBound < text.length ? text.attributes(at: range.upperBound, effectiveRange: nil) : [:]
+        let stored = NSAttributedString.Key(DocmostAttributes.StoredMarksAttribute.name)
+        let names = [DocmostAttributes.LinkProviderAttribute.name, DocmostAttributes.CommentAttribute.name,
+                     DocmostAttributes.SuperscriptAttribute.name, DocmostAttributes.SubscriptAttribute.name]
+        for key in [.link, stored] + names.map({ NSAttributedString.Key($0) }) where view.typingAttributes[key] as? NSObject != next[key] as? NSObject {
+            // More than a letter may be a suggestion for the selected word, which keeps a mark on all of it.
+            var marked = NSRange(location: NSNotFound, length: 0)
+            if range.length > 0, typed.count > 1 { _ = text.attribute(key, at: range.location, longestEffectiveRange: &marked, in: range) }
+            guard marked != range else { continue }
+            view.typingAttributes[key] = key == stored
+                ? InlineAttributedText.storedMarks(view.typingAttributes[key] as? String, before: next[key] as? String) : nil
+        }
+    }
+
+    /// Not where a tap has taken the cursor elsewhere, which corrects the word too: that place has its own.
+    private static func endCorrection() {
+        if let cursor, cursor.view.selectedRange == NSRange(location: cursor.view.textStorage.length - cursor.toEnd, length: 0) {
+            cursor.view.typingAttributes = cursor.attributes
+        }
+        cursor = nil
     }
 
     private static func hookDeleteBackward(of cls: AnyClass) {

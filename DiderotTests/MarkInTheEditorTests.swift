@@ -4,8 +4,8 @@ import DocmostKit
 @testable import Diderot
 
 /// Return, Backspace and a Markdown mark typed in the editor itself (`ActiveTextEditor` in a window), with keys coming
-/// faster than SwiftUI's updates, as XCUITest's do in test94 (about 6 ms apart). One test at a time: each focuses its own
-/// editor, and the first responder is the app's.
+/// faster than SwiftUI's updates, as XCUITest's do in test94 (about 6 ms apart), and letters typed into text with marks.
+/// One test at a time: each focuses its own editor, and the first responder is the app's.
 @MainActor @Suite(.serialized) struct MarkInTheEditorTests {
     /// Letters typed right after Return go into the new line, whatever the pace: all keys before SwiftUI's next update, one
     /// a frame, and in between. The text view still showed the line before, and its text came along into the new line
@@ -214,6 +214,160 @@ import DocmostKit
         await editor.turn()
     }
 
+    /// Marks the editor doesn't show, or shows in a color that isn't the web's own, as another client stored them: the last
+    /// two are a link whose address it can't read and a mark the app doesn't know.
+    nonisolated static let stored: [PMMark] = [
+        PMMark(type: "comment", attrs: ["commentId": "c", "resolved": false]), PMMark(type: "comment", attrs: ["commentId": "c", "resolved": true]),
+        PMMark(type: "superscript"), PMMark(type: "subscript"), PMMark(type: "highlight", attrs: ["color": "#f9e79f", "colorName": .null]),
+        PMMark(type: "textStyle", attrs: ["color": "rgb(37, 99, 235)"]),
+        PMMark(type: "link", attrs: ["href": "https://example.com/a", "target": .null, "rel": "nofollow"]),
+        PMMark(type: "link", attrs: ["href": "https://[example"]), PMMark(type: "futureMark", attrs: ["level": 2]),
+    ]
+
+    /// Typing goes on without these at their end.
+    nonisolated static func endsAtItsEdge(_ mark: PMMark) -> Bool { !["highlight", "textStyle"].contains(mark.type) }
+
+    /// Letters typed inside a mark are part of it, as on the web: a correction in a commented passage left a hole in it, and
+    /// a link's letters lost its `rel` (audit of December 31, 2026). Also where a part of it in bold begins.
+    @Test(.timeLimit(.minutes(1)), arguments: stored, [false, true]) func lettersTypedInsideAMarkTakeIt(mark: PMMark, beforeBold: Bool) async throws {
+        let bold = text("s", mark, PMMark(type: "bold"))
+        let editor = try await Editor(line(text("ab "), text("wrd", mark), bold, text(" cd")))
+        defer { editor.close() }
+        try await editor.place(at: beforeBold ? 6 : 5)
+        try await editor.type("o!", pace: 40)
+        #expect(await editor.saves([text("ab "), text(beforeBold ? "wrdo!" : "wro!d", mark), bold, text(" cd")]))
+    }
+
+    /// At the end of a link or comment typing goes on without it, as on the web, also right after the line was opened, and
+    /// so for superscript and subscript, which the editor doesn't show. A color goes on, as it shows.
+    @Test(.timeLimit(.minutes(1)), arguments: stored) func lettersTypedAtAMarksEndLeaveIt(mark: PMMark) async throws {
+        let editor = try await Editor(line(text("ab "), text("word", mark)))
+        defer { editor.close() }
+        try await editor.type("xy", pace: 40)
+        #expect(await editor.saves(Self.endsAtItsEdge(mark) ? [text("ab "), text("word", mark), text("xy")] : [text("ab "), text("wordxy", mark)]))
+    }
+
+    /// At a line's start, before its first mark, the same.
+    @Test(.timeLimit(.minutes(1)), arguments: stored.filter(endsAtItsEdge)) func lettersTypedBeforeALinesFirstMarkStayOutside(mark: PMMark) async throws {
+        let editor = try await Editor(line(text("word", mark)))
+        defer { editor.close() }
+        try await editor.place(at: 0)
+        try await editor.type("xy", pace: 40)
+        #expect(await editor.saves([text("xy"), text("word", mark)]))
+    }
+
+    /// A word the keyboard corrects stays in its comment or link, also with the cursor at the end, where typing goes on
+    /// without it, and where the word is selected and a suggestion picked: a comment on that word alone lost its passage.
+    @Test(.timeLimit(.minutes(1)), arguments: stored, [false, true]) func aCorrectedWordKeepsItsMark(mark: PMMark, selected: Bool) async throws {
+        let editor = try await Editor(line(text("ab "), text("wrod", mark)))
+        defer { editor.close() }
+        try await editor.place(at: selected ? 3 : 7, length: selected ? 4 : 0)
+        try editor.correct(NSRange(location: 3, length: 4), to: "word")
+        #expect(await editor.saves([text("ab "), text("word", mark)]))
+    }
+
+    /// The space that sets off a correction at a mark's end comes before SwiftUI's next update, and is outside the mark.
+    @Test(.timeLimit(.minutes(1)), arguments: stored.filter(endsAtItsEdge)) func theSpaceAfterACorrectionLeavesTheMark(mark: PMMark) async throws {
+        let editor = try await Editor(line(text("wrod", mark)))
+        defer { editor.close() }
+        try await editor.place(at: 4)
+        try editor.correct(NSRange(location: 0, length: 4), to: "word")
+        editor.press(" ")
+        #expect(await editor.saves([text("word", mark), text(" ")]))
+    }
+
+    /// A format switched off at a word's end stays off when the keyboard corrects the last two words, which keep it: for the
+    /// space that sets off the correction, and where typing goes on later (a suggestion).
+    @Test(.timeLimit(.minutes(1)), arguments: [PMMark(type: "bold"), PMMark(type: "code"), stored[4]], [false, true])
+    func aFormatSwitchedOffStaysOffAfterACorrection(mark: PMMark, later: Bool) async throws {
+        let editor = try await Editor(line(text("eni wrod", mark)))
+        defer { editor.close() }
+        try await editor.place(at: 8)
+        switch mark.type {
+        case "bold": editor.model.toggleIntent(.stronglyEmphasized)
+        case "code": editor.model.toggleInlineCode()
+        default: editor.model.toggleHighlight()
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        try editor.correct(NSRange(location: 0, length: 3), to: "ein")
+        try editor.correct(NSRange(location: 4, length: 4), to: "word")
+        if later {
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(!editor.model.activeTextHasIntent(.stronglyEmphasized) && !editor.model.activeTextIsCode && !editor.model.activeTextIsHighlighted)
+        }
+        editor.press(" ")
+        try await editor.type("xy", pace: 40)
+        #expect(await editor.saves([text("ein word", mark), text(" xy")]))
+    }
+
+    /// A tap elsewhere corrects the word being typed and takes the cursor along: typing goes on there with what that place
+    /// has, not with the word's format.
+    @Test(.timeLimit(.minutes(1)), arguments: [nil, [stored[0]]], [false, true])
+    func aTapThatCorrectsAWordLeavesItsFormat(marks: [PMMark]?, later: Bool) async throws {
+        let bold = PMMark(type: "bold")
+        let editor = try await Editor(line(text("wrod", bold), PMNode(type: "text", marks: marks, text: " cd")))
+        defer { editor.close() }
+        try await editor.place(at: 4)
+        try editor.correct(NSRange(location: 0, length: 4), to: "word")
+        editor.view.selectedRange = NSRange(location: 6, length: 0)
+        if later { try await Task.sleep(for: .milliseconds(100)) }
+        editor.press("x")
+        try await editor.type("y", pace: 40)
+        #expect(await editor.saves([text("word", bold), PMNode(type: "text", marks: marks, text: " cxyd")]))
+    }
+
+    /// Typed over a whole link, comment, superscript or subscript, the new text is without it: its first letter alone had
+    /// the mark.
+    @Test(.timeLimit(.minutes(1)), arguments: stored.filter(endsAtItsEdge)) func textTypedOverAWholeMarkLeavesIt(mark: PMMark) async throws {
+        let editor = try await Editor(line(text("word", mark)))
+        defer { editor.close() }
+        try await editor.place(at: 0, length: 4)
+        try await editor.type("new", pace: 40)
+        #expect(await editor.saves([text("new")]))
+    }
+
+    /// A word swiped or pasted over a selection that only begins with a mark is without it too.
+    @Test(.timeLimit(.minutes(1)), arguments: stored.filter(endsAtItsEdge), [false, true])
+    func aWordOverMoreThanTheMarkLeavesIt(mark: PMMark, pasted: Bool) async throws {
+        let editor = try await Editor(line(text("word", mark), text(" cd")))
+        defer { editor.close() }
+        try await editor.place(at: 0, length: 7)
+        if pasted { editor.view.paste(itemProviders: [NSItemProvider(object: "new" as NSString)]) } else {
+            try editor.correct(NSRange(location: 0, length: 7), to: "new")
+        }
+        #expect(await editor.saves([text("new")]))
+    }
+
+    /// Text composed over a whole mark, letter by letter (Japanese input) or in words (dictation, which keeps the mark):
+    /// the page took the cursor out of the mark meanwhile, and each unfinished step stayed in the line.
+    @Test(.timeLimit(.minutes(1)), arguments: stored.filter(endsAtItsEdge), [["に", "にほ", "にほん"], ["Hallo", "Hallo Welt"]])
+    func textComposedOverAWholeMarkStaysWhole(mark: PMMark, steps: [String]) async throws {
+        let editor = try await Editor(line(text("ab "), text("word", mark), text(" cd")))
+        defer { editor.close() }
+        try await editor.place(at: 3, length: 4)
+        try await editor.compose(steps)
+        let composed = try #require(steps.last)
+        #expect(await editor.saves(steps[0].count == 1 ? [text("ab \(composed) cd")] : [text("ab "), text(composed, mark), text(" cd")]))
+    }
+
+    /// A mention cut and pasted back stays one, with the comment around it.
+    @Test(.timeLimit(.minutes(1))) func aCutMentionGoesBackInWhole() async throws {
+        let comment = Self.stored[0]
+        let mention = PMNode(type: "mention", attrs: ["id": "m", "label": "Test", "entityType": "user", "entityId": "u"], marks: [comment])
+        let editor = try await Editor(line(text("ab ", comment), mention, text(" cd", comment)))
+        defer { editor.close() }
+        try await editor.place(at: 3, length: 5)
+        editor.view.cut(nil)
+        try #require(await until { editor.view.text.utf16.count == 6 })
+        try await editor.place(at: 3)
+        editor.view.paste(nil)
+        try #require(await until { editor.view.text.contains("@Test") })
+        #expect(DocumentModel.inlines(from: editor.model.activeText, base: .body).contains(mention))
+    }
+
+    private func text(_ text: String, _ marks: PMMark...) -> PMNode { PMNode(type: "text", marks: marks.isEmpty ? nil : marks, text: text) }
+    private func line(_ content: PMNode...) -> PMNode { PMNode(type: "paragraph", attrs: ["id": "a"], content: content) }
+
     /// Notes the text at each change it is told of.
     private final class Keyboard: NSObject, UITextInputDelegate {
         private(set) var heard: [String?] = []
@@ -269,6 +423,37 @@ import DocmostKit
             if key == "\u{8}" { return view.deleteBackward() }
             guard view.delegate?.textView?(view, shouldChangeTextIn: view.selectedRange, replacementText: String(key)) ?? true else { return }
             view.insertText(String(key))
+        }
+
+        /// Selects text as a tap does, once the editor has placed the caret itself.
+        func place(at location: Int, length: Int = 0) async throws {
+            await until { self.model.cursorRequest == nil }
+            try await Task.sleep(for: .milliseconds(100))
+            view.selectedRange = NSRange(location: location, length: length)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+
+        /// As the keyboard corrects a word before the cursor: it asks the delegate first, as for a key.
+        func correct(_ range: NSRange, to text: String) throws {
+            guard view.delegate?.textView?(view, shouldChangeTextIn: range, replacementText: text) ?? true else { return }
+            let start = try #require(view.position(from: view.beginningOfDocument, offset: range.location))
+            let end = try #require(view.position(from: start, offset: range.length))
+            view.replace(try #require(view.textRange(from: start, to: end)), withText: text)
+        }
+
+        /// As a keyboard that composes text: it asks once, and then replaces its unfinished text at each step.
+        func compose(_ steps: [String]) async throws {
+            guard view.delegate?.textView?(view, shouldChangeTextIn: view.selectedRange, replacementText: steps[0]) ?? true else { return }
+            for step in steps {
+                view.setMarkedText(step, selectedRange: NSRange(location: step.utf16.count, length: 0))
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            view.unmarkText()
+        }
+
+        /// Whether the line goes to the engine with `content`.
+        func saves(_ content: [PMNode]) async -> Bool {
+            await until(timeout: .seconds(5)) { self.engine.saved.last?.children == content }
         }
 
         /// The page's lines, the active one as the editor has it.
