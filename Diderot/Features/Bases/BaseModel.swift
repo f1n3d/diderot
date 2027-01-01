@@ -622,10 +622,8 @@ final class BaseModel {
         let replacesKept = unsavedDrafts.removeValue(forKey: key) != nil
         keptDraftKeys.remove(key)
         let value = value.flatMap { $0.isNull ? nil : $0 }
-        guard current.cells[propertyId] != value else {
-            if replacesKept { await forgetUnsent(rowId: rowId, propertyId: propertyId) }
-            return
-        }
+        // The stored value over a kept input goes out too: the server may have got that input, though its answer failed.
+        guard current.cells[propertyId] != value || replacesKept else { return }
         let input = draft.map { TypedInput(rowId: rowId, propertyId: propertyId, text: $0) }
         await write(rowId: rowId, cells: [propertyId: value ?? .null], position: nil, typed: input)
     }
@@ -1070,14 +1068,9 @@ final class BaseModel {
     /// Drops the input, or, where it couldn't be kept, the older one it replaces; one newer than it stays.
     private func forgetUnsent(_ input: TypedInput, kept: Bool) async {
         guard kept || newestInputs[input.key] == input.id else { return }
-        await forgetUnsent(rowId: input.rowId, propertyId: input.propertyId, id: kept ? input.id : nil)
-    }
-
-    /// What the device keeps for the field; with `id`, only while it is still that input.
-    private func forgetUnsent(rowId: String, propertyId: String, id: UUID? = nil) async {
-        let key = UnsentCell.key(basePageId: pageId, rowId: rowId, propertyId: propertyId)
+        let key = UnsentCell.key(basePageId: pageId, rowId: input.rowId, propertyId: input.propertyId)
         try? await owner?.unsentChanges.update([String: UnsentCell].self, key: CacheKey.unsentCells, initial: [:]) { cells in
-            if id == nil || cells[key]?.id == id { cells[key] = nil }
+            if !kept || cells[key]?.id == input.id { cells[key] = nil }
         }
     }
 
