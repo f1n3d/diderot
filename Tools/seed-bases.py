@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Creates the database test data in the dev instance (dev only):
 
-- "Kanban-Test": database with the Kanban template and three cards in the test page's space,
+- "Kanban-Test": database with the Kanban template and three cards, one always in its first column, in the test page's space,
 - "Datenbank-Einbettung": page with a paragraph and the embedded "Kanban-Test" database,
 - "Datenbank-Test": all property types, 30 rows, table and board,
 - "Projekte" › "Projektplan": Kanban template with an emoji icon and a second view, under another page,
@@ -33,10 +33,18 @@ def main():
     title = next(p for p in info["properties"] if p.get("isPrimary"))
     status = next(p for p in info["properties"] if p["type"] == "status")
     choices = status["typeOptions"]["choices"]
+    # More columns than the board keeps in memory beside the one in sight (test144).
+    if missing := [name for name in ("Spalte 3", "Spalte 4", "Spalte 5", "Spalte 6") if name not in [c["name"] for c in choices]]:
+        choices[-1:-1] = [dict(id=choice_id(name), name=name, color="gray", category="inProgress") for name in missing]
+        api.call("bases/properties/update", {"pageId": base["id"], "propertyId": status["id"], "typeOptions": {
+            **status["typeOptions"], "choices": choices, "choiceOrder": [c["id"] for c in choices]}})
     rows = api.call("bases/rows", {"pageId": base["id"], "limit": 100})["items"]
     if not rows:
         for index, choice in enumerate([choices[0], choices[0], choices[1]]):
             api.call("bases/rows/create", {"pageId": base["id"], "cells": {title["id"]: f"Karte {index + 1}", status["id"]: choice["id"]}})
+    elif not any(row["cells"].get(status["id"]) == choices[0]["id"] for row in rows):
+        # test144 drags a card of the first column: one moved away by hand on the board is missing there.
+        api.call("bases/rows/create", {"pageId": base["id"], "cells": {title["id"]: "Karte 1", status["id"]: choices[0]["id"]}})
 
     sidebar = api.call("pages/sidebar-pages", {"spaceId": space_id, "limit": 100})["items"]
     # Prefix: a title or favorite test (HomeUITests) that stopped halfway leaves the page renamed and a favorite.
