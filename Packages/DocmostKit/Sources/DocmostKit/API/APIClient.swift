@@ -134,9 +134,12 @@ public actor APIClient {
             try output.write(contentsOf: head)
             let input = try FileHandle(forReadingFrom: fileURL)
             defer { try? input.close() }
-            while let chunk = try input.read(upToCount: 1 << 20), !chunk.isEmpty {
+            // `read` hands out autoreleased memory: without a pool for each chunk, the whole file stayed in memory.
+            while try autoreleasepool(invoking: {
+                guard let chunk = try input.read(upToCount: 1 << 20), !chunk.isEmpty else { return false }
                 try output.write(contentsOf: chunk)
-            }
+                return true
+            }) {}
             try output.write(contentsOf: tail)
         }
         let request = uploadRequest(boundary: boundary)

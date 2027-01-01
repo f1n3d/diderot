@@ -211,6 +211,39 @@ struct APIClientTests {
         #expect(urlError.code == .cancelled)
     }
 
+    /// An upload copies the file into its request's body a piece at a time: the whole of it stayed in memory, and a large
+    /// video could end the app. Nothing listens on port 1, so the upload ends once the body is written.
+    @Test func anUploadKeepsNoFileInMemory() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "upload-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let video = folder.appending(path: "video.mov")
+        try Data().write(to: video)
+        let handle = try FileHandle(forWritingTo: video)
+        try handle.truncate(atOffset: 200_000_000)
+        try handle.close()
+        let client = APIClient(baseURL: URL(string: "http://127.0.0.1:1")!, token: "abc", configuration: .ephemeral)
+        let before = try memoryInUse()
+        // The network's error: one in writing the body keeps its own type.
+        await #expect(throws: APIError.self) {
+            try await client.uploadAttachment(pageId: "p1", fileName: "video.mov", mimeType: "video/quicktime", fileURL: video)
+        }
+        let grown = try memoryInUse() - before
+        // Half the file: other tests run meanwhile.
+        #expect(grown < 100_000_000, "Grew by \(grown / 1_000_000) MB")
+    }
+
+    /// The process's memory as iOS counts it against an app's limit, in bytes.
+    private func memoryInUse() throws -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        try #require(result == KERN_SUCCESS)
+        return Int(info.phys_footprint)
+    }
+
     @Test func fileURLsAreBuiltRelativeToBase() {
         let client = APIClient(baseURL: URL(string: "https://wiki.example.com/")!)
         #expect(client.apiURL("files/abc/cat.png").absoluteString == "https://wiki.example.com/api/files/abc/cat.png")
