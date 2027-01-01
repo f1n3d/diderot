@@ -888,7 +888,7 @@ struct DocumentModelTests {
             return nil
         }
 
-        model.pastePictures([picture])
+        model.pastePictures(Task { [Task { try await UploadFile.picture(picture) }] })
         model.activate(NodeRef(path: [1], node: other), node: other)
         await until { !engine.inserted.isEmpty }
 
@@ -912,7 +912,8 @@ struct DocumentModelTests {
         var isOpen = false
         engine.whileInserting = { isOpen = !engine.lifecycle.contains("close") }
 
-        model.pastePictures([NSItemProvider(item: Data("png".utf8) as NSData, typeIdentifier: UTType.png.identifier)])
+        let picture = NSItemProvider(item: Data("png".utf8) as NSData, typeIdentifier: UTType.png.identifier)
+        model.pastePictures(Task { [Task { try await UploadFile.picture(picture) }] })
         if leaves { model.leave() }
         await until { !engine.inserted.isEmpty || !engine.replaced.isEmpty }
 
@@ -935,7 +936,7 @@ struct DocumentModelTests {
         broken.registerDataRepresentation(for: .png, visibility: .all) { $0(nil, CocoaError(.fileReadCorruptFile)); return nil }
         picture.registerDataRepresentation(for: .png, visibility: .all) { $0(Data("png".utf8), nil); return nil }
 
-        model.pastePictures([broken, picture])
+        model.pastePictures(Task { [Task { try await UploadFile.picture(broken) }, Task { try await UploadFile.picture(picture) }] })
         await until { !engine.inserted.isEmpty }
 
         #expect(notices.count == 1)

@@ -62,14 +62,16 @@ final class EditorPasteProxy: NSObject, UITextPasteDelegate {
     private let onReference: @MainActor (SyncedBlockClipboard.Reference) -> Void
     private let onLink: @MainActor (String) -> Bool
     private let onBlocks: @MainActor (BlockClipboard.Copied) -> Bool
-    private let onPictures: @MainActor ([NSItemProvider]) -> Void
+    private let onPictures: @MainActor (Pictures) -> Void
+    /// The pictures of a paste as they load, once it is known which of its items are ones.
+    typealias Pictures = Task<[Task<(Data, UTType), any Error>], Never>
     /// The items of the paste under way that come with a picture: the text view hands its items over one by one.
     private var withPicture: [PasteContext] = []
     private static var key: UInt8 = 0
 
     private init(previous: (any UITextPasteDelegate)?, onReference: @escaping @MainActor (SyncedBlockClipboard.Reference) -> Void,
                  onLink: @escaping @MainActor (String) -> Bool, onBlocks: @escaping @MainActor (BlockClipboard.Copied) -> Bool,
-                 onPictures: @escaping @MainActor ([NSItemProvider]) -> Void) {
+                 onPictures: @escaping @MainActor (Pictures) -> Void) {
         self.previous = previous
         self.onReference = onReference
         self.onLink = onLink
@@ -79,11 +81,12 @@ final class EditorPasteProxy: NSObject, UITextPasteDelegate {
 
     /// Attaches the proxy to the currently focused text view (once per view). `onLink` gets a pasted web link and
     /// returns true if it inserts something itself (Docmost 0.97: integration links, database links); `onBlocks` gets
-    /// blocks copied in the app, and returns false where their text goes in instead; `onPictures` all pictures of a paste.
+    /// blocks copied in the app, and returns false where their text goes in instead; `onPictures` all pictures of a paste,
+    /// at once: whether an item is one can take a while to tell, and another line may be edited by then.
     @MainActor static func install(onReference: @escaping @MainActor (SyncedBlockClipboard.Reference) -> Void,
                                    onLink: @escaping @MainActor (String) -> Bool,
                                    onBlocks: @escaping @MainActor (BlockClipboard.Copied) -> Bool,
-                                   onPictures: @escaping @MainActor ([NSItemProvider]) -> Void) {
+                                   onPictures: @escaping @MainActor (Pictures) -> Void) {
         guard let textView = FirstResponder.current as? UITextView else { return }
         if let proxy = objc_getAssociatedObject(textView, &key) as? EditorPasteProxy, textView.pasteDelegate === proxy {
             return
@@ -125,19 +128,19 @@ final class EditorPasteProxy: NSObject, UITextPasteDelegate {
         guard UploadFile.pictureType(of: item.itemProvider) != nil else { return pasteText(context) }
         withPicture.append(context)
         guard withPicture.count == 1 else { return }
-        Task {
+        onPictures(Task {
             let items = withPicture
             withPicture = []
-            var pictures: [NSItemProvider] = []
+            var pictures: [Task<(Data, UTType), any Error>] = []
             for context in items {
                 let provider = context.item.itemProvider
                 guard await UploadFile.isPicture(provider) else { pasteText(context); continue }
                 // The text view would make an invisible character of it.
                 context.item.setNoResult()
-                pictures.append(provider)
+                pictures.append(Task { try await UploadFile.picture(provider) })
             }
-            if !pictures.isEmpty { onPictures(pictures) }
-        }
+            return pictures
+        })
     }
 
     /// Anything but a picture: copied blocks, a link or text.

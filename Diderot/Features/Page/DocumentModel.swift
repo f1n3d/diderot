@@ -2580,13 +2580,14 @@ final class DocumentModel {
     /// Pictures pasted into the active text go below the line, as ones picked from Photos; where it can't have one below it
     /// (a toggle's title), below its top-level block. All are loaded right away: by the time the first is uploaded, the
     /// clipboard may hold something else.
-    func pastePictures(_ pictures: [NSItemProvider]) {
+    func pastePictures(_ pictures: EditorPasteProxy.Pictures) {
         guard let active else { return }
-        let loads = pictures.map { picture in Task { try await UploadFile.picture(picture) } }
         // Counted before the engine answers: leaving the page right after the paste closed the engine.
         connection.uploadStarted()
         Task {
             defer { connection.uploadEnded() }
+            let loads = await pictures.value
+            guard !loads.isEmpty else { return }
             // After the line, also while it is empty: nothing takes the place of a line being edited (`insertBlocks`).
             let fits = await engine?.fits(BlockPlace(target: active.ref.target, position: .after), candidates: [[PMNode(type: "image")]])
             let placement: BlockPlacement = fits?.first == true ? .replaceOrAfter(active.ref) : .afterTopLevel(active.ref)

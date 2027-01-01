@@ -66,6 +66,29 @@ import DocmostKit
         #expect(await until(timeout: .seconds(5)) { editor.engine.saved.last?.plainText == "Milch und Brot!" })
     }
 
+    /// A picture whose HTML comes late, as from a Mac over the shared clipboard, stays with the line it was pasted into, also
+    /// once another one is edited or none: it went below the other one, or nowhere without a word.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aPictureThatComesLateStaysWithItsLine(done: Bool) async throws {
+        let editor = try await Editor(PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Milch")]))
+        defer { editor.close() }
+        let other = PMNode(type: "paragraph", attrs: ["id": "b"], content: [PMNode(type: "text", text: "Brot")])
+        editor.engine.sendDocument(PMNode(type: "doc", content: editor.model.document.children + [other]))
+        editor.model.dependencies.serverURL = URL(string: "https://docs.example.com")!
+        editor.model.dependencies.sendUpload = { Attachment(id: "i", fileName: $0.fileName, mimeType: $0.mimeType) }
+        try #require(await until { editor.model.cursorRequest == nil })
+        let item = NSItemProvider(), png = try UploadFileTests.image(.png, location: false)
+        item.registerDataRepresentation(for: .html, visibility: .all) { completion in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { completion(Data("<img src='a.png'>".utf8), nil) }
+            return nil
+        }
+        item.registerDataRepresentation(for: .png, visibility: .all) { $0(png, nil); return nil }
+
+        editor.view.paste(itemProviders: [item])
+        await editor.turn()
+        if done { editor.model.deactivate() } else { editor.model.activate(NodeRef(path: [1], node: other), node: other) }
+        #expect(await until(timeout: .seconds(10)) { editor.engine.inserted.map(\.target) == [.id("a")] })
+    }
+
     /// A picture in rich text pasted into code leaves no invisible character, in the editor either, which counts the cursor's
     /// place as the saved code does. The same character in the code itself stays.
     @Test(.timeLimit(.minutes(1))) func aPictureInRichTextLeavesNothingInCode() async throws {
