@@ -449,6 +449,7 @@ struct PageView: View {
         }
         .onDisappear {
             isOnScreen = false
+            find.forgetSearched()
             // The page can leave while its title still has focus (no `onChange` then): save the edit, like the web.
             if titleFocused { commitTitle() }
             // The camera's full-screen cover is the page's own picker: the page stays live under it, for the photo.
@@ -594,14 +595,7 @@ struct PageView: View {
         } message: { ask in
             Text(VerifiedPage.message(ask.lock))
         }
-        .refreshable {
-            if model?.isEditable != true {
-                refreshes += 1
-                await load(force: true)
-                model?.resume()
-            }
-        }
-        .handlesLinks(handle)
+        .modifier(ReleasedActions(refresh: refresh, open: handle))
         .onTapGesture {
             // Tap on empty space: unfocus the title; an active block editor stays active, a selected image's menu goes.
             titleFocused = false
@@ -1340,6 +1334,13 @@ struct PageView: View {
         }
     }
 
+    private func refresh() async {
+        guard model?.isEditable != true else { return }
+        refreshes += 1
+        await load(force: true)
+        model?.resume()
+    }
+
     // MARK: - Links
 
     /// A tapped link: pages, anchors, comments and atoms open here; links that leave the app go `outside`.
@@ -1382,5 +1383,33 @@ struct PageView: View {
             node.string("id") == anchor || node.string("data-id") == anchor || node.children.contains(where: contains)
         }
         return NodeEntry.entries(document.children, parentPath: []).first { contains($0.node) }?.ref.anchorId
+    }
+}
+
+/// Pull to refresh and links for content with a rich `TextEditor`, held only while it shows. SwiftUI keeps such an editor's
+/// environment after the editor is gone, and with it these actions: they kept every page whose text was tapped, document and
+/// all, until the app ended.
+struct ReleasedActions: ViewModifier {
+    let refresh: () async -> Void
+    let open: (URL, OpenURLAction) -> Void
+    @State private var held = Held()
+
+    private final class Held {
+        var refresh: (() async -> Void)?
+        var open: ((URL, OpenURLAction) -> Void)?
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .refreshable { [held] in await held.refresh?() }
+            .handlesLinks { [held] url, outside in held.open?(url, outside) }
+            .onAppear {
+                held.refresh = refresh
+                held.open = open
+            }
+            .onDisappear {
+                held.refresh = nil
+                held.open = nil
+            }
     }
 }
