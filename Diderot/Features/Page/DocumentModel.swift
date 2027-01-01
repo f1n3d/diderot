@@ -3021,23 +3021,40 @@ final class DocumentModel {
         typedText = String(activeText.characters)
         session.cancelCommit()
 
-        let inlines = Self.inlines(from: text, base: activeFont)
-        let line = PMNode(type: active.type, attrs: active.attrs, content: inlines.isEmpty ? nil : inlines)
+        let font = activeFont
+        let node = { (text: AttributedString) in
+            let inlines = Self.inlines(from: text, base: font)
+            return PMNode(type: active.type, attrs: active.attrs, content: inlines.isEmpty ? nil : inlines)
+        }
+        let withRest = { (text: AttributedString) in
+            var text = text
+            text.insert(rest, at: Self.cutIndex(cut, of: shown, in: text))
+            return text
+        }
+        let line = node(text)
         let kept = session.currentNode() ?? line
         session.overrides[active.ref.identity] = kept
-        let base = session.takeBase(of: active.ref, sending: kept)
+        let base = session.takeBase(of: active.ref, sending: kept), save = session.nextSave()
         let result = await send(line, base)
         guard case .moved(let cursor) = result else {
             if result == .refused { report(.refused) }
-            guard self.active?.ref == active.ref else { return nil }
-            if session.base == kept { session.base = base }
-            if !rest.characters.isEmpty { activeText.insert(rest, at: Self.cutIndex(cut, of: shown, in: activeText)) }
-            if result == .refused {
+            // By its id: a collaborator's line above may have moved it.
+            let isEdited = self.active?.ref.identity == active.ref.identity
+            if isEdited {
+                if session.base == kept { session.base = base }
+                if !rest.characters.isEmpty { activeText.insert(rest, at: Self.cutIndex(cut, of: shown, in: activeText)) }
                 // Saved with the next input or when editing ends: an applied save now would hide the message at once.
                 session.overrides[active.ref.identity] = session.currentNode()
-            } else {
-                // Kept for the engine's return, as any input (`ActiveTextSession`).
-                session.scheduleCommit(debounce: .zero)
+            } else if result == .unavailable, document.locate(active.ref) != nil {
+                // Editing ended as the engine did: the line is whole again there too.
+                let line = session.overrides[active.ref.identity] ?? kept
+                session.overrides[active.ref.identity] = node(withRest(Self.editorText(from: line.children)))
+                sessionShowsInput()
+            }
+            if result == .unavailable, session.overrides[active.ref.identity] != nil {
+                // Kept for the engine's return, as any input (`ActiveTextSession`), on what the line was before the key.
+                session.keep(active.ref, base: base, save: save, split: (kept, node(withRest(shown))))
+                if isEdited { session.scheduleCommit(debounce: .zero) }
             }
             return nil
         }
@@ -3132,7 +3149,7 @@ final class DocumentModel {
         // Its input goes with it: into the text before, or away with the line. With the base it began from, so the engine
         // decides with the line as it holds it: a collaborator's words in it since go along instead of away. Read before
         // the join shows, which makes the block before the active one.
-        let base = session.base
+        let base = session.base, input = session.overrides[active.ref.identity]
         session.cancelCommit()
         session.overrides[active.ref.identity] = nil
         let shown = plan.map { show($0, leaving: active, typed: typed) } ?? false
@@ -3162,10 +3179,17 @@ final class DocumentModel {
             if result == .refused { report(.refused) }
             if case .join? = plan, shown {
                 endEditingShownJoin()
-            } else if !shown, self.active?.ref == active.ref {
+            } else if !shown, self.active?.ref.identity == active.ref.identity {
                 // Its input stays: saved with the next input or when editing ends (an applied save now would hide the
                 // message at once), or once the engine is back.
                 if result == .refused { session.overrides[active.ref.identity] = session.currentNode() } else { session.scheduleCommit(debounce: .zero) }
+            }
+            // No longer edited, the line is still there without the engine, and its input goes in once that is back: it was
+            // gone. Keys that waited are in the line with it already.
+            if result == .unavailable, let input, self.active?.ref.identity != active.ref.identity, session.overrides[active.ref.identity] == nil {
+                session.overrides[active.ref.identity] = input
+                session.keep(active.ref, base: base)
+                sessionShowsInput()
             }
         }
     }

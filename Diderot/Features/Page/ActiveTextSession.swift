@@ -56,8 +56,13 @@ final class ActiveTextSession {
     private var commitTask: Task<Void, Never>?
     /// Blocks whose input (still in `overrides`) the engine couldn't take: its web process ended or it stopped after an
     /// error. Written once it syncs again. `versions`: what the line can hold by then, first the base the input started
-    /// from, then each save that failed, which can have reached the server all the same (`commit`).
-    @ObservationIgnored private(set) var unsaved: [String: (ref: NodeRef, versions: [PMNode?])] = [:]
+    /// from, that of `save`, then each save that failed, which can have reached the server all the same (`commit`).
+    @ObservationIgnored private(set) var unsaved: [String: (ref: NodeRef, save: Int, versions: [PMNode?], split: Split?)] = [:]
+    /// A line whose Return was under way as the engine ended: `line` is what the key left of it, `whole` the line with what
+    /// went to the lines after it.
+    typealias Split = (line: PMNode, whole: PMNode)
+    /// The saves sent to the engine, and lines sent with a key: several can be under way as it ends, and fail in any order.
+    @ObservationIgnored private var saves = 0
     /// Active block state the app set itself (a block's text on activation, undo/redo, a collaborator's change): writing
     /// it back would save an untouched block, overwrite what others typed meanwhile and, after undo, lose "Redo".
     @ObservationIgnored private var adoptedText: AttributedString?
@@ -156,6 +161,8 @@ final class ActiveTextSession {
         commitTask?.cancel()
         commitTask = nil
         let ref = active.ref
+        // Shown and kept as it goes: text put back into the line while the save is under way is newer.
+        overrides[ref.identity] = node
         // Taken now: the block activated next brings its own.
         let base = takeBase(of: ref, sending: node)
         // The page's document holds the input only as far as its last engine event: the block left shows the last keys
@@ -170,6 +177,7 @@ final class ActiveTextSession {
         commitTask?.cancel()
         commitTask = nil
         if let active, let node = currentNode(), overrides[active.ref.identity] != nil {
+            overrides[active.ref.identity] = node
             await commit(active.ref, node: node, base: takeBase(of: active.ref, sending: node))
         }
     }
@@ -185,7 +193,24 @@ final class ActiveTextSession {
     /// The engine ended or stopped: the active block's input it hadn't saved goes in once it is back (`unsaved`).
     func keepInput() {
         guard let active, overrides[active.ref.identity] != nil else { return }
-        unsaved[active.ref.identity] = (active.ref, [base])
+        keep(active.ref, base: base)
+    }
+
+    /// The input shown over `ref` goes in once the engine is back. `base`: what it began from, which the earliest save that
+    /// failed (`save`, without one counted after all so far) knows best. A later one's may never have reached the engine,
+    /// and a save passing it lost what was typed before it.
+    func keep(_ ref: NodeRef, base: PMNode?, save: Int? = nil, split: Split? = nil) {
+        let save = save ?? saves + 1
+        var kept = unsaved[ref.identity] ?? (ref, save, [base], nil)
+        if save < kept.save { kept = (ref, save, [base] + kept.versions, kept.split) }
+        if let split { kept.split = split }
+        unsaved[ref.identity] = kept
+    }
+
+    /// The number of a save about to go to the engine (`keep`).
+    func nextSave() -> Int {
+        saves += 1
+        return saves
     }
 
     /// The engine is back with `document`: the input it couldn't take goes in, the latest of each block. Typed further
@@ -195,11 +220,20 @@ final class ActiveTextSession {
         let waiting = Array(unsaved.values)
         unsaved = [:]
         Task {
-            for (ref, versions) in waiting {
+            for (ref, _, versions, split) in waiting {
                 guard let node = overrides[ref.identity] else { continue }
-                // A save the engine took before it ended is there already: merged in again, it would be twice.
                 let line = document.locate(ref)?.node
-                let isThere = versions.contains { if let line, let version = $0 { owner?.looksTheSame(line, version) == true } else { false } }
+                let isLine = { (version: PMNode?) in if let line, let version { self.owner?.looksTheSame(line, version) == true } else { false } }
+                // The engine did the Return before it ended: what was after the cursor is in the next line already. Where the
+                // line can't tell (it was so before the key as well), or more was typed meanwhile, all goes in: twice is
+                // better than gone.
+                if let split, isLine(split.line), !isLine(versions[0]), node == split.whole {
+                    overrides[ref.identity] = nil
+                    owner?.sessionShowsEngineDocument()
+                    continue
+                }
+                // A save the engine took before it ended is there already: merged in again, it would be twice.
+                let isThere = isLine(node) || versions.contains(where: isLine)
                 await commit(ref, node: node, base: isThere ? line : versions[0])
             }
         }
@@ -207,27 +241,27 @@ final class ActiveTextSession {
 
     private func commit(_ ref: NodeRef, node: PMNode, base: PMNode?) async {
         guard let engine else { return }
-        let pending = overrides[ref.identity]
+        let save = nextSave()
         let result = await engine.replaceBlock(ref.target, with: node, base: base)
         // Not applied: the block keeps what it had.
         if !result.isApplied, active?.ref.identity == ref.identity, self.base == node { self.base = base }
         if result == .unavailable {
             // No engine to take it (its web process ended, it stopped after an error): the input stays, also for a block
             // no longer edited, and goes in once the engine is back. It used to be dropped as refused.
-            if overrides[ref.identity] == pending { overrides[ref.identity] = node }
-            // First the base of the first save that failed: a later one's may never have reached the engine, and a save
-            // passing it lost what was typed before it.
-            var versions = unsaved[ref.identity]?.versions ?? []
-            if versions.isEmpty || versions[0] == node { versions.insert(base, at: 0) }
-            unsaved[ref.identity] = (ref, versions + [node])
+            keep(ref, base: base, save: save)
+            unsaved[ref.identity]?.versions.append(node)
             // A block no longer edited shows it meanwhile, not what it had.
             owner?.sessionShowsInput()
             return
         }
         saveRefused = result == .refused
         if owner?.sessionReports(result) ?? result.isApplied {
-            // Input typed during the save stored a newer override; it stays pending so its commit or `flush` writes it.
-            if overrides[ref.identity] == pending { overrides[ref.identity] = nil }
+            // Input typed during the save stored a newer override; it stays pending so its commit or `flush` writes it. Not
+            // this text, reported only during the save: after an undo, its commit wrote it back.
+            if overrides[ref.identity] == node {
+                overrides[ref.identity] = nil
+                if active?.ref.identity == ref.identity { cancelCommit() }
+            }
         } else if active?.ref.identity != ref.identity {
             // Refused for a block no longer edited: its text must not stay over the saved one, nor be written later
             // into another block that takes its place.

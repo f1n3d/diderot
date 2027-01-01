@@ -430,11 +430,13 @@ final class WebDocumentEngine: DocumentEngine {
 
         let token = try await session.send(Endpoints.Auth.collabToken).token
         let unsentStore = (store: ready.unsentChanges, pageId: pageId)
-        var unsent: Data?
+        let unsent: Data?
         do {
             unsent = try await unsentStore.store.readData(key: CacheKey.unsentChanges(pageId))
         } catch {
+            // Opened without them, the page had nothing to send, and its close removed them as confirmed.
             AppLog.ui.error("Unsent changes unreadable: \(error.localizedDescription, privacy: .public)")
+            throw APIError.server(status: 0, message: String(localized: "The editor engine did not start."))
         }
         guard opens == attempt else { return }
         // In-flight events of a closed page would overwrite the idle state after `close`, or the next open's.

@@ -76,6 +76,30 @@ extension AppSessionRaceTests {
             }
         }
 
+        /// Unsent changes the app can't read just then (a disk error) stay for the next open: the page opened without them,
+        /// and its close removed them as confirmed.
+        @MainActor @Test(.timeLimit(.minutes(3))) func unreadableUnsentChangesStay() async throws {
+            let session = try await sessionOnA()
+            defer { UnsentChanges.removeAll(server: a) }
+            let store = try #require(session.ready?.unsentChanges)
+            let pageId = "bridge-\(UUID().uuidString)", key = CacheKey.unsentChanges(pageId), kept = Data([1, 2, 3])
+            try await store.writeData(kept, key: key)
+            let file = store.directory.appending(path: "\(UnsentStore.name(for: key)).bin").path
+            try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file)
+            let engine = WebDocumentEngine(session: session, pageScripts: [StandInCollab.script])
+            engine.startDeadline = .seconds(40)
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"token": "collab"}}"# }
+            defer { StubURLProtocol.body.withLock { $0 = nil } }
+
+            await #expect(throws: APIError.self) { try await engine.open(pageId: pageId) }
+            if engine.webPage != nil { await until(timeout: .seconds(20)) { engine.status == .synced } }
+            await engine.close()
+            try #require(FileManager.default.fileExists(atPath: file), "the changes are gone")
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file)
+            #expect(try await store.readData(key: key) == kept)
+            await removeCaches()
+        }
+
         /// A block the app doesn't know, added elsewhere while the page is open (a newer Docmost's web client): the
         /// engine deleted it for everyone. It stops instead and writes nothing, and the app opens the page again.
         @MainActor @Test(.timeLimit(.minutes(3))) func contentFromElsewhereThatDoesntFitStays() async throws {
