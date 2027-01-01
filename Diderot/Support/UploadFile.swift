@@ -66,7 +66,13 @@ nonisolated struct UploadFile: Sendable {
             return UploadFile(fileURL: shared, fileName: "Video-\(stamp()).\(shared.pathExtension)",
                               mimeType: type.preferredMIMEType ?? "video/quicktime")
         }
-        guard var data = try await item.loadTransferable(type: Data.self) else { return nil }
+        guard let data = try await item.loadTransferable(type: Data.self) else { return nil }
+        return try await image(data, type: type, server: server)
+    }
+
+    /// A picture from the library or the clipboard, without its location; see `photo`.
+    @concurrent static func image(_ original: Data, type: UTType?, server: URL) async throws -> UploadFile {
+        var data = original
         var ext = type?.preferredFilenameExtension ?? "jpg"
         var mime = type?.preferredMIMEType ?? "image/jpeg"
         if let type, type.conforms(to: .image), !type.conforms(to: .jpeg), !type.conforms(to: .png), !type.conforms(to: .gif),
@@ -80,6 +86,49 @@ nonisolated struct UploadFile: Sendable {
             data = try withoutLocation(image: data)
         }
         return try staged(data, fileName: "Bild-\(stamp()).\(ext)", mimeType: mime, server: server)
+    }
+
+    /// Whether a copied item is a picture. An item names its best form first: a picture from Safari comes with its address,
+    /// and copied cells can come with a picture of themselves. Text that holds no words counts too: a browser on a Mac names
+    /// HTML with nothing but the picture before the picture itself. Rich text with pictures (RTFD) isn't a kind of `.text`.
+    @MainActor static func isPicture(_ provider: NSItemProvider) async -> Bool {
+        let best = provider.registeredContentTypes.first { type in [.image, .text, .url, .flatRTFD].contains { type.conforms(to: $0) } }
+        guard let best, pictureType(of: provider) != nil, !best.conforms(to: .url) else { return false }
+        if best.conforms(to: .image) { return true }
+        guard let text = try? await data(best, of: provider) else { return false }
+        return await !holdsWords(text, type: best)
+    }
+
+    @concurrent private static func holdsWords(_ text: Data, type: UTType) async -> Bool {
+        if type.conforms(to: .html) {
+            // Blank, comments, the head and tags. Not read by the system, which first loads the pictures HTML links to.
+            let wordless = /(?is)(?>\s|&nbsp;|<!--.*?-->|<(head|style)\b.*?<\/\1>|<(?:"[^"]*"|'[^']*'|[^'">])*>)*/
+            return String(decoding: text, as: UTF8.self).wholeMatch(of: wordless) == nil
+        }
+        let form: NSAttributedString.DocumentType = type.conforms(to: .flatRTFD) ? .rtfd : type.conforms(to: .rtf) ? .rtf : .plain
+        guard let read = try? NSAttributedString(data: text, options: [.documentType: form], documentAttributes: nil) else { return true }
+        return read.string.contains { !$0.isWhitespace && $0 != "\u{FFFC}" }
+    }
+
+    /// The form a copied picture is taken in, nil where there is none: one the web shows as it is, if there is one. A Mac
+    /// names a TIFF before the PNG, and as a JPEG it lost its transparency.
+    static func pictureType(of provider: NSItemProvider) -> UTType? {
+        let pictures = provider.registeredContentTypes.filter { $0.conforms(to: .image) }
+        return pictures.first { [.png, .gif, .jpeg].contains($0) } ?? pictures.first
+    }
+
+    /// A copied picture's data.
+    @MainActor static func picture(_ provider: NSItemProvider) async throws -> (Data, UTType) {
+        guard let type = pictureType(of: provider) else { throw CocoaError(.fileReadUnknown) }
+        return (try await data(type, of: provider), type)
+    }
+
+    @MainActor private static func data(_ type: UTType, of provider: NSItemProvider) async throws -> Data {
+        try await withCheckedThrowingContinuation { continuation in
+            _ = provider.loadDataRepresentation(for: type) { data, error in
+                continuation.resume(with: data.map { .success($0) } ?? .failure(error ?? CocoaError(.fileReadUnknown)))
+            }
+        }
     }
 
     /// The image without its location; one without a location stays as it is. A JPEG keeps its encoding (only its

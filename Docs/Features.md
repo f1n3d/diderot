@@ -63,7 +63,7 @@ Everything Diderot does, in detail. The short version is in the [README](../READ
   - math block and inline math (LaTeX with a preview), status (text and color), date (on Docmost 0.98 a date in the reader's language, changed with a tap; on older servers the date as text), time, emoji (emoji keyboard)
   - footnotes (text at the end of the page, tapping the number jumps there)
   - database and Kanban (a new database as a subpage; needs the license)
-  - image or video from the library, camera, audio, PDF or file attachments from the Files app (several at once); photos and videos upload without their location, which the photo picker otherwise passes on
+  - image or video from the library, camera, audio, PDF or file attachments from the Files app (several at once), and copied pictures, pasted into a line; photos, pasted pictures and videos upload without their location, which the photo picker otherwise passes on
   - synced blocks: edit, copy and paste into other pages (also from the web), unsync, open the original
   - 11 embeds: the link is checked, and the embed shows as a card that opens in the browser
 

@@ -2322,9 +2322,11 @@ final class DocumentModel {
         // Without `focus`, not the line being edited: the user went back into it to write there.
         if !before, let candidate = anchor, focus != nil || active?.ref.identity != candidate.identity,
            let latest = latestNode(at: candidate.path), latest.type == "paragraph", latest.children.isEmpty {
-            // Replaced only if empty in the engine too: a collaborator may just have typed there.
+            // Replaced only if empty in the engine too: a collaborator may just have typed there. And only by what fits
+            // there: a list item begins with a paragraph, and refused a picture in its place.
             guard let block = await currentBlock(candidate) else { return .refused }
-            if block.latest.type == "paragraph", block.latest.children.isEmpty {
+            if block.latest.type == "paragraph", block.latest.children.isEmpty,
+               await engine.fits(BlockPlace(target: block.ref.target, position: .replace), candidates: [nodes])?.first != false {
                 replace = true
                 replacedBlock = block.source
                 anchor = block.ref
@@ -2572,6 +2574,26 @@ final class DocumentModel {
             // Until the page's next save the new block is only in the editor's memory, which iOS may end from here on.
             if !dependencies.isInFront() { await saveUnsentChanges() }
             return attachments.count == count
+        }
+    }
+
+    /// Pictures pasted into the active text go below the line, as ones picked from Photos; where it can't have one below it
+    /// (a toggle's title), below its top-level block. All are loaded right away: by the time the first is uploaded, the
+    /// clipboard may hold something else.
+    func pastePictures(_ pictures: [NSItemProvider]) {
+        guard let active else { return }
+        let loads = pictures.map { picture in Task { try await UploadFile.picture(picture) } }
+        // Counted before the engine answers: leaving the page right after the paste closed the engine.
+        connection.uploadStarted()
+        Task {
+            defer { connection.uploadEnded() }
+            // After the line, also while it is empty: nothing takes the place of a line being edited (`insertBlocks`).
+            let fits = await engine?.fits(BlockPlace(target: active.ref.target, position: .after), candidates: [[PMNode(type: "image")]])
+            let placement: BlockPlacement = fits?.first == true ? .replaceOrAfter(active.ref) : .afterTopLevel(active.ref)
+            upload(loads.count, to: MediaTarget(placement: placement, asAttachment: false)) { index, server in
+                let (data, type) = try await loads[index].value
+                return try await UploadFile.image(data, type: type, server: server)
+            }
         }
     }
 

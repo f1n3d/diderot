@@ -1,5 +1,6 @@
 import SwiftUI
 import Testing
+import UniformTypeIdentifiers
 import DocmostKit
 @testable import Diderot
 
@@ -39,6 +40,54 @@ import DocmostKit
             try #require(await until(timeout: .seconds(3)) { model.cursorRequest == nil }, "the caret isn't placed the second time")
         }
         #expect(await until(timeout: .seconds(3)) { editor.view.selectedRange == NSRange(location: 2, length: 0) })
+    }
+
+    /// Pictures pasted into a line are uploaded in their order and go below it, and the text pasted with them into it; a
+    /// GIF stays one. The line got an invisible character for each (audit of December 31, 2026). One named after HTML with
+    /// nothing else in it, as from a browser on a Mac, was lost.
+    @Test(.timeLimit(.minutes(1))) func pastedPicturesGoBelowTheLine() async throws {
+        let editor = try await Editor(PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Milch")]))
+        defer { editor.close() }
+        var uploads: [String] = []
+        editor.model.dependencies.serverURL = URL(string: "https://docs.example.com")!
+        editor.model.dependencies.sendUpload = { file in
+            uploads.append(file.mimeType)
+            return Attachment(id: UUID().uuidString, fileName: file.fileName, mimeType: file.mimeType)
+        }
+        try #require(await until { editor.model.cursorRequest == nil })
+        let pictures = try [[UTType.png], [.html, .gif], [.heic]].map { forms in
+            UploadFileTests.copied(try forms.map { ($0, $0 == .html ? Data("<img src='a.gif'>".utf8) : try UploadFileTests.image($0, location: false)) })
+        }
+        editor.view.paste(itemProviders: [NSItemProvider(object: " und Brot" as NSString)] + pictures)
+        try #require(await until(timeout: .seconds(10)) { editor.engine.inserted.count == 3 })
+        #expect(uploads == ["image/png", "image/gif", "image/jpeg"])
+        #expect(editor.engine.inserted.allSatisfy { $0.node.type == "image" && $0.target == .id("a") && $0.position == .after })
+        editor.press("!")
+        #expect(await until(timeout: .seconds(5)) { editor.engine.saved.last?.plainText == "Milch und Brot!" })
+    }
+
+    /// A picture in rich text pasted into code leaves no invisible character, in the editor either, which counts the cursor's
+    /// place as the saved code does. The same character in the code itself stays.
+    @Test(.timeLimit(.minutes(1))) func aPictureInRichTextLeavesNothingInCode() async throws {
+        let editor = try await Editor(PMNode(type: "codeBlock", content: [PMNode(type: "text", text: "a\u{FFFC}b")]))
+        defer { editor.close() }
+        try #require(await until { editor.model.cursorRequest == nil })
+        let rich = NSMutableAttributedString(string: "x")
+        rich.append(NSAttributedString(attachment: NSTextAttachment(image: try #require(UIImage(systemName: "star")))))
+        rich.append(NSAttributedString(string: "y"))
+        editor.view.paste(itemProviders: [NSItemProvider(object: "z" as NSString), NSItemProvider(object: rich)])
+        #expect(await until(timeout: .seconds(5)) { editor.engine.saved.last?.plainText == "a\u{FFFC}b z xy" })
+        #expect(editor.model.activeCode == "a\u{FFFC}b z xy")
+    }
+
+    /// The keyboard offers no Genmoji, which a page can't hold: the line showed it, and an invisible character was saved.
+    @Test(.timeLimit(.minutes(1))) func theEditorTakesNoGenmoji() async throws {
+        let editor = try await Editor()
+        defer { editor.close() }
+        #expect(await until(timeout: .seconds(5)) { !editor.view.supportsAdaptiveImageGlyph })
+        try await editor.type("Eins\nZwei", pace: 30)
+        await until(timeout: .seconds(10)) { editor.lines == ["Eins", "Zwei"] }
+        #expect(!editor.view.supportsAdaptiveImageGlyph)
     }
 
     /// The keyboard hears of letters that waited: it didn't type them, and stayed at the line's start, with capital letters.

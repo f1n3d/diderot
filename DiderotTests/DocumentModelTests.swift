@@ -1,5 +1,6 @@
 import SwiftUI
 import Testing
+import UniformTypeIdentifiers
 import WebKit
 import DocmostKit
 @testable import Diderot
@@ -867,6 +868,78 @@ struct DocumentModelTests {
         #expect(engine.inserted.map(\.node.type) == ["image"])
         #expect(model.active?.ref == (code ? NodeRef(path: [0], node: written) : NodeRef(path: [2], id: "b")))
         #expect(code ? model.activeCode == "let x = 12" : String(model.activeText.characters) == "Ich schreibe weiter")
+    }
+
+    /// A picture pasted into a line goes below it, also when another line is edited by the time its data is there, and below
+    /// the line's list where the line can't have one below it.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false]) func aPastedPictureStaysWithItsLine(fits: Bool) async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Hier")])
+        let other = PMNode(type: "paragraph", attrs: ["id": "b"], content: [PMNode(type: "text", text: "Dort")])
+        let list = PMNode(type: "bulletList", content: [PMNode(type: "listItem", content: [line])])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [list, other]))
+        engine.fitting = { _, _ in fits }
+        let model = try Self.model(engine)
+        model.dependencies.serverURL = URL(string: "https://docs.example.com")!
+        model.dependencies.sendUpload = { Attachment(id: "i", fileName: $0.fileName, mimeType: $0.mimeType) }
+        model.activate(NodeRef(path: [0, 0, 0], node: line), node: line)
+        let picture = NSItemProvider()
+        picture.registerDataRepresentation(for: .png, visibility: .all) { completion in
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { completion(Data("png".utf8), nil) }
+            return nil
+        }
+
+        model.pastePictures([picture])
+        model.activate(NodeRef(path: [1], node: other), node: other)
+        await until { !engine.inserted.isEmpty }
+
+        #expect(engine.inserted.map(\.node.type) == ["image"])
+        #expect(engine.inserted.map(\.target) == [fits ? .id("a") : .path([0], type: "bulletList")])
+        #expect(engine.inserted.map(\.position) == [.after])
+    }
+
+    /// A picture pasted into an empty list item goes below its line; it went below the whole list. So too where the page is
+    /// left right after the paste: the upload didn't count yet, so the engine closed, and the picture was to take the place
+    /// of the line no longer edited, which the item refuses.
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true]) func aPictureGoesBelowAnEmptyListLine(leaves: Bool) async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "a"])
+        let list = PMNode(type: "bulletList", content: [PMNode(type: "listItem", content: [line])])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [list]))
+        engine.fitting = { place, _ in place != BlockPlace(target: .id("a"), position: .replace) }
+        let model = try Self.model(engine)
+        model.dependencies.serverURL = URL(string: "https://docs.example.com")!
+        model.dependencies.sendUpload = { Attachment(id: "i", fileName: $0.fileName, mimeType: $0.mimeType) }
+        model.activate(NodeRef(path: [0, 0, 0], node: line), node: line)
+        var isOpen = false
+        engine.whileInserting = { isOpen = !engine.lifecycle.contains("close") }
+
+        model.pastePictures([NSItemProvider(item: Data("png".utf8) as NSData, typeIdentifier: UTType.png.identifier)])
+        if leaves { model.leave() }
+        await until { !engine.inserted.isEmpty || !engine.replaced.isEmpty }
+
+        #expect(engine.inserted.map(\.target) == [.id("a")])
+        #expect(engine.inserted.map(\.position) == [.after])
+        #expect(isOpen)
+    }
+
+    /// A pasted picture that can't be read is told like a photo that wasn't uploaded, and the others go in.
+    @Test(.timeLimit(.minutes(1))) func aPastedPictureThatCannotBeReadIsTold() async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Hier")])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line]))
+        let model = try Self.model(engine)
+        var notices: [String] = []
+        model.dependencies.postAppNotice = { notices.append($0) }
+        model.dependencies.serverURL = URL(string: "https://docs.example.com")!
+        model.dependencies.sendUpload = { Attachment(id: "i", fileName: $0.fileName, mimeType: $0.mimeType) }
+        model.activate(NodeRef(path: [0], node: line), node: line)
+        let broken = NSItemProvider(), picture = NSItemProvider()
+        broken.registerDataRepresentation(for: .png, visibility: .all) { $0(nil, CocoaError(.fileReadCorruptFile)); return nil }
+        picture.registerDataRepresentation(for: .png, visibility: .all) { $0(Data("png".utf8), nil); return nil }
+
+        model.pastePictures([broken, picture])
+        await until { !engine.inserted.isEmpty }
+
+        #expect(notices.count == 1)
+        #expect(engine.inserted.map(\.node.type) == ["image"])
     }
 
     /// An upload that finishes after the user went back into the empty line it was to take goes after the line instead:

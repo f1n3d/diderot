@@ -188,7 +188,9 @@ enum AnnouncementStyle {
     /// An edited text as Docmost keeps it: one paragraph, so a line break becomes a space. A link on the server itself is
     /// kept as a path, which also leads there for people who reach the server at another address.
     static func content(of text: AttributedString, serverURL: URL?) -> JSONValue {
-        let text = EditorText.normalized(text)
+        var text = EditorText.normalized(text)
+        // A picture or Genmoji leaves only this character, which nothing shows.
+        text.removeSubranges(text.characters.indices(of: "\u{FFFC}"))
         let nodes: [JSONValue] = text.runs.map { run in
             var marks: [JSONValue] = []
             if run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true { marks.append(.object(["type": .string("bold")])) }
