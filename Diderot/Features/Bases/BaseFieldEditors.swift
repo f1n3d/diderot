@@ -209,12 +209,14 @@ private struct BaseDraftModifier: ViewModifier {
 
     private func commit() {
         guard draft.isTyped else {
+            // Typed and taken back while a newer value came in, it still showed the older one.
+            showStored()
             model.dropHeldInput(rowId: rowId, propertyId: propertyId)
             return
         }
         switch value(draft.text) {
         case .invalid(let message):
-            draft.text = draft.original
+            showStored()
             model.toast = message
             model.dropHeldInput(rowId: rowId, propertyId: propertyId)
         case .value(let cellValue):

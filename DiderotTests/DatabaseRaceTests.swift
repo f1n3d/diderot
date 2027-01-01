@@ -498,20 +498,26 @@ extension AppSessionRaceTests {
             #expect(await until(timeout: .seconds(10)) { model.row(id: "r1")?.cells["p1"] == .string("theirs") })
             try await Task.sleep(for: .milliseconds(200))
             #expect(field.text == "back online!", "typed meanwhile")
+            field.deleteBackward()
+            field.resignFirstResponder()
+            #expect(await shows("theirs"), "typed and taken back")
 
+            field.becomeFirstResponder()
+            try await Task.sleep(for: .milliseconds(300))
+            field.insertText("!")
             StubURLProtocol.status.withLock { $0 = 500 }
             field.resignFirstResponder()
-            #expect(await until(timeout: .seconds(10)) { model.unsavedDraft(rowId: "r1", propertyId: "p1") == "back online!" })
+            #expect(await until(timeout: .seconds(10)) { model.unsavedDraft(rowId: "r1", propertyId: "p1") == "theirs!" })
             StubURLProtocol.status.withLock { $0 = 200 }
             host.rootView = sheet(.background)
             host.view.layoutIfNeeded()
             answer("theirs again")
             host.rootView = sheet(.active)
             #expect(await until(timeout: .seconds(10)) { model.row(id: "r1")?.cells["p1"] == .string("theirs again") })
-            #expect(await shows("back online!"), "its save failed")
+            #expect(await shows("theirs!"), "its save failed")
 
             // As the sheet goes, the field sends its text once more: while the session is there.
-            answer("back online!")
+            answer("theirs!")
             window.rootViewController = nil
             #expect(await until(timeout: .seconds(10)) { (try? await keptCells(session).isEmpty) == true })
             withExtendedLifetime(session) {}
@@ -563,6 +569,11 @@ extension AppSessionRaceTests {
             } }
             await model.loadRows()
             #expect(model.row(id: "r1")?.cells["p1"] == .string("newer"))
+            let offline = BaseModel(pageId: model.pageId, session: session)
+            StubURLProtocol.offline.withLock { $0 = true }
+            await offline.load()
+            StubURLProtocol.offline.withLock { $0 = false }
+            #expect(offline.row(id: "r1")?.cells["p1"] == .string("newer"), "the device's copy is older")
 
             let (boards, board) = try await boardsOnA()
             StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r9", "cells": {}}}"# }

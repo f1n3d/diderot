@@ -381,6 +381,7 @@ final class BaseModel {
         } else {
             place(current)
         }
+        await storeSnapshot()
     }
 
     private func loadEnded() {
