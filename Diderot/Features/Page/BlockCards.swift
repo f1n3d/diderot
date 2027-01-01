@@ -22,7 +22,8 @@ struct DocumentBody: View {
                 }
             }
         }
-        .mediaViewer { ContentParser.parse(model.document) }
+        // Weak: with VoiceOver the editor lies in here, and SwiftUI keeps its environment (`ReleasedActions`).
+        .mediaViewer { [weak model] in model.map { ContentParser.parse($0.document) } ?? .empty }
         .blockPresentations()
         .keepsDownloads()
         .environment(\.blockValues, values)

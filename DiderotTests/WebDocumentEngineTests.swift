@@ -24,6 +24,24 @@ struct WebDocumentEngineTests {
         #expect(decoded == PMNode(json: value))
     }
 
+    /// The page the app reads after Return and the engine's event with the same page are decoded once: a long page stood
+    /// still twice. A changed page is decoded, and an event of another kind is no page.
+    @Test func aPageReadAndSentIsDecodedOnce() throws {
+        func page(_ text: String) -> String {
+            #"{"type":"doc","content":[{"type":"paragraph","attrs":{"indent":0},"content":[{"type":"text","text":"\#(text)"}]}]}"#
+        }
+        func event(_ page: String) -> Data { Data(#"{"type":"document","document":\#(page)}"#.utf8) }
+        var decoder = PageDecoder()
+        let read = decoder.page(from: Data(page("Eins").utf8)), sent = decoder.page(fromEvent: event(page("Eins")))
+        #expect(read?.plainText == "Eins" && sent == read)
+        #expect(decoder.count == 1)
+        let changed = decoder.page(fromEvent: event(page("Zwei"))), changedRead = decoder.page(from: Data(page("Zwei").utf8))
+        #expect(changed?.plainText == "Zwei" && changedRead == changed)
+        #expect(decoder.count == 2)
+        let others = [decoder.page(fromEvent: Data(#"{"type":"synced","synced":true}"#.utf8)), decoder.page(fromEvent: event("null"))]
+        #expect(others == [nil, nil])
+    }
+
     /// The web client's entries carry only a name: they no longer empty the list. Each user shows once, a web tab of
     /// someone already shown from the app or of the signed-in user not at all.
     @Test func participantsIncludeWebEntries() throws {
