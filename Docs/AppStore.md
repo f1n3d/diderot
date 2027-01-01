@@ -71,9 +71,16 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notes,knowledge base,documentation,self-hosted,editor,team,pages,markdown
 
-**What's New in This Version** (4000 at most; version 2.2.2, with 2.2.1's and 2.2's below it for those who skip them; older lists are left out)
+**What's New in This Version** (4000 at most; version 2.2.3, with 2.2.2's, 2.2.1's and 2.2's below it for those who skip them; older lists are left out)
 
-> Diderot 2.2.2 takes better care of what you type and paste.
+> Diderot 2.2.3 keeps your last words, and long pages feel lighter.
+>
+> • What you typed last is kept when iOS closes the editor in the background
+> • Return and Backspace answer faster on long pages
+> • Pages you edited no longer stay in memory after you leave them
+> • "Clear Saved Content" also empties Recently Opened
+>
+> New in 2.2.2: takes better care of what you type and paste.
 >
 > WRITING
 > • Text you type inside a comment, a link or a color keeps it, also when autocorrect changes a word
@@ -179,9 +186,16 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notizen,wissensdatenbank,dokumentation,selbst gehostet,editor,team,seiten,markdown
 
-**Neu in dieser Version** (höchstens 4000; Version 2.2.2, darunter die von 2.2.1 und 2.2 für alle, die sie überspringen; ältere sind weggelassen)
+**Neu in dieser Version** (höchstens 4000; Version 2.2.3, darunter die von 2.2.2, 2.2.1 und 2.2 für alle, die sie überspringen; ältere sind weggelassen)
 
-> Diderot 2.2.2 geht sorgsamer mit dem um, was du tippst und einfügst.
+> Diderot 2.2.3 behält deine letzten Worte, und lange Seiten werden flotter.
+>
+> • Zuletzt Getipptes bleibt erhalten, wenn iOS den Editor im Hintergrund beendet
+> • Zeilenumbruch und Löschen am Zeilenanfang reagieren auf langen Seiten schneller
+> • Seiten, die du bearbeitet hast, bleiben nach dem Verlassen nicht mehr im Speicher
+> • „Gespeicherte Inhalte löschen“ leert auch „Zuletzt geöffnet“
+>
+> Neu in 2.2.2: geht sorgsamer mit dem um, was du tippst und einfügst.
 >
 > SCHREIBEN
 > • Text, den du in einem Kommentar, einem Link oder einer Farbe tippst, behält sie, auch wenn die Autokorrektur ein Wort ändert
@@ -248,7 +262,7 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 Notes for Apple's reviewers (English, 4000 characters at most). They answer the six points App Review asks new developer accounts (Guideline 2.1, Information Needed, October 2026), and the same text goes into the reply in App Store Connect. The demo account's email and password go into the "Sign-in required" fields, never into this file. App Store Connect takes one attachment here: `Diderot-AppReview.mp4`, the screen recording of the release build on an iPhone (launch to sign-out), then the databases on a licensed server.
 
 > 1. Screen recording
-> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.2.2 works the same in these steps, with a new icon and colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The password manager's sign-in is cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
+> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.2.3 works the same in these steps, with a new icon and colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The password manager's sign-in is cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
 > • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members, also in the app. The app only signs in to existing accounts, so it has no registration or deletion flow.
 > • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. Someone who may edit a page can give it a public web link (off by default): whoever gets the link can read the page on the server's website, not comment. Administrators can turn public links off, decide who is a member and remove members; space administrators can delete any page or comment.
 > • Paid content: none. The app is free. Settings › Support Diderot has three voluntary tips (consumables) that unlock nothing.
