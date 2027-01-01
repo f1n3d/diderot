@@ -782,11 +782,15 @@ final class AppSession {
         return (try? await entitlements, (try? await version)?.currentVersion)
     }
 
+    /// How often `clearCache` emptied the offline copies: what the app holds of them in memory goes too (`MainTabView`).
+    private(set) var savedContentClears = 0
+
     /// Clears the current server's offline cache, except the user, license and version that an offline start restores.
     func clearCache() async {
         guard let ready else { return }
         let version = await ready.cache.read(String.self, key: CacheKey.serverVersion)
         await ready.cache.removeAll()
+        savedContentClears += 1
         await ready.cache.write(ready.currentUser, key: CacheKey.currentUser)
         await ready.cache.write(ready.entitlements, key: CacheKey.entitlements)
         if let version { await ready.cache.write(version, key: CacheKey.serverVersion) }
