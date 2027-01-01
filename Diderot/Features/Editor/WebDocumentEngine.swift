@@ -400,6 +400,7 @@ final class WebDocumentEngine: DocumentEngine {
     private var readyContinuation: CheckedContinuation<Void, Error>?
     /// Bumped by open and close so an earlier open's ready timeout and late events leave a reopened page alone.
     private var opens = 0
+    @ObservationIgnored private(set) var pages = PageDecoder()
     /// Where `close` keeps the open page's unsent changes (`UnsentChanges`).
     private var unsentStore: (store: UnsentStore, pageId: String)?
 
@@ -574,6 +575,7 @@ final class WebDocumentEngine: DocumentEngine {
         status = .idle
         unconfirmedChanges = 0
         participants = []
+        pages = PageDecoder()
     }
 
     func replaceBlock(_ target: BlockTarget, with node: PMNode, base: PMNode?, expected: PMNode?) async -> EngineResult {
@@ -783,7 +785,7 @@ final class WebDocumentEngine: DocumentEngine {
         guard let page,
               let result = try? await page.callJavaScript("return JSON.stringify(window.DocmostEngine.currentDocument());") as? String
         else { return nil }
-        return try? JSONDecoder().decode(PMNode.self, from: Data(result.utf8))
+        return pages.page(from: Data(result.utf8))
     }
 
     // MARK: - Internal
@@ -844,7 +846,12 @@ final class WebDocumentEngine: DocumentEngine {
     }
 
     private func handle(_ message: String) {
-        guard let event = try? JSONDecoder().decode(EngineEvent.self, from: Data(message.utf8)) else { return }
+        let data = Data(message.utf8)
+        if let document = pages.page(fromEvent: data) {
+            onDocument?(document)
+            return
+        }
+        guard let event = try? JSONDecoder().decode(EngineEvent.self, from: data) else { return }
         #if DEBUG
         // Not the document (large) nor the presence list (collaborators' names and avatars).
         if event.type != "document", event.type != "awareness" {
@@ -931,6 +938,30 @@ final class WebDocumentEngine: DocumentEngine {
 
     private static func jsObject(_ value: some Encodable) -> Any {
         (try? JSONEncoder().encode(value)).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? [:]
+    }
+}
+
+/// Decodes the open page, once for each state of it: after Return and the like the app reads the page, and the engine's event
+/// brings the same one. Decoding is most of what a Return costs the main thread on a long page.
+struct PageDecoder {
+    private var last: (json: Data, page: PMNode)?
+    /// How many pages it decoded, for the tests.
+    private(set) var count = 0
+
+    mutating func page(from json: Data) -> PMNode? {
+        if let last, last.json == json { return last.page }
+        guard let page = try? JSONDecoder().decode(PMNode.self, from: json) else { return nil }
+        last = (json, page)
+        count += 1
+        return page
+    }
+
+    /// The page in a "document" event, which the engine writes in exactly this form (`emit` in Engine/src/engine.ts); nil
+    /// for any other event.
+    mutating func page(fromEvent json: Data) -> PMNode? {
+        let start = Data(#"{"type":"document","document":"#.utf8)
+        guard json.starts(with: start) else { return nil }
+        return page(from: json.dropFirst(start.count).dropLast())
     }
 }
 

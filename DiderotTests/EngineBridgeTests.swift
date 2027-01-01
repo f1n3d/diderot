@@ -171,6 +171,22 @@ extension AppSessionRaceTests {
             #expect(model.errorMessage == nil)
         }
 
+        /// The engine sends a changed page in the form `PageDecoder` knows, and a read brings it in the same words: decoded
+        /// once. The event comes first here, as one decoded another way wouldn't count.
+        @MainActor @Test(.timeLimit(.minutes(3))) func aPageSentAndReadIsDecodedOnce() async throws {
+            try await withEngine { engine, _ in
+                try #require(await until { engine.status == .synced }, "The engine didn't sync: \(engine.status)")
+                #expect(await engine.insertBlocks([paragraph("p", "Eins")], relativeTo: nil, position: .after) == .applied)
+                _ = try await find("p", in: engine)
+                try await Task.sleep(for: .milliseconds(500))
+                let decoded = engine.pages.count
+                #expect(await engine.insertBlocks([paragraph("q", "Zwei")], relativeTo: nil, position: .after) == .applied)
+                #expect(await until(timeout: .seconds(10)) { engine.pages.count == decoded + 1 }, "the event wasn't decoded there")
+                _ = try await find("q", in: engine)
+                #expect(engine.pages.count == decoded + 1)
+            }
+        }
+
         @MainActor private func edit(_ id: String, in model: DocumentModel) async throws {
             try #require(await until { model.document.children.contains { $0.string("id") == id } })
             let index = try #require(model.document.children.firstIndex { $0.string("id") == id })
