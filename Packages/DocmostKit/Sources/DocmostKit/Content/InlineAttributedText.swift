@@ -214,6 +214,22 @@ public enum InlineAttributedText {
         run.docmost.storedMarks = String(decoding: data, as: UTF8.self)
     }
 
+    /// The stored marks (`StoredMarksAttribute`) for text typed after `stored` and before `next`: one the editor can't show
+    /// ends there, unless `next` has it too.
+    public static func storedMarks(_ stored: String?, before next: String?) -> String? {
+        let marks = storedMarks(stored) ?? [], following = storedMarks(next) ?? []
+        let kept = marks.filter { shownMark(of: $0) != nil || following.contains($0) }
+        // As it was: written anew, the same marks can come out in another order, which counted as a change.
+        guard kept.count < marks.count else { return stored }
+        var run = AttributedString(" ")
+        keep(kept, in: &run)
+        return run.docmost.storedMarks
+    }
+
+    private static func storedMarks(_ json: String?) -> [PMMark]? {
+        json.flatMap { try? JSONDecoder().decode([PMMark].self, from: Data($0.utf8)) }
+    }
+
     /// The run's marks: a stored one the run still shows as it was goes back unchanged, one the editor can't show (an
     /// unknown mark, a text style without color) stays, and the rest is built from what the run shows now (a changed
     /// link, a new format). All built from the attributes, they changed whenever the paragraph was edited: a link lost
@@ -221,9 +237,7 @@ public enum InlineAttributedText {
     /// `#faf594`), and the block's difference to its base grew, so the engine's rebase gave up more often.
     private static func marks(for run: AttributedString.Runs.Run) -> [PMMark] {
         let shown = shownMarks(for: run)
-        guard let json = run.docmost.storedMarks, let stored = try? JSONDecoder().decode([PMMark].self, from: Data(json.utf8)) else {
-            return shown
-        }
+        guard let stored = storedMarks(run.docmost.storedMarks) else { return shown }
         var marks: [PMMark] = []
         var added = shown
         for mark in stored {

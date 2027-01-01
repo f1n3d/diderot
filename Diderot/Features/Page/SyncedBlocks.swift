@@ -160,6 +160,11 @@ private final class PasteContext {
             item.setNoResult()
         } else if let previous, previous.responds(to: #selector(UITextPasteDelegate.textPasteConfigurationSupporting(_:transform:))) {
             previous.textPasteConfigurationSupporting?(supporting, transform: item)
+        } else if let text = link, item.itemProvider.registeredContentTypes.allSatisfy({ $0.conforms(to: .plainText) }),
+                  let view = supporting as? UITextView, view.selectedRange.length > 0 {
+            // Plain text over a selection: the text view gives it all its first letter has, a comment that ends in it too.
+            TextInputHooks.setTypingAttributes(for: text, over: view.selectedRange, in: view)
+            item.setResult(attributedString: NSAttributedString(string: text, attributes: view.typingAttributes))
         } else {
             item.setDefaultResult()
         }

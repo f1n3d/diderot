@@ -1,10 +1,24 @@
 import SwiftUI
 import DocmostKit
 
-/// Formats in the block editor. While typing, `TextEditor` drops attributes it doesn't know (custom Docmost ones, the
-/// code intent) and doesn't render them even on existing text. So underline, strikethrough, code, highlight and text
-/// color also get SwiftUI attributes, which survive typing and render; saving converts them back.
+/// Formats in the block editor. `TextEditor` doesn't render Docmost's own attributes and the code intent, and keeps
+/// Docmost's while typing only as `Scope` names them. So underline, strikethrough, code, highlight and text color also get
+/// SwiftUI attributes, which render and which system formatting changes; saving converts them back.
 nonisolated enum EditorText {
+    /// What typed text takes on from the text around it: without a scope `TextEditor` drops Docmost's attributes from it,
+    /// and a letter typed into a commented passage wasn't part of it. Not an atom's or a line break's.
+    struct Scope: AttributeScope {
+        let highlight: DocmostAttributes.HighlightAttribute
+        let textColor: DocmostAttributes.TextColorAttribute
+        let superscript: DocmostAttributes.SuperscriptAttribute
+        let `subscript`: DocmostAttributes.SubscriptAttribute
+        let comment: DocmostAttributes.CommentAttribute
+        let commentResolved: DocmostAttributes.CommentResolvedAttribute
+        let linkProvider: DocmostAttributes.LinkProviderAttribute
+        let storedMarks: DocmostAttributes.StoredMarksAttribute
+        let swiftUI: AttributeScopes.SwiftUIAttributes
+    }
+
     /// As in the reader (`InlineTextBuilder.monospacedFont`): a larger one made inline code jump on activation.
     static let codeFont = Font.system(.callout, design: .monospaced)
     static let codeBackground = AppTheme.codeBackground
@@ -57,15 +71,15 @@ nonisolated enum EditorText {
         return result
     }
 
-    /// Before saving: typed text carries only SwiftUI attributes; converts them back to intents and Docmost attributes.
-    /// Underline and strikethrough follow the visible attribute both ways: system formatting (Cmd-U, format panel)
-    /// changes only that one. Its bold and italic (Cmd-B, Cmd-I) set only the font (on inline code also dropping the
-    /// code intent), so the font decides. `base`: the font the block's editor draws with.
+    /// Before saving: text may carry only SwiftUI attributes (typed in an announcement, pasted, formatted by the system);
+    /// converts them back to intents and Docmost attributes. Underline and strikethrough follow the visible attribute both
+    /// ways: system formatting (Cmd-U, format panel) changes only that one. Its bold and italic (Cmd-B, Cmd-I) set only
+    /// the font (on inline code also dropping the code intent), so the font decides. `base`: the font the block's editor
+    /// draws with.
     static func normalized(_ text: AttributedString, base: Font = .body) -> AttributedString {
         var result = text
-        // Text typed next to a colored word shows its color but has lost the hex: the colors the text holds, then the
-        // web's. A color outside the palette (set on the web from elsewhere) stays with what is typed next to it, and
-        // keeps its spelling, so the word stays one piece.
+        // Text may show a word's color without its hex: the colors the text holds, then the web's. So a color outside the
+        // palette (set on the web from elsewhere) is found too, in its spelling, and the word stays one piece.
         var shownColors: [(hex: String, color: Color)] = []
         for (hex, _) in text.runs[\.textColor] {
             if let hex, !shownColors.contains(where: { $0.hex == hex }), let color = Color(hex: hex) { shownColors.append((hex, color)) }
@@ -160,13 +174,24 @@ nonisolated enum EditorText {
         }
     }
 
-    /// The cursor at a link's end, for typing on without the link; nil anywhere else.
+    /// The cursor at the edge of a link or comment, for typing on without it, as on the web; nil anywhere else. Superscript,
+    /// subscript and the marks the app doesn't know end there too: the editor doesn't show them and has no button to end
+    /// them.
     static func pastLink(_ selection: AttributedTextSelection, in text: AttributedString) -> AttributedTextSelection? {
         guard case .insertionPoint(let index) = selection.indices(in: text) else { return nil }
-        var typing = selection.typingAttributes(in: text)
-        guard let link = typing.link, text[index...].runs.first?.link != link else { return nil }
-        typing.link = nil
-        return AttributedTextSelection(insertionPoint: index, typingAttributes: typing)
+        let inherited = selection.typingAttributes(in: text)
+        // At the text's start it takes on what comes after the cursor, which begins only there.
+        let next = index > text.startIndex ? text[index...].runs.first : nil
+        var typing = inherited
+        if typing.link != next?.link {
+            typing.link = nil
+            typing.docmost.linkProvider = nil
+        }
+        if typing.docmost.comment != next?.docmost.comment { typing.docmost.comment = nil }
+        if typing.docmost.superscript != next?.docmost.superscript { typing.docmost.superscript = nil }
+        if typing.docmost.subscript != next?.docmost.subscript { typing.docmost.subscript = nil }
+        typing.docmost.storedMarks = InlineAttributedText.storedMarks(typing.docmost.storedMarks, before: next?.docmost.storedMarks)
+        return typing == inherited ? nil : AttributedTextSelection(insertionPoint: index, typingAttributes: typing)
     }
 
     /// Toolbar: inline code on/off. Code and highlight share the background (highlight wins in `display`): code

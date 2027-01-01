@@ -1022,12 +1022,14 @@ final class DocumentModel {
     }
 
     /// Called after every `activeSelection` change. The "/" and "@" lists follow the cursor: moved away from their query
-    /// without typing, they close. Typed text takes the previous character's link, but at a link's end it continues
-    /// outside it, as on the web (the link mark isn't inclusive).
+    /// without typing, they close. Typed text takes the previous character's link and comment, but at their edge it
+    /// continues outside them, as on the web (neither mark is inclusive).
     func activeSelectionChanged() {
         updateSlashQuery()
         updateMentionQuery()
-        if let unlinked = EditorText.pastLink(activeSelection, in: activeText) { activeSelection = unlinked }
+        // Not while the keyboard composes text: a selection set then leaves the unfinished letters in the line.
+        guard editorTextView?.markedTextRange == nil, let unlinked = EditorText.pastLink(activeSelection, in: activeText) else { return }
+        activeSelection = unlinked
     }
 
     // MARK: - Mentions
