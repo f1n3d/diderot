@@ -2971,7 +2971,7 @@ final class DocumentModel {
         let keepsAll = active.type == "detailsSummary"
         let afterInlines = Self.inlines(from: after, base: activeFont)
         let moved = await splitLine(active, keeping: before, showing: keepsAll ? before + after : before,
-                                    restoring: keepsAll ? AttributedString() : after, at: before.characters.count) { line, base in
+                                    restoring: keepsAll ? [] : [after], at: before.characters.count) { line, base in
             await engine.enter(active.ref.target, keeping: line, after: afterInlines, base: base)
         }
         guard let cursor = moved else { return }
@@ -2999,8 +2999,7 @@ final class DocumentModel {
         }
         let rest = lines.dropFirst().map { Self.inlines(from: $0, base: activeFont) }
         // Refused, the other lines go back after the first line's text, before what stayed in a toggle's title.
-        let others = lines.dropFirst().reduce(AttributedString(), +)
-        let moved = await splitLine(active, keeping: lines[0], showing: lines[0], restoring: others,
+        let moved = await splitLine(active, keeping: lines[0], showing: lines[0], restoring: Array(lines.dropFirst()),
                                     at: typed[0].characters.count) { line, base in
             await engine.enterLines(active.ref.target, keeping: line, lines: rest, base: base)
         }
@@ -3010,18 +3009,18 @@ final class DocumentModel {
 
     /// What Return and pasted or dictated lines share: the line, `text` its text, goes to the engine with its base
     /// (`send`) while the editor shows `shown`, and the cursor the engine gives comes back for the caller to focus.
-    /// Refused or with no engine (nil), the line stays as typed, without the line breaks: `rest`, the text for the lines
+    /// Refused or with no engine (nil), the line stays as typed, without the line breaks: `lines`, the text for the lines
     /// after it, goes back where it was taken out of `shown`, after its first `cut` characters, into the editor's text as
     /// it is by then. Set back to the text from before the key, the line lost what was typed meanwhile, and its save.
     private func splitLine(_ active: Active, keeping text: AttributedString, showing shown: AttributedString,
-                           restoring rest: AttributedString, at cut: Int,
+                           restoring lines: [AttributedString], at cut: Int,
                            send: (_ line: PMNode, _ base: PMNode?) async -> KeyResult) async -> EngineCursor? {
         session.adopt(shown)
         // Not typed: taken in as such (`takeInTypedText`), the report of it that follows counted as input.
         typedText = String(activeText.characters)
         session.cancelCommit()
 
-        let font = activeFont
+        let font = activeFont, rest = lines.reduce(AttributedString(), +)
         let node = { (text: AttributedString) in
             let inlines = Self.inlines(from: text, base: font)
             return PMNode(type: active.type, attrs: active.attrs, content: inlines.isEmpty ? nil : inlines)
@@ -3053,7 +3052,9 @@ final class DocumentModel {
             }
             if result == .unavailable, session.overrides[active.ref.identity] != nil {
                 // Kept for the engine's return, as any input (`ActiveTextSession`), on what the line was before the key.
-                session.keep(active.ref, base: base, save: save, split: (kept, node(withRest(shown))))
+                // Where the save before the key sent the same text, the line can't tell which of the two was done.
+                let last = node(lines.last ?? AttributedString()).plainText
+                session.keep(active.ref, base: base, save: save, split: base == kept ? nil : (kept, last, node(withRest(shown))))
                 if isEdited { session.scheduleCommit(debounce: .zero) }
             }
             return nil
@@ -3149,11 +3150,13 @@ final class DocumentModel {
         // Its input goes with it: into the text before, or away with the line. With the base it began from, so the engine
         // decides with the line as it holds it: a collaborator's words in it since go along instead of away. Read before
         // the join shows, which makes the block before the active one.
-        let base = session.base, input = session.overrides[active.ref.identity]
+        let base = session.base
+        let held = PMNode(type: active.type, attrs: active.attrs, content: typed.isEmpty ? nil : typed)
+        // Also letters SwiftUI hasn't reported yet.
+        let hasInput = session.overrides[active.ref.identity] != nil || base.map { looksTheSame($0, held) } == false
         session.cancelCommit()
         session.overrides[active.ref.identity] = nil
         let shown = plan.map { show($0, leaving: active, typed: typed) } ?? false
-        let held = PMNode(type: active.type, attrs: active.attrs, content: typed.isEmpty ? nil : typed)
         let result = await engine.backspace(active.ref.target, holding: held, base: base, marked: marked)
         switch result {
         case .done(let done, let cursor):
@@ -3186,8 +3189,8 @@ final class DocumentModel {
             }
             // No longer edited, the line is still there without the engine, and its input goes in once that is back: it was
             // gone. Keys that waited are in the line with it already.
-            if result == .unavailable, let input, self.active?.ref.identity != active.ref.identity, session.overrides[active.ref.identity] == nil {
-                session.overrides[active.ref.identity] = input
+            if result == .unavailable, hasInput, self.active?.ref.identity != active.ref.identity, session.overrides[active.ref.identity] == nil {
+                session.overrides[active.ref.identity] = held
                 session.keep(active.ref, base: base)
                 sessionShowsInput()
             }

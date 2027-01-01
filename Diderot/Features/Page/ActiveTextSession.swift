@@ -58,9 +58,9 @@ final class ActiveTextSession {
     /// error. Written once it syncs again. `versions`: what the line can hold by then, first the base the input started
     /// from, that of `save`, then each save that failed, which can have reached the server all the same (`commit`).
     @ObservationIgnored private(set) var unsaved: [String: (ref: NodeRef, save: Int, versions: [PMNode?], split: Split?)] = [:]
-    /// A line whose Return was under way as the engine ended: `line` is what the key left of it, `whole` the line with what
-    /// went to the lines after it.
-    typealias Split = (line: PMNode, whole: PMNode)
+    /// A line whose Return was under way as the engine ended: `line` is what the key left of it, `last` the text of the last
+    /// line after it, `whole` the line with all that went to those.
+    typealias Split = (line: PMNode, last: String, whole: PMNode)
     /// The saves sent to the engine, and lines sent with a key: several can be under way as it ends, and fail in any order.
     @ObservationIgnored private var saves = 0
     /// Active block state the app set itself (a block's text on activation, undo/redo, a collaborator's change): writing
@@ -219,28 +219,35 @@ final class ActiveTextSession {
         guard !unsaved.isEmpty else { return }
         let waiting = Array(unsaved.values)
         unsaved = [:]
+        let texts = Self.texts(in: document)
         Task {
             for (ref, _, versions, split) in waiting {
                 guard let node = overrides[ref.identity] else { continue }
                 let line = document.locate(ref)?.node
                 let isLine = { (version: PMNode?) in if let line, let version { self.owner?.looksTheSame(line, version) == true } else { false } }
-                // The engine did the Return before it ended: what was after the cursor is in the next line already. Where the
-                // line can't tell (it was so before the key as well), or more was typed meanwhile, all goes in: twice is
-                // better than gone.
-                if let split, isLine(split.line), !isLine(versions[0]), node == split.whole {
+                // The engine did the Return before it ended: what was after the cursor is in a line of its own already. Where
+                // that can't be told (the line was so before the key as well), or more was typed meanwhile, all goes in:
+                // twice is better than gone.
+                if let split, isLine(split.line), !isLine(versions[0]), node == split.whole, texts.contains(split.last) {
                     overrides[ref.identity] = nil
                     owner?.sessionShowsEngineDocument()
                     continue
                 }
                 // A save the engine took before it ended is there already: merged in again, it would be twice.
-                let isThere = isLine(node) || versions.contains(where: isLine)
+                let isThere = isLine(node) || isLine(split?.line) || versions.contains(where: isLine)
                 await commit(ref, node: node, base: isThere ? line : versions[0])
             }
         }
     }
 
+    /// The text of each line below `node`, wherever it is: also in tabs and footnotes.
+    private static func texts(in node: PMNode) -> [String] {
+        node.children.contains { $0.text != nil } ? [node.plainText] : node.children.flatMap(texts)
+    }
+
     private func commit(_ ref: NodeRef, node: PMNode, base: PMNode?) async {
         guard let engine else { return }
+        let pending = overrides[ref.identity]
         let save = nextSave()
         let result = await engine.replaceBlock(ref.target, with: node, base: base)
         // Not applied: the block keeps what it had.
@@ -248,6 +255,7 @@ final class ActiveTextSession {
         if result == .unavailable {
             // No engine to take it (its web process ended, it stopped after an error): the input stays, also for a block
             // no longer edited, and goes in once the engine is back. It used to be dropped as refused.
+            if overrides[ref.identity] == pending { overrides[ref.identity] = node }
             keep(ref, base: base, save: save)
             unsaved[ref.identity]?.versions.append(node)
             // A block no longer edited shows it meanwhile, not what it had.
@@ -257,10 +265,11 @@ final class ActiveTextSession {
         saveRefused = result == .refused
         if owner?.sessionReports(result) ?? result.isApplied {
             // Input typed during the save stored a newer override; it stays pending so its commit or `flush` writes it. Not
-            // this text, reported only during the save: after an undo, its commit wrote it back.
+            // this text, reported only during the save: after an undo, its commit wrote it back. With another text sent
+            // since (`base`), the commit takes that one back.
             if overrides[ref.identity] == node {
                 overrides[ref.identity] = nil
-                if active?.ref.identity == ref.identity { cancelCommit() }
+                if active?.ref.identity == ref.identity, self.base == node { cancelCommit() }
             }
         } else if active?.ref.identity != ref.identity {
             // Refused for a block no longer edited: its text must not stay over the saved one, nor be written later

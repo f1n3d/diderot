@@ -2123,7 +2123,8 @@ struct DocumentModelTests {
 
     /// Backspace at a line's start, with letters in the line not saved yet, and the engine's web process ends before it
     /// answers: the lines are apart again, and the letters go in once the engine is back. They were gone without a word.
-    @Test(.timeLimit(.minutes(1))) func aJoinTheEngineNeverTookKeepsTheInput() async throws {
+    /// `reported`: whether SwiftUI has told the page of them by then.
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true]) func aJoinTheEngineNeverTookKeepsTheInput(reported: Bool) async throws {
         func paragraph(_ id: String, _ text: String) -> PMNode {
             PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: text)])
         }
@@ -2136,7 +2137,7 @@ struct DocumentModelTests {
         model.activate(NodeRef(path: [1], node: line), node: line)
         while model.answers?.backspace == nil { try await Task.sleep(for: .milliseconds(10)) }
         model.activeText.append(AttributedString(" neu"))
-        model.activeTextChanged()
+        if reported { model.activeTextChanged() }
         engine.savesUnavailable = true
         #expect(model.backspaceAtStart())
         while model.active != nil || engine.backspaces.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
@@ -2210,8 +2211,9 @@ struct DocumentModelTests {
 
     /// What else can happen while that Return is under way: the page saves its input (`flush`), a collaborator's new line
     /// moves the line down, or the engine does the Return before it ends. The line was without the text after the cursor, or
-    /// had it a second time. Typed on after a Return the engine did, all of it goes in: twice is better than gone.
-    @Test(.timeLimit(.minutes(1)), arguments: ["saved", "moved", "done", "done, typed on"], [false, true])
+    /// had it a second time. Typed on after a Return the engine did, all of it goes in: twice is better than gone. "older":
+    /// the server never got the line's last saves, and its text ends where the cursor was; that isn't the Return done.
+    @Test(.timeLimit(.minutes(1)), arguments: ["saved", "moved", "done", "done, typed on", "older"], [false, true])
     func aReturnUnderWayAsTheEngineEndsKeepsTheLine(meanwhile: String, toldFirst: Bool) async throws {
         func paragraph(_ id: String, _ text: String) -> PMNode {
             PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: text)])
@@ -2237,7 +2239,7 @@ struct DocumentModelTests {
         case "done, typed on":
             for key in ["a", "b", "c"] { #expect(model.heldKeys.take(.text(key))) }
             fallthrough
-        default: document = PMNode(type: "doc", content: [paragraph("a", "Eins neu"), paragraph("c", "Zwei")])
+        default: document = PMNode(type: "doc", content: [paragraph("a", "Eins neu")] + (meanwhile == "older" ? [] : [paragraph("c", "Zwei")]))
         }
         try await Self.engineEndsAndComesBack(engine, with: document, toldFirst: toldFirst, saves: meanwhile != "done") { answers = true }
         if meanwhile == "done, typed on" {
@@ -2247,14 +2249,15 @@ struct DocumentModelTests {
             #expect(model.document.children.map(\.plainText) == ["Eins neu", "Zwei"])
         } else {
             #expect(engine.saved.last?.plainText == "Eins neuZwei")
-            #expect(engine.bases.last == line)
+            #expect(engine.bases.last == (meanwhile == "older" ? document.children.first : line))
         }
     }
 
     /// Lines pasted while the save of the text before them is under way: that save goes through, then the engine's web
-    /// process ends. The lines stay in the line, as where the engine refuses them; they were gone. Also with a line after it
-    /// that begins like them: that isn't the paste done.
-    @Test(.timeLimit(.minutes(1)), arguments: [false, true]) func pastedLinesUnderWayAsTheEngineEndsStay(lineLikeThem: Bool) async throws {
+    /// process ends, before or after it said so (`answered`). The lines stay in the line, as where the engine refuses them;
+    /// they were gone. Also with a line after it that begins like them: that isn't the paste done.
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
+    func pastedLinesUnderWayAsTheEngineEndsStay(lineLikeThem: Bool, answered: Bool) async throws {
         func paragraph(_ id: String, _ text: String) -> PMNode {
             PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: text)])
         }
@@ -2271,12 +2274,40 @@ struct DocumentModelTests {
         model.activeText.append(AttributedString("\nA\nB"))
         model.activeTextChanged()
         while engine.enteredLines.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        engine.heldSave?.resume()
-        try await Task.sleep(for: .milliseconds(50))
+        let save = engine.heldSave
+        if answered {
+            save?.resume()
+            try await Task.sleep(for: .milliseconds(50))
+        }
         let document = PMNode(type: "doc", content: [saved] + (lineLikeThem ? [paragraph("b", "A")] : []))
-        try await Self.engineEndsAndComesBack(engine, with: document, toldFirst: true) { answers = true }
+        try await Self.engineEndsAndComesBack(engine, with: document, toldFirst: true) {
+            if !answered { save?.resume() }
+            answers = true
+        }
         #expect(engine.saved.last?.plainText == "Eins neuAB")
         #expect(engine.bases.last == saved)
+    }
+
+    /// Lines pasted right after letters not saved yet, the last one empty, and the engine takes them before it ends: that
+    /// can't be told from the page, so they go in again, but over the line as it is now. On the line as it was before, the
+    /// letters came twice as well.
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true]) func linesTheEngineTookGoOverTheLineAsItIs(toldFirst: Bool) async throws {
+        func paragraph(_ id: String, _ text: String) -> PMNode {
+            PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: text)])
+        }
+        let line = paragraph("a", "Eins"), now = paragraph("a", "Eins neu")
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line]))
+        var answers = false
+        engine.enterWaits = { while !answers { try? await Task.sleep(for: .milliseconds(10)) } }
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line), node: line)
+        model.activeText.append(AttributedString(" neu\nA\n"))
+        model.activeTextChanged()
+        while engine.enteredLines.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        let document = PMNode(type: "doc", content: [now, paragraph("b", "A"), PMNode(type: "paragraph", attrs: ["id": "c"])])
+        try await Self.engineEndsAndComesBack(engine, with: document, toldFirst: toldFirst) { answers = true }
+        #expect(engine.saved.last?.plainText == "Eins neuA")
+        #expect(engine.bases.last == now)
     }
 
     /// A Return right after a save that is still under way, and the engine ends with neither done: the line is as it was
@@ -2303,6 +2334,39 @@ struct DocumentModelTests {
         }
         #expect(engine.saved.last?.plainText == "EinsZwei")
         #expect(engine.bases.last == line)
+    }
+
+    /// A letter typed and deleted again while the save before it is still under way, with a save of its own sent: the line's
+    /// last save is the one without it. `ends`: the engine's web process ends before the second save, and the last one goes
+    /// in once it is back.
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true]) func aLetterDeletedDuringASlowSaveStaysDeleted(ends: Bool) async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Eins")])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line), node: line)
+        var held: [CheckedContinuation<Void, Never>] = []
+        for typed in ["a", "b"] {
+            engine.holdsNextSave = true
+            model.activeText.append(AttributedString(typed))
+            model.activeTextChanged()
+            while engine.saved.count == held.count { try await Task.sleep(for: .milliseconds(10)) }
+            held.append(try #require(engine.heldSave))
+        }
+        model.activeText.characters.removeLast()
+        model.activeTextChanged()
+        held[0].resume()
+        try await Task.sleep(for: .milliseconds(30))
+        if ends {
+            engine.savesUnavailable = true
+            await until(timeout: .seconds(5)) { engine.saved.count == 3 }
+            let document = PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Einsab")])])
+            try await Self.engineEndsAndComesBack(engine, with: document, toldFirst: true) { held[1].resume() }
+            #expect(engine.saved.last?.plainText == "Einsa")
+        } else {
+            held[1].resume()
+            await until(timeout: .seconds(5)) { engine.saved.count == 3 }
+            #expect(engine.saved.map(\.plainText) == ["Einsa", "Einsab", "Einsa"])
+        }
     }
 
     /// A letter SwiftUI reports only while the undo right after it saves it: that report's save, 0.4 s later, wrote the
