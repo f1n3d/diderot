@@ -71,9 +71,28 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notes,knowledge base,documentation,self-hosted,editor,team,pages,markdown
 
-**What's New in This Version** (4000 at most; version 2.2.1, with 2.2's and 2.1's below it for those who skip them; older lists are left out)
+**What's New in This Version** (4000 at most; version 2.2.2, with 2.2.1's and 2.2's below it for those who skip them; older lists are left out)
 
-> Diderot 2.2.1 works with Docmost 0.99.0 and makes the app safer and steadier.
+> Diderot 2.2.2 takes better care of what you type and paste.
+>
+> WRITING
+> • Text you type inside a comment, a link or a color keeps it, also when autocorrect changes a word
+> • A line with inline code keeps its text when you format it
+> • Pictures you paste are uploaded and go below the line
+> • A formula, a status or a comment on a passage is no longer lost when the editor has to start again
+>
+> DATABASES
+> • An entry opens as the server has it now
+> • A field you empty or put back stays that way
+> • The board stops moving once you drop a card at its edge
+> • "1.000" is a thousand in Austria too
+>
+> LIGHTER
+> • Long lists load a page at a time, and large uploads need far less memory
+> • Unusual images and camera RAW files no longer fill the memory
+> • A playlist stored as a video gets no player
+>
+> New in 2.2.1: works with Docmost 0.99.0, and is safer and steadier.
 >
 > DOCMOST 0.99.0
 > • Pages on servers with Docmost 0.99.0 can be edited in the app
@@ -115,20 +134,6 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > ALSO
 > • After "Show on Page" in the comments, a paragraph you tap right away stays above the keyboard
 > • On iPad, the comments and the page's menu are always one tap away
->
-> New in 2.1: share pages with people outside your wiki, and four more languages.
->
-> SHARE PAGES PUBLICLY
-> • "Share…" in a page's menu makes it public on the web: anyone with the link can read it without signing in
-> • You choose whether its subpages are included and whether search engines may list it
-> • A "Public" badge shows which pages are public, and "Shared Pages" in the workspace menu lists everything that was shared
-> • Stop sharing whenever you like: the link stops working at once
->
-> FRENCH, ITALIAN, POLISH AND SPANISH
-> • The app follows your device's language; with several languages set up on the device, pick another in iOS Settings > Apps > Diderot > Language
->
-> THE "/" MENU
-> • Type a block's name in full, and that block comes first; accents can be left out
 
 ## Deutsch
 
@@ -174,9 +179,28 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 
 > docmost,wiki,notizen,wissensdatenbank,dokumentation,selbst gehostet,editor,team,seiten,markdown
 
-**Neu in dieser Version** (höchstens 4000; Version 2.2.1, darunter die von 2.2 und 2.1 für alle, die sie überspringen; ältere sind weggelassen)
+**Neu in dieser Version** (höchstens 4000; Version 2.2.2, darunter die von 2.2.1 und 2.2 für alle, die sie überspringen; ältere sind weggelassen)
 
-> Diderot 2.2.1 funktioniert mit Docmost 0.99.0 und macht die App sicherer und stabiler.
+> Diderot 2.2.2 geht sorgsamer mit dem um, was du tippst und einfügst.
+>
+> SCHREIBEN
+> • Text, den du in einem Kommentar, einem Link oder einer Farbe tippst, behält sie, auch wenn die Autokorrektur ein Wort ändert
+> • Eine Zeile mit Code im Text behält ihren Text, wenn du sie formatierst
+> • Eingefügte Bilder werden hochgeladen und stehen unter der Zeile
+> • Eine Formel, ein Status oder ein Kommentar zu einer Textstelle geht nicht mehr verloren, wenn der Editor neu starten muss
+>
+> DATENBANKEN
+> • Ein Eintrag öffnet sich so, wie ihn der Server jetzt hat
+> • Ein Feld, das du leerst oder zurücksetzt, bleibt so
+> • Das Board bleibt stehen, sobald du eine Karte am Rand loslässt
+> • „1.000“ ist auch in Österreich ein Tausender
+>
+> SPARSAMER
+> • Lange Listen laden Seite für Seite, und große Uploads brauchen viel weniger Speicher
+> • Ungewöhnliche Bilder und RAW-Dateien aus Kameras füllen den Speicher nicht mehr
+> • Eine Wiedergabeliste, die als Video gespeichert ist, bekommt keinen Player
+>
+> Neu in 2.2.1: funktioniert mit Docmost 0.99.0 und ist sicherer und stabiler.
 >
 > DOCMOST 0.99.0
 > • Seiten auf Servern mit Docmost 0.99.0 lassen sich in der App bearbeiten
@@ -218,27 +242,13 @@ The texts for App Store Connect, in English and German, with the limits Apple se
 > AUSSERDEM
 > • Nach „Auf der Seite zeigen“ in den Kommentaren bleibt ein Absatz, den du gleich danach antippst, über der Tastatur
 > • Auf dem iPad sind Kommentare und Seitenmenü immer mit einem Tipp erreichbar
->
-> Neu in 2.1: Teile Seiten mit Leuten außerhalb deines Wikis, und vier weitere Sprachen.
->
-> SEITEN ÖFFENTLICH TEILEN
-> • „Teilen …“ im Menü einer Seite macht sie öffentlich im Web: Jeder mit dem Link kann sie ohne Anmeldung lesen
-> • Du wählst, ob Unterseiten dazugehören und ob Suchmaschinen sie finden dürfen
-> • Das Schild „Öffentlich“ zeigt, welche Seiten öffentlich sind, und „Geteilte Seiten“ im Workspace-Menü listet alle Freigaben auf
-> • Du kannst das Teilen jederzeit beenden: Der Link funktioniert dann sofort nicht mehr
->
-> FRANZÖSISCH, ITALIENISCH, POLNISCH UND SPANISCH
-> • Die App richtet sich nach der Sprache deines Geräts; sind dort mehrere Sprachen eingerichtet, wählst du eine andere unter iOS-Einstellungen > Apps > Diderot > Sprache
->
-> DAS „/“-MENÜ
-> • Tippe den ganzen Namen eines Blocks, und dieser Block steht zuerst; Akzente kannst du weglassen
 
 ## App Review
 
 Notes for Apple's reviewers (English, 4000 characters at most). They answer the six points App Review asks new developer accounts (Guideline 2.1, Information Needed, October 2026), and the same text goes into the reply in App Store Connect. The demo account's email and password go into the "Sign-in required" fields, never into this file. App Store Connect takes one attachment here: `Diderot-AppReview.mp4`, the screen recording of the release build on an iPhone (launch to sign-out), then the databases on a licensed server.
 
 > 1. Screen recording
-> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.2.1 works the same in these steps, with a new icon and colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The password manager's sign-in is cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
+> The attached "Diderot-AppReview.mp4" has two parts. Part 1 (0:00–3:13) was recorded on an iPhone 16 Pro Max with iOS 27.0.1, running build 1.0.0 (12) from TestFlight; version 2.2.2 works the same in these steps, with a new icon and colors. It starts with launching the app and shows connecting to a Docmost server, signing in, reading and editing pages, comments, search, creating a page and signing out. The password manager's sign-in is cut out. Part 2 (from 3:16) shows databases on a licensed server, recorded in the iOS Simulator (see 3).
 > • Accounts: the app doesn't create accounts. Accounts belong to the Docmost server that an organization or person runs, and its administrators invite and remove members, also in the app. The app only signs in to existing accounts, so it has no registration or deletion flow.
 > • User-generated content: pages and comments come only from members of the same private workspace, on a server their own organization runs. Someone who may edit a page can give it a public web link (off by default): whoever gets the link can read the page on the server's website, not comment. Administrators can turn public links off, decide who is a member and remove members; space administrators can delete any page or comment.
 > • Paid content: none. The app is free. Settings › Support Diderot has three voluntary tips (consumables) that unlock nothing.
