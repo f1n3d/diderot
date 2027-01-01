@@ -70,7 +70,10 @@ struct BaseScreen<Header: View>: View {
             }
             #endif
         }
-        .onChange(of: offline.isOffline) { _, isOffline in model?.isOffline = isOffline }
+        .onChange(of: offline.isOffline) { _, isOffline in
+            model?.isOffline = isOffline
+            if !isOffline { Task { await model?.networkReturned() } }
+        }
         .linkSheet(item: $openRow) { route in
             if let model {
                 BaseRowDetailSheet(model: model, route: route)

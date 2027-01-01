@@ -173,10 +173,11 @@ private struct BaseDraftModifier: ViewModifier {
             .onChange(of: focused) { _, isFocused in
                 if !isFocused { commit() }
             }
-            .onChange(of: stored) { _, _ in
+            .onChange(of: [stored, model.unsavedDraft(rowId: rowId, propertyId: propertyId)]) { old, _ in
                 // Once typed in, the input wins. Until then it takes the newer value, also with the cursor in it: the next
-                // letter saved the older one over it.
-                guard !focused || !draft.isTyped else { return }
+                // letter saved the older one over it. A kept text shown there isn't typed: gone to the server meanwhile, it
+                // went out again.
+                guard !focused || !draft.isTyped || draft.text == old[1] else { return }
                 showStored()
             }
             .onDisappear(perform: commit)
@@ -208,12 +209,14 @@ private struct BaseDraftModifier: ViewModifier {
 
     private func commit() {
         guard draft.isTyped else {
+            // Typed and taken back while a newer value came in, it still showed the older one.
+            showStored()
             model.dropHeldInput(rowId: rowId, propertyId: propertyId)
             return
         }
         switch value(draft.text) {
         case .invalid(let message):
-            draft.text = draft.original
+            showStored()
             model.toast = message
             model.dropHeldInput(rowId: rowId, propertyId: propertyId)
         case .value(let cellValue):
