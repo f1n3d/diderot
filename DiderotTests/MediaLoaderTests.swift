@@ -119,6 +119,26 @@ struct MediaLoaderTests {
         #expect(await MediaLoader.decode(data as Data, targetPixelWidth: 100, maxSourcePixels: 120_000 * weight) != nil)
     }
 
+    /// A camera's RAW file is known by its first bytes, whatever its name, and isn't read any further: not even `whole`,
+    /// the last resort, runs. Here Canon's (a TIFF's head, then "CR"), Olympus's and Panasonic's.
+    @Test(arguments: [[0x49, 0x49, 0x2A, 0, 16, 0, 0, 0, 0x43, 0x52, 2, 0], [0x49, 0x49, 0x52, 0x4F, 8, 0, 0, 0], [0x49, 0x49, 0x55, 0, 8, 0, 0, 0]])
+    func cameraRAWFilesAreNotRead(head: [UInt8]) async throws {
+        // ImageIO takes none of less than about 120 KB for one.
+        let data = Data(head) + Data(count: 140_000)
+        let type = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType) as String?
+        #expect(type.flatMap { UTType($0) }?.conforms(to: .rawImage) == true, "\(type ?? "no type")")
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return }
+        let image = await MediaLoader.decodeInTurn(source, targetPixelWidth: 100, maxSourcePixels: MediaLoader.maxSourcePixels) { UIImage() }
+        #expect(image == nil)
+    }
+
+    /// The usual types decode; WebP is in `sourcesOverTheLimitAreNotDecoded`.
+    @Test(arguments: [UTType.jpeg, .png, .gif, .tiff, .heic, UTType("public.avif")!])
+    func ordinaryImagesDecode(type: UTType) async throws {
+        let data = try Self.animation(type, delays: [0.1], width: 400, height: 300)
+        #expect(await MediaLoader.decode(data, targetPixelWidth: 100)?.size.width == 100)
+    }
+
     /// Large images decode one after another, and each of several asked for at once arrives; one nobody waits for doesn't.
     @Test func largeImagesDecodeInTurn() async throws {
         let data = try jpeg(width: 4400, height: 3000, orientation: 1)
