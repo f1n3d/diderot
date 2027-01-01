@@ -140,6 +140,68 @@ extension AppSessionRaceTests {
             #expect(page.engine.saved.isEmpty)
         }
 
+        /// What is typed in the comment sheet is kept on the device by itself: a send that fails, also as the session has
+        /// ended (401), leaves it there, and sent or cancelled it is gone and doesn't come back. What was typed on while it
+        /// went out stays, without the words already sent; a word corrected then doesn't.
+        @Test(arguments: [(nil, "Stimmt das? Ja", "Ja"), (nil, "Stimmt dass?", ""), (500, "Stimmt das? Ja", ""), (401, "Stimmt das? Ja", "")])
+        func aCommentIsKeptUntilItIsSentOrCancelled(failure: Int?, now: String, rest: String) async throws {
+            let session = try await sessionOnA()
+            let store = try #require(session.ready?.unsentChanges)
+            defer { UnsentChanges.removeAll(server: a) }
+            let page = try await EditedPage(signedIn: session)
+            defer { page.close() }
+            let key = CacheKey.inlineCommentDraft(page.comments.pageId)
+            func kept() async -> String? { await NoteDraft(key: key, store: store).kept() }
+            let sheet = try await page.open(.comment)
+            for _ in 0..<100 where await kept() != Kind.comment.typed { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(await kept() == Kind.comment.typed, "not kept while it is typed")
+
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/comments/create" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in page.comments.inlineDraft = now } }
+            if let failure {
+                StubURLProtocol.status.withLock { $0 = failure }
+                StubURLProtocol.body.withLock { $0 = #"{"statusCode": \#(failure), "message": "No"}"# }
+                try await page.press(Kind.comment.button, in: sheet)
+                await until(timeout: .seconds(10)) { page.posted == ["create"] && !page.comments.isSendingInline }
+                StubURLProtocol.status.withLock { $0 = 200 }
+                #expect((session.ready == nil) == (failure == 401))
+                #expect(page.text(in: sheet) == now)
+                await page.comments.keepDraftNow()
+                #expect(await kept() == now)
+                try await page.press(String(localized: "Cancel"), in: sheet)
+            } else {
+                try await page.press(Kind.comment.button, in: sheet)
+            }
+            #expect(await until(timeout: .seconds(10)) { page.host.presentedViewController == nil })
+            await page.comments.keepDraftNow()
+            #expect(page.comments.inlineDraft == rest)
+            #expect(await kept() == (rest.isEmpty ? nil : rest))
+        }
+
+        /// The page is open in two windows, which share the comment: while one sends it, the other can't send it again.
+        @Test func aCommentGoesOutOnceFromTwoWindows() async throws {
+            let session = try await sessionOnA()
+            defer { UnsentChanges.removeAll(server: a) }
+            let other = try await EditedPage(signedIn: session)
+            defer { other.close() }
+            let otherSheet = try await other.open(.comment)
+            other.comments.inlineDraft = ""
+            let page = try await EditedPage(signedIn: session, sharing: other.comments)
+            defer { page.close() }
+            let sheet = try await page.open(.comment)
+            #expect(await until(timeout: .seconds(10)) { other.isOn(Kind.comment.button, in: otherSheet) })
+
+            var offMeanwhile = false
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/comments/create" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                offMeanwhile = await until(timeout: .seconds(10)) { !other.isOn(Kind.comment.button, in: otherSheet) }
+            } }
+            try await page.press(Kind.comment.button, in: sheet)
+            #expect(await until(timeout: .seconds(20)) { page.host.presentedViewController == nil })
+            #expect(offMeanwhile && other.text(in: otherSheet) == "")
+            #expect(page.posted == ["create"])
+        }
+
         /// The engine ends, or a collaborator deletes the passage, while the comment is going out: taken back, it isn't left
         /// without a passage, and its text stays in the sheet to be sent again.
         @Test(arguments: [true, false]) func aCommentWhosePassageGoesWhileItIsSentIsTakenBack(engineEnds: Bool) async throws {
@@ -195,6 +257,31 @@ extension AppSessionRaceTests {
                 #expect(page.posted == ["create", "delete", "delete"])
             }
         }
+
+        /// Also from another window with the page, and after Cancel: the comment left without its passage was known only to
+        /// the sheet it was sent from.
+        @Test func aCommentLeftWithoutItsPassageIsTakenBackFromAnotherWindow() async throws {
+            let session = try await sessionOnA()
+            let page = try await EditedPage(signedIn: session)
+            defer { page.close() }
+            let sheet = try await page.open(.comment)
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/comments/create" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                page.engine.sendDocument(EditedPage.document(with: "Hallo "))
+                StubURLProtocol.offline.withLock { $0 = true }
+            } }
+            try await page.press(Kind.comment.button, in: sheet)
+            #expect(await until(timeout: .seconds(10)) { page.posted == ["create", "delete"] && page.isOn(Kind.comment.button, in: sheet) })
+            StubURLProtocol.offline.withLock { $0 = false }
+            try await page.press(String(localized: "Cancel"), in: sheet)
+            #expect(await until(timeout: .seconds(10)) { page.host.presentedViewController == nil })
+
+            let other = try await EditedPage(signedIn: session, sharing: page.comments)
+            defer { other.close() }
+            try await other.press(Kind.comment.button, in: other.open(.comment))
+            #expect(await until(timeout: .seconds(10)) { other.wrote(.comment) })
+            #expect(other.posted == ["delete", "create"])
+        }
     }
 }
 
@@ -205,6 +292,7 @@ extension AppSessionRaceTests {
 
     let engine = FakeDocumentEngine(document: document)
     let model: DocumentModel
+    let comments: PageComments
     let host: UIViewController
     private let session: AppSession
     private let window: UIWindow
@@ -217,15 +305,20 @@ extension AppSessionRaceTests {
         PMNode(type: "paragraph", attrs: ["id": .string(id)], content: [PMNode(type: "text", text: text)])
     }
 
-    init(signedIn session: AppSession) async throws {
+    /// `comments`: another window's, for the page open in both.
+    init(signedIn session: AppSession, sharing comments: PageComments? = nil) async throws {
         self.session = session
-        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id": "p1"}"#.utf8))
+        // Its own in each test: what one typed is kept for its page, and would show in the next one's sheet.
+        let id = comments?.pageId ?? "p-\(UUID().uuidString)"
+        let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id": "\#(id)"}"#.utf8))
         model = DocumentModel(page: page, initialDocument: nil, engine: engine, readOnlyReason: nil)
         engine.sendDocument()
         let line = Self.document.children[1]
         model.activate(NodeRef(path: [1], node: line), node: line)
+        self.comments = comments ?? PageComments(pageId: id, session: session)
+        await self.comments.restoreDraft()
         window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
-        host = UIHostingController(rootView: Content(model: model, comments: PageComments(pageId: "p1", session: session)).environment(session))
+        host = UIHostingController(rootView: Content(model: model, comments: self.comments).environment(session))
         window.rootViewController = host
         window.makeKeyAndVisible()
         await until(timeout: .seconds(20)) { [model] in model.editorTextView?.isFirstResponder == true && model.cursorRequest == nil }
@@ -238,6 +331,7 @@ extension AppSessionRaceTests {
     func close() {
         host.dismiss(animated: false)
         window.isHidden = true
+        comments.inlineDraft = ""
         StubURLProtocol.body.withLock { $0 = nil }
     }
 

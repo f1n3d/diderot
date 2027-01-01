@@ -28,6 +28,8 @@ nonisolated enum CacheKey {
     static func noteDraft(_ pageId: String) -> String { "noteDraft/\(pageId)" }
     /// The comment or reply being written on the page (`PageComments.draft`).
     static func commentDraft(_ pageId: String) -> String { "commentDraft/\(pageId)" }
+    /// The comment being written on a passage of the page (`PageComments.inlineDraft`).
+    static func inlineCommentDraft(_ pageId: String) -> String { "inlineCommentDraft/\(pageId)" }
     static func breadcrumbs(_ pageId: String) -> String { "breadcrumbs/\(pageId)" }
     static func base(_ pageId: String) -> String { "base/\(pageId)" }
     static func baseView(_ pageId: String, viewId: String) -> String { "base/\(pageId)/view/\(viewId)" }
