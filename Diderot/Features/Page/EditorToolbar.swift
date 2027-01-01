@@ -757,6 +757,7 @@ struct LinkSheet: View {
     @State private var pages: [MentionSuggestion] = []
     /// Captured on open: once the address field has focus, the editor no longer has it.
     @State private var target: Target?
+    @State private var isRefused = false
 
     /// Range the link applies to: the selection or the whole link under the cursor.
     static func target(
@@ -812,8 +813,9 @@ struct LinkSheet: View {
         target?.indices(in: model.activeText, of: model.active?.ref.identity)
     }
 
-    /// The text the sheet opened on is gone: the sheet closes without a change.
-    private var targetIsGone: Bool { target != nil && current == nil }
+    /// Another text is being edited than the one the sheet opened on: the sheet closes without a change. With none, the
+    /// engine is starting again beneath the sheet, or a collaborator deleted or rewrote the line: the sheet stays.
+    private var targetIsGone: Bool { target != nil && current == nil && model.active != nil }
 
     /// The sheet links the text of several selected blocks.
     private var linksSelection: Bool { model.selectsBlocks }
@@ -852,7 +854,7 @@ struct LinkSheet: View {
                     if let typed = ContentLinkRouter.normalizedLink(address), !ContentLinkRouter.isLinkable(typed) {
                         Text("Only web, mail and phone addresses can be linked.")
                     } else {
-                        Text(linksSelection || current?.range != nil ? "The link is applied to the selected text." : "Select text first to turn it into a link; otherwise the address is inserted as text.")
+                        Text(linksSelection || target?.range != nil ? "The link is applied to the selected text." : "Select text first to turn it into a link; otherwise the address is inserted as text.")
                     }
                 }
                 Section("Link to a page") {
@@ -888,12 +890,13 @@ struct LinkSheet: View {
                 }
                 if existingLink != nil {
                     Button("Remove Link", role: .destructive) {
-                        if linksSelection {
-                            model.formatSelection(.setMark("link", attrs: nil))
-                        } else if let range = current?.range {
-                            setLink(nil, in: range)
+                        closeAfter {
+                            if linksSelection {
+                                model.formatSelection(.setMark("link", attrs: nil))
+                            } else if let range = current?.range {
+                                setLink(nil, in: range)
+                            }
                         }
-                        dismiss()
                     }
                 }
             }
@@ -916,6 +919,7 @@ struct LinkSheet: View {
             .onChange(of: targetIsGone) { _, gone in
                 if gone { dismiss() }
             }
+            .alert("The change could not be applied.", isPresented: $isRefused) {}
             .task(id: pageQuery) {
                 let query = pageQuery.trimmingCharacters(in: .whitespaces)
                 guard !query.isEmpty, let suggest = model.dependencies.suggest else {
@@ -932,40 +936,46 @@ struct LinkSheet: View {
         .partSheet()
     }
 
+    /// Closes the sheet after `write`, or keeps it open with the address and says so while the text can't take it, as
+    /// `EditorSheetView` does.
+    private func closeAfter(_ write: () -> Void) {
+        guard model.isEditable, linksSelection || current != nil else {
+            isRefused = true
+            return
+        }
+        write()
+        dismiss()
+    }
+
     /// With the link as it is when tapped: the button holds the range of the body that drew it.
     private func showLink(provider: String, as display: DocumentModel.IntegrationDisplay) {
-        if let range = wholeLink { model.showLink(in: range, provider: provider, as: display) }
-        dismiss()
+        closeAfter { if let range = wholeLink { model.showLink(in: range, provider: provider, as: display) } }
     }
 
     /// Keeps the selection: an attribute set on the text alone moves the cursor to its end.
     private func setLink(_ url: URL?, in range: Range<AttributedString.Index>) {
         model.activeText.transform(updating: &model.activeSelection) { $0[range].link = url }
+        // The line's editor tells it too, but not yet when the line has just come back with the engine.
+        model.activeTextChanged()
     }
 
     private func apply() {
         guard let url = link else { return }
-        if linksSelection {
-            model.formatSelection(.set(.link(href: url.absoluteString, integrationProvider: nil)))
-            dismiss()
-            return
-        }
-        // The text the sheet opened on is gone: nothing changes (the sheet is closing anyway).
-        guard let current else {
-            dismiss()
-            return
-        }
-        if let range = current.range {
-            setLink(url, in: range)
-        } else {
-            var run = AttributedString(url.absoluteString)
-            run.link = url
-            let index = current.insertionPoint ?? model.activeText.endIndex
-            model.activeText.transform(updating: &model.activeSelection) { text in
-                text.insert(run, at: index)
+        closeAfter {
+            if linksSelection {
+                model.formatSelection(.set(.link(href: url.absoluteString, integrationProvider: nil)))
+            } else if let range = current?.range {
+                setLink(url, in: range)
+            } else {
+                var run = AttributedString(url.absoluteString)
+                run.link = url
+                let index = current?.insertionPoint ?? model.activeText.endIndex
+                model.activeText.transform(updating: &model.activeSelection) { text in
+                    text.insert(run, at: index)
+                }
+                model.activeTextChanged()
             }
         }
-        dismiss()
     }
 }
 

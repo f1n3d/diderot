@@ -15,6 +15,8 @@ protocol ActiveTextSessionOwner: AnyObject {
     func sessionShowsInput()
     /// A save refused for a block no longer edited: the page shows the engine's block again.
     func sessionShowsEngineDocument()
+    /// Whether the engine's version of a block is the app's, which can differ in details.
+    func looksTheSame(_ a: PMNode, _ b: PMNode) -> Bool
 }
 
 /// The page's one text editor and its input on the way to the engine (code review S2): the block being edited, its text
@@ -53,8 +55,9 @@ final class ActiveTextSession {
     private let engine: (any DocumentEngine)?
     private var commitTask: Task<Void, Never>?
     /// Blocks whose input (still in `overrides`) the engine couldn't take: its web process ended or it stopped after an
-    /// error. Written once it syncs again, with the base the input started from (`commit`).
-    @ObservationIgnored private var unsaved: [String: (ref: NodeRef, base: PMNode?)] = [:]
+    /// error. Written once it syncs again. `versions`: what the line can hold by then, first the base the input started
+    /// from, then each save that failed, which can have reached the server all the same (`commit`).
+    @ObservationIgnored private(set) var unsaved: [String: (ref: NodeRef, versions: [PMNode?])] = [:]
     /// Active block state the app set itself (a block's text on activation, undo/redo, a collaborator's change): writing
     /// it back would save an untouched block, overwrite what others typed meanwhile and, after undo, lose "Redo".
     @ObservationIgnored private var adoptedText: AttributedString?
@@ -182,18 +185,22 @@ final class ActiveTextSession {
     /// The engine ended or stopped: the active block's input it hadn't saved goes in once it is back (`unsaved`).
     func keepInput() {
         guard let active, overrides[active.ref.identity] != nil else { return }
-        unsaved[active.ref.identity] = (active.ref, base)
+        unsaved[active.ref.identity] = (active.ref, [base])
     }
 
-    /// The engine is back: the input it couldn't take goes in, the latest of each block. Typed further meanwhile, it is in
-    /// `overrides`; dropped since (its block went), nothing goes.
-    func writeUnsaved() {
+    /// The engine is back with `document`: the input it couldn't take goes in, the latest of each block. Typed further
+    /// meanwhile, it is in `overrides`; dropped since (its block went), nothing goes.
+    func writeUnsaved(over document: PMNode) {
         guard !unsaved.isEmpty else { return }
         let waiting = Array(unsaved.values)
         unsaved = [:]
         Task {
-            for (ref, base) in waiting {
-                if let node = overrides[ref.identity] { await commit(ref, node: node, base: base) }
+            for (ref, versions) in waiting {
+                guard let node = overrides[ref.identity] else { continue }
+                // A save the engine took before it ended is there already: merged in again, it would be twice.
+                let line = document.locate(ref)?.node
+                let isThere = versions.contains { if let line, let version = $0 { owner?.looksTheSame(line, version) == true } else { false } }
+                await commit(ref, node: node, base: isThere ? line : versions[0])
             }
         }
     }
@@ -208,7 +215,11 @@ final class ActiveTextSession {
             // No engine to take it (its web process ended, it stopped after an error): the input stays, also for a block
             // no longer edited, and goes in once the engine is back. It used to be dropped as refused.
             if overrides[ref.identity] == pending { overrides[ref.identity] = node }
-            unsaved[ref.identity] = (ref, base)
+            // First the base of the first save that failed: a later one's may never have reached the engine, and a save
+            // passing it lost what was typed before it.
+            var versions = unsaved[ref.identity]?.versions ?? []
+            if versions.isEmpty || versions[0] == node { versions.insert(base, at: 0) }
+            unsaved[ref.identity] = (ref, versions + [node])
             // A block no longer edited shows it meanwhile, not what it had.
             owner?.sessionShowsInput()
             return

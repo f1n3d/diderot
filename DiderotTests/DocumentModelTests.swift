@@ -627,10 +627,11 @@ struct DocumentModelTests {
         let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [paragraph]))
         let model = try Self.model(engine)
         model.editAtom(blockIdentity: "p1", type: "status", index: 0)
-        guard case .status(let target, _, _) = model.editorSheet else {
+        guard let sheet = model.editorSheet, case .status(let target, _, _) = sheet else {
             Issue.record("No status sheet")
             return
         }
+        #expect(model.takes(sheet))
         let done = PMNode(type: "status", attrs: ["text": "Fertig", "color": "green"])
         func page(_ inlines: PMNode...) -> PMNode {
             PMNode(type: "doc", content: [PMNode(type: "paragraph", attrs: ["id": "p1"], content: inlines)])
@@ -646,6 +647,8 @@ struct DocumentModelTests {
         await model.applyAtom(done, type: "status", target: target)
         #expect(engine.saved.count == 1)
         #expect(model.errorMessage != nil)
+        engine.sendDocument()
+        #expect(!model.takes(sheet), "the sheet stays open with what was typed")
     }
 
     /// A link shown as a card in the line being edited: the line's input goes in first, with its base, and the card's
@@ -1081,6 +1084,121 @@ struct DocumentModelTests {
         model.editorSheetDismissed()  // a later sheet, cancelled
         try await Task.sleep(for: .milliseconds(50))
         #expect(engine.replaced == [.id("a")])
+    }
+
+    /// The engine ends while the sheet closes: the page says that the block didn't go in. It went nowhere without a word.
+    @Test func sheetBlockWithoutAnEngineIsSaid() async throws {
+        let line = PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: "Hier")])
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line]))
+        let model = try Self.model(engine)
+        model.applyMathBlock("x^2", slot: .insert(.afterTopLevel(NodeRef(path: [0], node: line))))
+        Self.end(engine)
+        model.editorSheetDismissed()
+        await until { model.errorMessage != nil }
+        #expect(model.errorMessage != nil && engine.inserted.isEmpty)
+    }
+
+    /// The engine ends beneath a sheet over a line and is back: what the sheet writes goes in where the sheet was opened,
+    /// beside the input that waited. The line was no longer edited, and the sheet wrote nowhere. Where a collaborator changed
+    /// the line meanwhile, the sheet can't write over it; the input still goes in, for the engine to merge with theirs. Nor
+    /// was the line edited again where the input was being saved as the engine ended, with or without reaching the server.
+    @Test(.timeLimit(.minutes(1)), arguments: [("Hallo Welt", false), ("Hallo liebe Welt", false), ("Hallo Welt", true), ("Hallo Welt!", true)])
+    func sheetWritesIntoItsLineOnceTheEngineIsBack(now: String, isSaving: Bool) async throws {
+        func line(_ text: String) -> PMNode {
+            PMNode(type: "paragraph", attrs: ["id": "a"], content: [PMNode(type: "text", text: text)])
+        }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line("Hallo Welt")]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line("Hallo Welt")), node: line("Hallo Welt"))
+        model.activeText.append(AttributedString("!"))
+        model.activeTextChanged()
+        let target = EditorSheet.AtomTarget.insert(offset: 5)
+        model.editorSheet = .status(target, text: "", color: "gray")
+        if isSaving {
+            engine.holdsNextSave = true
+            while engine.heldSave == nil { try await Task.sleep(for: .milliseconds(10)) }
+            engine.savesUnavailable = true
+            engine.heldSave?.resume()
+        }
+
+        Self.end(engine)
+        let sheet = try #require(model.editorSheet)
+        #expect(model.active == nil && !model.takes(sheet))
+        let failed = isSaving ? 2 : 1
+        await until { engine.saved.count == failed }  // no engine takes it
+        await Self.reopen(engine, with: PMNode(type: "doc", content: [line(now)]))
+        let isUnchanged = now != "Hallo liebe Welt"
+        #expect(model.takes(sheet) == isUnchanged)
+        await until { engine.saved.count == failed + 1 }
+        #expect(engine.saved.last?.plainText == "Hallo Welt!")
+        #expect(engine.bases.last == line(now == "Hallo Welt!" ? now : "Hallo Welt"), "the input waiting, on the line it was typed into, but not twice")
+        guard isUnchanged else {
+            #expect(model.active == nil)
+            return
+        }
+        #expect(String(model.activeText.characters) == "Hallo Welt!" && Self.selected(model) == [11])
+
+        await model.applyAtom(PMNode(type: "status", attrs: ["text": "Offen", "color": "gray"]), type: "status", target: target)
+        await until { engine.saved.last?.children.count == 3 }
+        #expect(engine.saved.last?.children.map { $0.text ?? $0.type } == ["Hallo", "status", " Welt!"])
+        #expect(engine.bases.last??.plainText == "Hallo Welt!")
+    }
+
+    /// The engine ends before it answers a save, with more typed meanwhile: what waits goes in over what the line holds by
+    /// then, which the save can have reached. The letters there already went in a second time. The engine fills in a link's
+    /// `rel`, so the line never equals the one sent.
+    @Test(.timeLimit(.minutes(1)), arguments: [(" Welt", true), (" Welt!", true), (" Welt!?", true), (" Erde", false)])
+    func inputGoesInOnceWhereASaveReachedTheServer(now: String, isOurs: Bool) async throws {
+        func line(_ text: String, rel: JSONValue? = nil) -> PMNode {
+            let link = PMMark(type: "link", attrs: ["href": "https://example.com"].merging(rel.map { ["rel": $0] } ?? [:]) { $1 })
+            return PMNode(type: "paragraph", attrs: ["id": "a"], content: [
+                PMNode(type: "text", marks: [link], text: "Hallo"), PMNode(type: "text", text: text),
+            ])
+        }
+        let reached = line(now, rel: "nofollow")
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [line(" Welt")]))
+        let model = try Self.model(engine)
+        model.activate(NodeRef(path: [0], node: line(" Welt")), node: line(" Welt"))
+        engine.holdsNextSave = true
+        model.activeText.append(AttributedString("!"))
+        model.activeTextChanged()
+        while engine.heldSave == nil { try await Task.sleep(for: .milliseconds(10)) }
+        model.activeText.append(AttributedString("?"))
+        model.activeTextChanged()
+
+        Self.end(engine)
+        engine.heldSave?.resume()
+        await until { engine.saved.count == 2 && engine.heldSave == nil }
+        await Self.reopen(engine, with: PMNode(type: "doc", content: [reached]))
+        await until { engine.saved.count == 3 }
+        #expect(engine.saved.last?.plainText == "Hallo Welt!?" && engine.bases.last == (isOurs ? reached : line(" Welt")))
+    }
+
+    /// Nothing is edited again where no sheet waits for the line, or where a line without an id isn't at its place any more:
+    /// the keyboard would come up by itself, and another toggle's title would get this one's text, also with input waiting
+    /// for the title.
+    @Test(arguments: ["closed", "another", "there"]) func theLineComesBackOnlyForItsSheet(case now: String) async throws {
+        func toggle(_ title: String) -> PMNode {
+            PMNode(type: "details", content: [
+                PMNode(type: "detailsSummary", content: [PMNode(type: "text", text: title)]),
+                PMNode(type: "detailsContent", content: [PMNode(type: "paragraph", attrs: ["id": "a"])]),
+            ])
+        }
+        let engine = FakeDocumentEngine(document: PMNode(type: "doc", content: [toggle("Eins")]))
+        let model = try Self.model(engine)
+        let title = toggle("Eins").children[0]
+        model.activate(NodeRef(path: [0, 0], node: title), node: title)
+        model.activeText.append(AttributedString("!"))
+        model.activeTextChanged()
+        model.editsComment = true
+
+        Self.end(engine)
+        #expect(model.active == nil)
+        if now == "closed" { model.editsComment = false }
+        await Self.reopen(engine, with: PMNode(type: "doc", content: now == "another" ? [toggle("Neu"), toggle("Eins")] : [toggle("Eins")]))
+        #expect(model.isEditable)
+        #expect(model.active?.ref.path == (now == "there" ? [0, 0] : nil))
+        if now == "there" { #expect(String(model.activeText.characters) == "Eins!") }
     }
 
     /// Floating "+" → heading at the page end: an older document event arrives mid-insert, with the empty last line
@@ -1593,6 +1711,8 @@ struct DocumentModelTests {
             engine.sendDocument(PMNode(type: "doc", content: blocks))
             await until { model.document.children == blocks }
         }
+        #expect(model.takes(.mathBlock(.edit(ref, was: formula("b")), latex: "b")) == ["there", "moved"].contains(now))
+        #expect(model.takes(.embed(.edit(embedRef, was: embed), provider: .iframe, link: "")) == ["there", "moved"].contains(now))
         model.applyMathBlock("c", slot: .edit(ref, was: formula("b")))
         model.duplicateMathBlock(ref, was: formula("b"))
         model.applyMathBlock(nil, slot: .edit(ref, was: formula("b")))
@@ -3541,6 +3661,22 @@ struct DocumentModelTests {
         })
     }
 
+    /// Its web process ends, as iOS ends it while another app is in front: it holds and takes nothing until it is back.
+    private static func end(_ engine: FakeDocumentEngine) {
+        engine.status = .idle
+        engine.document = nil
+        engine.savesUnavailable = true
+        engine.onTerminated?()
+    }
+
+    /// The page opens it again by itself, and it sends its first document.
+    private static func reopen(_ engine: FakeDocumentEngine, with document: PMNode) async {
+        await until { !engine.opened.isEmpty }
+        engine.savesUnavailable = false
+        engine.status = .synced
+        engine.sendDocument(document)
+    }
+
     private static func model(_ engine: FakeDocumentEngine) throws -> DocumentModel {
         let page = try JSONDecoder().decode(Page.self, from: Data(#"{"id":"p"}"#.utf8))
         let model = DocumentModel(page: page, initialDocument: nil, engine: engine, readOnlyReason: nil)
@@ -4059,6 +4195,7 @@ final class FakeDocumentEngine: DocumentEngine {
             failsNextInsert = false
             return .refused
         }
+        if savesUnavailable { return .unavailable }
         inserted += nodes.map { ($0, target, position) }
         whileInserting?()
         return .applied

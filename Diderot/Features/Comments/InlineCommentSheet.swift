@@ -14,6 +14,8 @@ struct InlineCommentSheet: View {
     @State private var quote = ""
     @State private var draft = ""
     @State private var isSending = false
+    /// Posted, but its passage went, and the server didn't answer as it was taken back (`takeBack`).
+    @State private var unmarked: PageComment?
     @State private var errorMessage: String?
     @FocusState private var focused: Bool
 
@@ -83,11 +85,25 @@ struct InlineCommentSheet: View {
         Task {
             defer { isSending = false }
             do {
+                // First: it would stand beside the next one.
+                try await takeBack()
+                // Asked before it goes out: a comment whose passage can't be marked points at nothing, for everyone.
+                guard takesMark else {
+                    errorMessage = String(localized: "The change could not be applied.")
+                    return
+                }
                 // The server truncates the selection to 250 characters.
                 let comment = try await comments.createInline(text: text, selection: String(quote.prefix(250)))
+                // The engine ended, or the passage went, while it was going out: taken back, its text stays here.
+                guard takesMark else {
+                    unmarked = comment
+                    try await takeBack()
+                    errorMessage = String(localized: "The change could not be applied.")
+                    return
+                }
                 if marksSelection {
                     model.formatSelection(.set(.comment(id: comment.id, resolved: false)))
-                } else if let offset, let range = Self.passage(quote, near: offset, in: model.activeText) {
+                } else if let range = passage(in: model.activeText) {
                     model.activeText.transform(updating: &model.activeSelection) { text in
                         text[range].docmost.comment = comment.id
                         text[range].docmost.commentResolved = nil
@@ -99,6 +115,28 @@ struct InlineCommentSheet: View {
                 errorMessage = error.userMessage
             }
         }
+    }
+
+    private func takeBack() async throws {
+        guard let comment = unmarked else { return }
+        // Gone already: the server got it and only its answer was lost.
+        do { try await comments.delete(comment) } catch APIError.notFound {}
+        unmarked = nil
+    }
+
+    /// Whether the passage can be marked now: the engine takes it, and the selection, or the passage in its line, is there.
+    /// In the line as the page has it too: the text being edited keeps words that a collaborator deleted under the open
+    /// sheet, and saved with the mark they would come back.
+    private var takesMark: Bool {
+        guard model.isEditable else { return false }
+        if marksSelection { return model.selectedBlocksText?.isEmpty == false }
+        guard let active = model.active, let line = model.node(at: active.ref.path) else { return false }
+        return passage(in: model.activeText) != nil && passage(in: DocumentModel.editorText(from: line.children)) != nil
+    }
+
+    /// The passage the sheet was opened on, in the line's `text`.
+    private func passage(in text: AttributedString) -> Range<AttributedString.Index>? {
+        offset.flatMap { Self.passage(quote, near: $0, in: text) }
     }
 
     /// The occurrence of `quote` closest to `offset`: the selected one while the text is unchanged (its indices don't
