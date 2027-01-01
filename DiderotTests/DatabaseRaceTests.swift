@@ -1143,6 +1143,25 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// One look at the end of a table or column loads one page, also where the filter leaves one hit a page: it asked
+        /// for each new cursor, and every page came.
+        @Test(.timeLimit(.minutes(1)), arguments: ["table", "kanban"], [50, 1])
+        func theEndLoadsOnePageALook(type: String, pageSize: Int) async throws {
+            let (model, session) = try await twoViewsWithMore(type)
+            let base = try #require(model.base), view = try #require(model.selectedView)
+            let list = Group {
+                if type == "kanban" {
+                    BaseKanbanView(model: model, base: base, view: view) { _ in }
+                } else {
+                    BaseTableView(model: model, base: base, view: view) { EmptyView() } onOpen: { _ in }
+                }
+            }
+            try await expectOnePageALook(list.environment(session), path: "a.example.com/api/bases/rows", pageSize: pageSize,
+                                         total: pageSize == 1 ? 40 : 200) { Self.shownRows(model).count } load: { await model.loadRows() }
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// A page that fails leaves "Try Again" at the end of the table or column: only the last row's showing asked for
         /// it, so after a failure the spinner ran on with nothing asked. The next try, or the list loading anew, takes
         /// it away.

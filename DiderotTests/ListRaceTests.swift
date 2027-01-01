@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Synchronization
 import Testing
 import DocmostKit
@@ -124,6 +124,20 @@ extension AppSessionRaceTests {
             } }
             await notifications.loadNextPage()
             #expect(notifications.listState.value?.map(\.id) == ["n1"] && notifications.showsNextPage)
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// One look at the end of the bell's list loads one page: it asked for each new cursor, and every page came.
+        @Test(.timeLimit(.minutes(1))) func theBellsEndLoadsOnePageALook() async throws {
+            let session = try await sessionOnA()
+            let notifications = NotificationsStore(session: session)
+            notifications.unreadOnly = false
+            defer { UserDefaults.standard.removeObject(forKey: "notifications.unreadOnly") }
+            let list = NotificationsPopover { _ in }.environment(session).environment(notifications)
+            try await expectOnePageALook(list, path: "a.example.com/api/notifications", pageSize: 50, total: 200) {
+                notifications.listState.value?.count ?? 0
+            }
             withExtendedLifetime(session) {}
             await removeCaches()
         }
