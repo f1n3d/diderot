@@ -86,6 +86,12 @@ final class PageFind {
         searched = nil
     }
 
+    /// The page left the screen, its find bar maybe still open: the texts searched hold its document, and SwiftUI keeps
+    /// this store with an editor's environment (`ReleasedActions`).
+    func forgetSearched() {
+        searched = nil
+    }
+
     /// The find bar's top edge moved, or the bar went (`nil`). It rises when the keyboard comes up under it: the field
     /// took its focus back after the user scrolled the keyboard away.
     func barMoved(to top: CGFloat?) {
