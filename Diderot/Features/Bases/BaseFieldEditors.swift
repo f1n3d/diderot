@@ -127,12 +127,13 @@ struct BaseFieldRow: View {
 
 // MARK: - Typed drafts
 
-/// A database input's typed text and the stored value it started from (`baseDraft`).
+/// A database input's typed text and what it showed by itself (`baseDraft`): the stored value, or the text a failed save
+/// didn't get to the server.
 struct BaseDraft {
     var text = ""
     var original = ""
 
-    /// Whether it differs from the value it started from.
+    /// Whether it differs from what it showed by itself; so does the stored value put back over a kept text.
     var isTyped: Bool { text != original }
 }
 
@@ -173,11 +174,10 @@ private struct BaseDraftModifier: ViewModifier {
             .onChange(of: focused) { _, isFocused in
                 if !isFocused { commit() }
             }
-            .onChange(of: [stored, model.unsavedDraft(rowId: rowId, propertyId: propertyId)]) { old, _ in
+            .onChange(of: [stored, model.unsavedDraft(rowId: rowId, propertyId: propertyId)]) { _, _ in
                 // Once typed in, the input wins. Until then it takes the newer value, also with the cursor in it: the next
-                // letter saved the older one over it. A kept text shown there isn't typed: gone to the server meanwhile, it
-                // went out again.
-                guard !focused || !draft.isTyped || draft.text == old[1] else { return }
+                // letter saved the older one over it.
+                guard !focused || !draft.isTyped else { return }
                 showStored()
             }
             .onDisappear(perform: commit)
@@ -192,10 +192,20 @@ private struct BaseDraftModifier: ViewModifier {
             }
     }
 
+    /// Typed in, or with a text a failed save kept: shown unchanged, it goes once more.
+    private var needsSave: Bool { draft.isTyped || model.unsavedDraft(rowId: rowId, propertyId: propertyId) != nil }
+
+    /// The stored value's own text stands for that value: read anew, it lost what the text leaves out (a number's eleventh
+    /// decimal, a space at the end). Not a link's: Docmost refuses an older one without a scheme, which reading it adds.
+    private var typedValue: BaseDraftValue {
+        draft.text == stored && model.base?.property(id: propertyId)?.kind != .url
+            ? .value(model.row(id: rowId)?.cells[propertyId]) : value(draft.text)
+    }
+
     /// Not an emptied input (someone types it anew), nor one that isn't a value yet ("-").
     private func hold() {
-        guard draft.isTyped, !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              case .value(let cellValue) = value(draft.text),
+        guard needsSave, !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              case .value(let cellValue) = typedValue,
               let holding = model.holdInput(rowId: rowId, propertyId: propertyId, value: cellValue, typed: draft.text) else { return }
         BackgroundWork.run("Hold database field") { await holding.value }
     }
@@ -203,18 +213,19 @@ private struct BaseDraftModifier: ViewModifier {
     /// The stored value, or the text a failed save didn't get to the server: it stays in the input, the next commit sends
     /// it again. A failed save used to put the old value back.
     private func showStored() {
-        draft.original = stored
         draft.text = model.unsavedDraft(rowId: rowId, propertyId: propertyId) ?? stored
+        draft.original = draft.text
     }
 
     private func commit() {
-        guard draft.isTyped else {
+        guard needsSave else {
             model.dropHeldInput(rowId: rowId, propertyId: propertyId)
             return
         }
-        switch value(draft.text) {
+        switch typedValue {
         case .invalid(let message):
-            draft.text = draft.original
+            // Not the stored value over a kept text: the next commit would send it.
+            showStored()
             model.toast = message
             model.dropHeldInput(rowId: rowId, propertyId: propertyId)
         case .value(let cellValue):
@@ -301,7 +312,8 @@ struct BaseTextFieldEditor: View {
     }
 
     private var showsFormattedNumber: Bool {
-        kind == .number && !focused && stored?.doubleValue != nil && draft.text == draft.original
+        kind == .number && !focused && stored?.doubleValue != nil && !draft.isTyped
+            && model.unsavedDraft(rowId: rowId, propertyId: property.id) == nil
     }
 
     private var keyboard: UIKeyboardType {

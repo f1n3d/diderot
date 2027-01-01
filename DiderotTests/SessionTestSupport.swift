@@ -20,8 +20,8 @@ extension SessionStubbing {
         return Array((try await store.read([String: UnsentCell].self, key: CacheKey.unsentCells) ?? [:]).values)
     }
 
-    /// A database on a with a Business license, editable, its table showing row r1 (no cells).
-    func editableBase() async throws -> (BaseModel, AppSession) {
+    /// A database on a with a Business license, editable, its table showing row r1 (no cells). `type`: its property p1's.
+    func editableBase(type: String = "text") async throws -> (BaseModel, AppSession) {
         _ = try await sessionOnA()
         let business = try JSONDecoder().decode(Entitlements.self, from: Data(#"{"tier": "business", "features": ["bases"]}"#.utf8))
         await DiskCache(scope: a.absoluteString).write(business, key: CacheKey.entitlements)
@@ -31,7 +31,7 @@ extension SessionStubbing {
         UserDefaults.standard.removeObject(forKey: "base.view.\(pageId)")
         let model = BaseModel(pageId: pageId, session: session)
         StubURLProtocol.body.withLock {
-            $0 = #"{"data": {"id": "b", "permissions": {"canEdit": true}, "properties": [{"id": "p1", "name": "Text", "type": "text"}, {"id": "p2", "name": "Notiz", "type": "text"}], "views": [{"id": "v1", "name": "A", "type": "table", "position": "a"}]}}"#
+            $0 = #"{"data": {"id": "b", "permissions": {"canEdit": true}, "properties": [{"id": "p1", "name": "Text", "type": "\#(type)"}, {"id": "p2", "name": "Notiz", "type": "text"}], "views": [{"id": "v1", "name": "A", "type": "table", "position": "a"}]}}"#
         }
         await model.load()
         StubURLProtocol.body.withLock { $0 = Self.rows("r1") }

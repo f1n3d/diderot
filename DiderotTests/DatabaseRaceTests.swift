@@ -132,15 +132,8 @@ extension AppSessionRaceTests {
             let store = try #require(session.ready?.unsentChanges)
             defer { UnsentChanges.removeAll(server: a) }
             let field = TypedField()
-            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
-            window.rootViewController = UIHostingController(rootView: TypedFieldView(field: field, model: model))
-            window.isHidden = false
+            let (window, turn) = try show(field, model: model)
             defer { window.isHidden = true }
-            func turn(_ phase: ScenePhase) {
-                window.layoutIfNeeded()
-                field.phase = phase
-                window.layoutIfNeeded()
-            }
             func updates() -> Int { StubURLProtocol.requests.withLock { $0 }.count { $0.contains("rows/update") } }
             func holds(_ typed: [String]) async throws -> Bool {
                 for _ in 0..<200 {
@@ -202,12 +195,116 @@ extension AppSessionRaceTests {
             StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "Zeile 23"}}}"# }
             #expect(await session.sendUnsentCells().isEmpty && updates() == 1)
             #expect(try await keptCells(session).isEmpty)
-            // Nothing typed or held is left: as the window goes, after the session, the field would save or drop it.
+            // Nothing typed, kept or held is left: as the window goes, after the session, the field would save or drop it.
             field.draft.text = field.draft.original
+            await model.setCell(rowId: "r1", propertyId: "p1", to: nil, typed: "")
             turn(.active)
             #expect(model.heldInput(rowId: "r1", propertyId: "p1") == nil)
             StubURLProtocol.body.withLock { $0 = nil }
             await removeCaches()
+        }
+
+        /// A field put back to its stored value, or emptied, after a save that failed or that Docmost refused (a 400 that
+        /// names no status): that value goes out, as the server may have got the input, which went out later all the same.
+        /// An input that isn't a value leaves the one that waits. A link stored without a scheme gets one, as typed anew:
+        /// Docmost refuses it without.
+        @Test(.timeLimit(.minutes(1)), arguments: [502, 400], ["", "alt ", "example.com"])
+        func aFieldPutBackTakesItsInputBack(status: Int, stored: String) async throws {
+            let isLink = stored == "example.com"
+            let (model, session) = try await editableBase(type: isLink ? "url" : "text")
+            defer { UnsentChanges.removeAll(server: a) }
+            let update = "a.example.com/api/bases/rows/update"
+            let row = #"{"id": "r1", "cells": \#(stored.isEmpty ? "{}" : #"{"p1": "\#(stored)"}"#)}"#
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [\#(row)], "meta": {"hasNextPage": false}}}"# }
+            await model.loadRows()
+            let field = TypedField()
+            let (window, turn) = try show(field, model: model)
+            defer { window.isHidden = true }
+            turn(.active)
+
+            field.draft.text = "500"
+            StubURLProtocol.status.withLock { $0 = status }
+            StubURLProtocol.body.withLock { $0 = #"{"message": "Cell validation failed", "errors": []}"# }
+            turn(.background)
+            #expect(await until(timeout: .seconds(10)) { model.unsavedDraft(rowId: "r1", propertyId: "p1") == "500" }, "the save has failed")
+            #expect(try await keptCells(session).map(\.typed) == ["500"])
+            turn(.active)
+
+            field.draft.text = "-"
+            turn(.background)
+            #expect(field.draft.text == "500")
+            turn(.active)
+
+            StubURLProtocol.status.withLock { $0 = 200 }
+            StubURLProtocol.body.withLock { $0 = #"{"data": \#(row)}"# }
+            StubURLProtocol.bodies.withLock { $0 = [:] }
+            field.draft.text = stored
+            turn(.inactive)
+            #expect((model.heldInput(rowId: "r1", propertyId: "p1") != nil) == !stored.isEmpty, "held over the input, as one typed")
+            turn(.background)
+            #expect(await until(timeout: .seconds(10)) { (try? await keptCells(session).isEmpty) == true }, "the input no longer waits")
+            let sent = StubURLProtocol.bodies.withLock { $0[update] }.flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: $0) }
+            let value: JSONValue = stored.isEmpty ? .null : .string(isLink ? "https://example.com" : stored)
+            #expect(sent?["cells"]?["p1"] == value, "the stored value, its space at the end too")
+            #expect(model.unsavedDraft(rowId: "r1", propertyId: "p1") == nil)
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// A colleague's value comes in while the cursor is in a field with a kept text, which still waits or has gone to the
+        /// server since. What was typed over the text stays and goes out, also the stored value put back: the field jumped to
+        /// the kept text or the newer value, and leaving it sent that text or nothing. The text left as it is makes way once
+        /// it has gone.
+        @Test(.timeLimit(.minutes(1)), arguments: ["old", "", "new", "500"], [false, true])
+        func whatIsTypedOverAKeptTextStays(typed: String, isSent: Bool) async throws {
+            let (model, session) = try await editableBase()
+            defer { UnsentChanges.removeAll(server: a) }
+            let update = "a.example.com/api/bases/rows/update"
+            func answer(_ text: String) {
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "\#(text)"}}}"# }
+            }
+            answer("old")
+            await model.refreshRow("r1")
+            StubURLProtocol.status.withLock { $0 = 500 }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("500"), typed: "500")
+            StubURLProtocol.status.withLock { $0 = 200 }
+            let field = TypedField()
+            let (window, turn) = try show(field, model: model)
+            defer { window.isHidden = true }
+            turn(.active)
+            try #require(field.draft.text == "500")
+
+            field.draft.text = typed
+            if isSent { _ = await session.sendUnsentCells() }
+            answer("theirs")
+            await model.refreshRow("r1")
+            turn(.active)
+            let makesWay = isSent && typed == "500"
+            #expect(field.draft.text == (makesWay ? "theirs" : typed))
+
+            StubURLProtocol.bodies.withLock { $0 = [:] }
+            answer(typed)
+            turn(.background)
+            func sent() -> JSONValue? {
+                StubURLProtocol.bodies.withLock { $0[update] }.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }?["cells"]?["p1"]
+            }
+            if makesWay { try await Task.sleep(for: .milliseconds(200)) } else { _ = await until(timeout: .seconds(5)) { sent() != nil } }
+            #expect(sent() == (makesWay ? nil : typed.isEmpty ? .null : .string(typed)))
+            #expect(await until(timeout: .seconds(10)) { model.unsavedDraft(rowId: "r1", propertyId: "p1") == nil })
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// `field` on screen, and what turns its app to a scene phase.
+        private func show(_ field: TypedField, model: BaseModel) throws -> (window: UIWindow, turn: (ScenePhase) -> Void) {
+            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+            window.rootViewController = UIHostingController(rootView: TypedFieldView(field: field, model: model))
+            window.isHidden = false
+            return (window, { phase in
+                window.layoutIfNeeded()
+                field.phase = phase
+                window.layoutIfNeeded()
+            })
         }
 
         /// A field corrected while its first input's request hangs, which then fails: the first input was kept after the
@@ -697,6 +794,38 @@ extension AppSessionRaceTests {
             try await Task.sleep(for: .milliseconds(200))
             #expect(StubURLProtocol.bodies.withLock { $0["a.example.com/api/bases/rows/update"] } == nil, "it doesn't go out again")
             StubURLProtocol.body.withLock { $0 = nil }
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// A number a failed save kept shows as it was typed, not the stored one in its format.
+        @Test func aKeptNumberShowsInItsField() async throws {
+            let (model, session) = try await editableBase(type: "number")
+            defer { UnsentChanges.removeAll(server: a) }
+            func answer(_ number: Int) { StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": \#(number)}}}"# } }
+            answer(5)
+            await model.refreshRow("r1")
+            let property = try #require(model.base?.property(id: "p1"))
+            let host = UIHostingController(rootView: Field(model: model, property: property).environment(session))
+            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            func showsText(_ text: String, in view: UIView) -> Bool {
+                view.layoutIfNeeded()
+                if let field = view as? UITextField { return field.text == text && field.textColor?.cgColor.alpha == 1 }
+                return view.subviews.contains { showsText(text, in: $0) }
+            }
+            #expect(!showsText("5", in: host.view), "its format shows")
+            StubURLProtocol.status.withLock { $0 = 500 }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .number(7), typed: "7")
+            StubURLProtocol.status.withLock { $0 = 200 }
+            #expect(await until(timeout: .seconds(10)) { showsText("7", in: host.view) })
+
+            // As the field goes, it sends its text once more: while the session is there.
+            answer(7)
+            window.rootViewController = nil
+            #expect(await until(timeout: .seconds(10)) { (try? await keptCells(session).isEmpty) == true })
             withExtendedLifetime(session) {}
             await removeCaches()
         }
@@ -1691,7 +1820,7 @@ extension AppSessionRaceTests {
     }
 }
 
-/// A field being typed in, which takes no "-", for `aFieldBeingTypedInIsHeldAsTheAppLeavesTheFront`.
+/// A field being typed in, which takes no "-", for the tests of held and kept inputs.
 @Observable
 private final class TypedField {
     var draft = BaseDraft()
@@ -1706,7 +1835,8 @@ private struct TypedFieldView: View {
         Color.clear
             .baseDraft($field.draft, focused: true, stored: model.row(id: "r1")?.cells["p1"]?.stringValue ?? "", model: model,
                        rowId: "r1", propertyId: "p1") {
-                $0 == "-" ? .invalid(String(localized: "Not a number")) : .value(BaseValue.longText($0))
+                let isLink = model.base?.property(id: "p1")?.kind == .url
+                return $0 == "-" ? .invalid(String(localized: "Not a number")) : .value(isLink ? BaseValue.url($0) : BaseValue.longText($0))
             }
             .environment(\.scenePhase, field.phase)
     }
