@@ -48,11 +48,15 @@ struct RenderContext: Sendable {
         try await perform { try await $0.send(endpoint) }
     }
 
+    func isOnServer(_ url: URL) -> Bool {
+        baseURL.map { WebNavigationLimit.sameOrigin(url, $0) } ?? false
+    }
+
     /// `authToken` cookie for AVFoundation (the server checks the cookie before the bearer header), nil unless `url` is on
-    /// the server: a cookie knows its host but not its port, so a video from another service on that host got the token.
+    /// the server. It names the server's port, as a cookie without one counts for the whole host.
     func authCookie(for url: URL) -> HTTPCookie? {
-        guard let baseURL, WebNavigationLimit.sameOrigin(url, baseURL) else { return nil }
-        return HTTPCookie.docmostAuth(token: token, serverURL: baseURL)
+        guard isOnServer(url) else { return nil }
+        return HTTPCookie.docmostAuth(token: token, serverURL: baseURL, port: Origin(url).port)
     }
 
     /// Content media `src` resolved against the server URL (nil without a server).
@@ -118,8 +122,8 @@ extension RenderContext {
 
 extension HTTPCookie {
     /// `authToken` cookie for WebViews and AVFoundation; HttpOnly and SameSite=Lax like the server's, so page scripts
-    /// can't read the token.
-    static func docmostAuth(token: String?, serverURL: URL?) -> HTTPCookie? {
+    /// can't read the token. With `port`, it goes to that port only; otherwise to every port of the host.
+    static func docmostAuth(token: String?, serverURL: URL?, port: Int? = nil) -> HTTPCookie? {
         guard let token, let host = serverURL?.host() else { return nil }
         var properties: [HTTPCookiePropertyKey: Any] = [
             .name: "authToken", .value: token, .domain: host, .path: "/",
@@ -127,6 +131,11 @@ extension HTTPCookie {
         ]
         if serverURL?.scheme == "https" {
             properties[.secure] = "TRUE"
+        }
+        if let port {
+            // Only a cookie of version 1 has ports.
+            properties[.version] = "1"
+            properties[.port] = String(port)
         }
         return HTTPCookie(properties: properties)
     }

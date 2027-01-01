@@ -38,6 +38,19 @@ struct AuthCookieTests {
         #expect(context.authCookie(for: URL(string: "http://nas.local:9000/a.mp4")!) == nil)
         #expect(context.authCookie(for: URL(string: "https://nas.local:3000/a.mp4")!) == nil)
     }
+
+    /// It names the server's port, so it counts for no other on that host.
+    @Test(arguments: [("http://nas.local:3000", "http://nas.local:9000"), ("http://nas.local", "http://nas.local:9000"),
+                      ("https://wiki.example.com", "https://wiki.example.com:8443")])
+    func mediaCookieStaysOnTheServersPort(server: String, other: String) throws {
+        let file = URL(string: server + "/api/files/a/b.mp4")!
+        let context = RenderContext(baseURL: URL(string: server), client: nil, mediaLoader: nil, token: "token", pageId: nil)
+        let cookies = try #require(URLSessionConfiguration.ephemeral.httpCookieStorage)
+        cookies.setCookie(try #require(context.authCookie(for: file)))
+
+        #expect(cookies.cookies(for: file)?.map(\.value) == ["token"])
+        #expect(cookies.cookies(for: URL(string: other + "/a.mp4")!) == [])
+    }
 }
 
 /// The browser sign-in takes the token the server set, not one another host put in the cookie store (code review R12).
