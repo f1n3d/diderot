@@ -53,6 +53,13 @@ final class RecentlyOpenedStore {
         persist()
     }
 
+    /// The copy on the device is gone already (`AppSession.clearCache`), but a page opened in another window meanwhile
+    /// wrote the titles back.
+    func clear() {
+        items = []
+        persist()
+    }
+
     private func persist() {
         let snapshot = items
         Task { await cache?.write(snapshot, key: CacheKey.recentlyOpened) }

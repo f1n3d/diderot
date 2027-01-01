@@ -78,6 +78,8 @@ struct MainTabView: View {
                 await spaces.load()
             }
         }
+        // In every window, whichever one cleared it.
+        .onChange(of: session.savedContentClears) { recentlyOpened.clear() }
         .onChange(of: appNavigation.pendingSelection, initial: true) { _, pending in
             guard let pending else { return }
             tab = .spaces
