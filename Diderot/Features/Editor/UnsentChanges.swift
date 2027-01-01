@@ -5,7 +5,7 @@ import DocmostKit
 /// Changes a page's engine had made that the server hadn't confirmed when the page closed or the app went to the
 /// background (`CacheKey.unsentChanges`), and the document they make, shown offline (`CacheKey.unsentDocument`); page
 /// titles (`UnsentTitle`) and database fields (`UnsentCell`) whose save didn't reach the server, and the note being
-/// written in "Append Note" and a page's comment being written (`NoteDraft`). Per
+/// written in "Append Note" and a page's comments being written, on the page and on a passage (`NoteDraft`). Per
 /// server and user, outside the offline cache: clearing or pruning that, iOS purging caches, signing out and another
 /// user's sign-in keep them; removing the server from the app deletes them. Not in backups, like the cache.
 enum UnsentChanges {
