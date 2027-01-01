@@ -18,8 +18,9 @@ struct AdminSettingsTests {
         #expect(AnnouncementStyle.content(of: AnnouncementStyle.text(content, serverURL: server, underlinesLinks: false), serverURL: server) == content)
     }
 
+    /// A picture or Genmoji in it leaves no invisible character.
     @Test func anAnnouncementIsOneParagraph() {
-        let saved = AnnouncementStyle.content(of: AttributedString("One\nTwo"), serverURL: nil)
+        let saved = AnnouncementStyle.content(of: AttributedString("One\u{FFFC}\nTwo"), serverURL: nil)
         #expect(saved["content"]?.arrayValue?.count == 1 && String(AnnouncementStyle.text(saved, serverURL: nil).characters) == "One Two")
     }
 

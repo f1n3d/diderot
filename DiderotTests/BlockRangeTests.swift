@@ -187,6 +187,15 @@ import DocmostKit
         #expect(!model.selectsBlocks)
     }
 
+    /// A line counts as the engine has it, also with the invisible character older versions of the app saved for a pasted
+    /// picture: a selection that went on from there into other blocks was one character off.
+    @Test func anInvisibleCharacterCounts() throws {
+        let model = try Self.model(FakeDocumentEngine(document: PMNode(type: "doc", content: [Self.line("Mi\u{FFFC}lch"), Self.line("Brot")])))
+        try Self.edit([0], in: model)
+        model.startBlockRange(from: 4, to: 6)
+        #expect(model.blockRange?.start.offset == 4 && model.blockRange?.end.offset == 6)
+    }
+
     /// Backspace deletes the selected text in the engine and edits the line it leaves; keys typed meanwhile wait for its
     /// editor. Refused, the selection stays.
     @Test(.timeLimit(.minutes(1))) func typingTakesTheSelectionsPlace() async throws {

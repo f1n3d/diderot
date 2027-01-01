@@ -102,6 +102,8 @@ struct ActiveTextEditor: View {
                     model.pasteLink(link)
                 } onBlocks: { copied in
                     model.pasteBlocks(copied.blocks, from: copied.server)
+                } onPictures: { pictures in
+                    model.pastePictures(pictures)
                 }
                 // Said where it isn't so: the page then keeps the text view it had, or none (see `removeMark`'s notice).
                 if !(FirstResponder.current is UITextView) { AppLog.ui.notice("Editor: no text view is first responder as the focus comes") }

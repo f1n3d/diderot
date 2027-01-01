@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import ImageIO
 import Testing
+import UIKit
 import UniformTypeIdentifiers
 @testable import Diderot
 
@@ -42,6 +43,52 @@ struct UploadFileTests {
         #expect(try UploadFile.withoutLocation(image: plain) == plain)
     }
 
+    /// A copied picture is uploaded as a photo is: without its location, and as JPEG where the web can't show it.
+    @Test(arguments: [(UTType.png, UTType.png), (.jpeg, .jpeg), (.gif, .gif), (.heic, .jpeg)])
+    func copiedPicturesUploadAsPhotosDo(copied: UTType, uploaded: UTType) async throws {
+        let picture = try Self.image(copied, location: copied != .gif)
+        let file = try await UploadFile.image(picture, type: copied, server: URL(string: "https://upload-test.example.com")!)
+        defer { file.remove() }
+        let data = try Data(contentsOf: file.fileURL)
+        #expect(file.mimeType == uploaded.preferredMIMEType)
+        #expect(CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType) as String? == uploaded.identifier)
+        #expect(try Self.properties(data)[kCGImagePropertyGPSDictionary] == nil)
+    }
+
+    /// What is copied names its best form first: Safari's picture with its address is a picture, text or a link that comes
+    /// with a picture isn't one. Of a picture's forms one the web shows is taken: a Mac names a TIFF before the PNG.
+    @Test(arguments: [([UTType.png, .url], UTType.png), ([.tiff, .png], .png), ([.heic, .jpeg, .png], .jpeg), ([.pdf, .heic], .heic),
+                      ([.url, .png], nil), ([.html, .png], nil), ([.utf8PlainText, .png], nil), ([.rtf, .png], nil), ([.pdf], nil)])
+    @MainActor func aCopiedPictureIsKnownByItsFirstForm(forms: [UTType], picture: UTType?) async {
+        let provider = Self.copied(forms.map { ($0, Data("Milch".utf8)) })
+        #expect(await UploadFile.isPicture(provider) == (picture != nil))
+        if let picture { #expect(UploadFile.pictureType(of: provider) == picture) }
+    }
+
+    /// Text copied before a picture is that picture where it holds no words of its own, as from a browser on a Mac.
+    @Test(arguments: [
+        (#"<meta charset='utf-8'><img src="https://example.com/a.png" alt="Milch > Brot"/>"#, true),
+        ("<html><head><title>Milch</title></head><body>\r\n<!--Start--><style>p { margin: 0 }</style><p><img src='a.png'>&nbsp;</p></body></html>", true),
+        ("<p>Milch <img src='a.png'></p>", false), ("<header>Milch</header><img src='a.png'>", false), ("Milch", false),
+    ]) @MainActor func htmlWithoutWordsIsItsPicture(html: String, isPicture: Bool) async {
+        #expect(await UploadFile.isPicture(Self.copied([(.html, Data(html.utf8)), (.png, Data())])) == isPicture)
+    }
+
+    /// So too rich text, with the picture in it (RTFD) or without (RTF).
+    @Test(arguments: [(UTType.flatRTFD, NSAttributedString.DocumentType.rtfd), (.rtf, .rtf)], ["", "Milch"])
+    @MainActor func richTextWithoutWordsIsItsPicture(form: (UTType, NSAttributedString.DocumentType), words: String) async throws {
+        let text = NSMutableAttributedString(string: words)
+        text.append(NSAttributedString(attachment: NSTextAttachment(data: try Self.image(.png, location: false), ofType: UTType.png.identifier)))
+        let data = try text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: form.1])
+        #expect(await UploadFile.isPicture(Self.copied([(form.0, data), (.png, Data())])) == words.isEmpty)
+    }
+
+    static func copied(_ forms: [(UTType, Data)]) -> NSItemProvider {
+        let provider = NSItemProvider()
+        for (form, data) in forms { provider.registerDataRepresentation(for: form, visibility: .all) { $0(data, nil); return nil } }
+        return provider
+    }
+
     /// A library video loses its location too, without being encoded anew. On GitHub's runners this test twice didn't end
     /// (November 22 and December 16, 2026), the second time in a call that `movie(location:)` no longer makes. A line
     /// goes to the log before each of AVFoundation's calls that still wait. The time limit puts the test's name in the
@@ -66,7 +113,7 @@ struct UploadFileTests {
         #expect(try await Self.asset(uploaded) { try await $0.load(.duration).seconds } > 0)
     }
 
-    private static func image(_ type: UTType, location: Bool) throws -> Data {
+    static func image(_ type: UTType, location: Bool) throws -> Data {
         let context = try #require(CGContext(data: nil, width: 40, height: 30, bitsPerComponent: 8, bytesPerRow: 160,
                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         context.setFillColor(CGColor(srgbRed: 0.9, green: 0.4, blue: 0.1, alpha: 1))
