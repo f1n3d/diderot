@@ -11,7 +11,8 @@ struct MenuDragHost: UIViewControllerRepresentable {
     /// Width to fit into when the layout proposes none; nil: the content's own width (a tab in a scrolling strip).
     var fallbackWidth: CGFloat?
     var cornerRadius: CGFloat = 12
-    let menu: () -> UIMenu
+    /// nil: no menu (`MenuDragTesting`).
+    let menu: (() -> UIMenu)?
     var onDragBegan: () -> Void = {}
     var onDragEnded: () -> Void = {}
 
@@ -49,7 +50,7 @@ struct MenuDragHost: UIViewControllerRepresentable {
         func contextMenuInteraction(
             _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
         ) -> UIContextMenuConfiguration? {
-            let menu = parent.menu
+            guard let menu = parent.menu else { return nil }
             return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in menu() }
         }
 

@@ -77,6 +77,7 @@ struct ActiveTextEditor: View {
 
     var body: some View {
         TextEditor(text: text, selection: selection)
+            .attributedTextFormattingDefinition(EditorText.Scope.self)
             .font(font)
             .foregroundStyle(model.active?.type == "heading" ? AnyShapeStyle(.themeInk) : AnyShapeStyle(Color.primary))
             .autocorrectionDisabled(isCode)
@@ -101,6 +102,8 @@ struct ActiveTextEditor: View {
                     model.pasteLink(link)
                 } onBlocks: { copied in
                     model.pasteBlocks(copied.blocks, from: copied.server)
+                } onPictures: { pictures in
+                    model.pastePictures(pictures)
                 }
                 // Said where it isn't so: the page then keeps the text view it had, or none (see `removeMark`'s notice).
                 if !(FirstResponder.current is UITextView) { AppLog.ui.notice("Editor: no text view is first responder as the focus comes") }
@@ -192,7 +195,9 @@ struct ActiveTextEditor: View {
             case .offset(let offset):
                 index = characters.index(text.startIndex, offsetBy: min(offset, characters.count))
             }
-            model.activeSelection = AttributedTextSelection(insertionPoint: index)
+            let cursor = AttributedTextSelection(insertionPoint: index)
+            // Here too: where the cursor is there already, `activeSelectionChanged` isn't called.
+            model.activeSelection = EditorText.pastLink(cursor, in: text) ?? cursor
             model.cursorRequest = nil
         }
     }

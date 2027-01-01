@@ -117,11 +117,18 @@ struct BaseValueTests {
         #expect(BaseValue.parseNumber("0.500", locale: german) == .value(0.5))
         #expect(BaseValue.parseNumber("1234.567", locale: german) == .value(1234.567))
         #expect(BaseValue.parseNumber("1.000,5", locale: german) == .value(1000.5))
+        // Austria groups amounts with a point, other numbers with a space.
+        let austrian = Locale(identifier: "de_AT")
+        #expect(BaseValue.parseNumber("1.000", locale: austrian) == .value(1000))
+        #expect(BaseValue.parseNumber("-12.500", locale: austrian) == .value(-12_500))
+        #expect(BaseValue.parseNumber("4.5", locale: austrian) == .value(4.5))
+        #expect(BaseValue.parseNumber("0.500", locale: austrian) == .value(0.5))
+        #expect(BaseValue.parseNumber("1,234", locale: austrian) == .value(1.234))
     }
 
     /// A stored number's field draft parses back to it, also with the U+2212 minus of regions like Sweden and Finland
     /// and the Arabic-Indic and Persian digits of Saudi Arabia, Egypt and Iran.
-    @Test(arguments: ["en_US", "de_DE", "sv_SE", "fi_FI", "ar_SA", "ar_EG", "fa_IR"])
+    @Test(arguments: ["en_US", "de_DE", "de_AT", "sv_SE", "fi_FI", "ar_SA", "ar_EG", "fa_IR"])
     func numberDraftRoundTrips(identifier: String) {
         let locale = Locale(identifier: identifier)
         #expect(BaseValue.parseNumber("-", locale: locale) == .invalid)

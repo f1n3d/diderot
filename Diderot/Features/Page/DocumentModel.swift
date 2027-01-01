@@ -171,6 +171,9 @@ final class DocumentModel {
     var editsComment = false
     /// A sheet (or the emoji keyboard) has taken focus from the editor, but the block stays active.
     var editsInSheet: Bool { editsLink || editsComment || editorSheet != nil || editsEmoji || emojiReturning }
+    /// The line a sheet was opened on, as the engine had it, and its cursor, once the engine ended beneath the sheet: edited
+    /// again as soon as the engine is back (`adopt`), for what the sheet writes.
+    @ObservationIgnored private var lineBehindSheet: (ref: NodeRef, base: PMNode, cursor: Int)?
     /// Set by the page view from the permissions.
     var canComment = false
     /// Read-only pages: toggle blocks the reader opened or closed, by path; not saved (web parity).
@@ -391,7 +394,8 @@ final class DocumentModel {
         // Every local change brings a document event, also those that bypass the session's saves (inserts, moves,
         // undo): unconfirmed, it is kept soon.
         connection.documentShown()
-        session.writeUnsaved()
+        if isEditable { editLineBehindSheet() }
+        session.writeUnsaved(over: incoming)
         if let pendingFocus, let node = node(at: pendingFocus.path) {
             self.pendingFocus = nil
             activate(NodeRef(path: pendingFocus.path, node: node), node: node, cursor: pendingFocus.cursor(node), byKey: typingSwitches > 0)
@@ -404,6 +408,19 @@ final class DocumentModel {
         adoptCollaboratorsChangeIfAny()
         // What fits around the block, and what its table allows, may have changed.
         if active != nil { refreshAnswers() }
+    }
+
+    /// Only while the engine still has the line as it was, apart from the user's own input waiting for it: the sheet's offsets
+    /// count in that text, and what it writes would go over a collaborator's new one, or into another line that took the
+    /// place of one without an id. Not once the sheet is closed: the keyboard would come up by itself.
+    private func editLineBehindSheet() {
+        guard let line = lineBehindSheet else { return }
+        lineBehindSheet = nil
+        // Or as it was before or after a save that the engine ended on.
+        let versions = ([line.base] + (session.unsaved[line.ref.identity]?.versions ?? [])).compactMap(\.self)
+        guard editsInSheet, active == nil, let (path, sent) = engineDocument?.locate(line.ref),
+              versions.contains(where: { looksTheSame(sent, $0) }), let node = node(at: path) else { return }
+        activate(NodeRef(path: path, node: node), node: node, cursor: .offset(line.cursor))
     }
 
     /// The engine's version of the block being edited differs from the one its editor text was made from (a
@@ -419,7 +436,7 @@ final class DocumentModel {
     /// Whether two versions of a block look the same in the editor; the engine's JSON can differ in details from the app's
     /// (it fills in attributes the app leaves out, such as a new link's `rel` or a new line break's direction), so inline
     /// content compares as the editor shows it.
-    private func looksTheSame(_ a: PMNode, _ b: PMNode) -> Bool {
+    func looksTheSame(_ a: PMNode, _ b: PMNode) -> Bool {
         guard a.type == b.type, a.attrs == b.attrs else { return false }
         if a.type == "codeBlock" { return a.plainText == b.plainText }
         return shownInlines(a.children) == shownInlines(b.children)
@@ -1022,12 +1039,14 @@ final class DocumentModel {
     }
 
     /// Called after every `activeSelection` change. The "/" and "@" lists follow the cursor: moved away from their query
-    /// without typing, they close. Typed text takes the previous character's link, but at a link's end it continues
-    /// outside it, as on the web (the link mark isn't inclusive).
+    /// without typing, they close. Typed text takes the previous character's link and comment, but at their edge it
+    /// continues outside them, as on the web (neither mark is inclusive).
     func activeSelectionChanged() {
         updateSlashQuery()
         updateMentionQuery()
-        if let unlinked = EditorText.pastLink(activeSelection, in: activeText) { activeSelection = unlinked }
+        // Not while the keyboard composes text: a selection set then leaves the unfinished letters in the line.
+        guard editorTextView?.markedTextRange == nil, let unlinked = EditorText.pastLink(activeSelection, in: activeText) else { return }
+        activeSelection = unlinked
     }
 
     // MARK: - Mentions
@@ -2322,9 +2341,11 @@ final class DocumentModel {
         // Without `focus`, not the line being edited: the user went back into it to write there.
         if !before, let candidate = anchor, focus != nil || active?.ref.identity != candidate.identity,
            let latest = latestNode(at: candidate.path), latest.type == "paragraph", latest.children.isEmpty {
-            // Replaced only if empty in the engine too: a collaborator may just have typed there.
+            // Replaced only if empty in the engine too: a collaborator may just have typed there. And only by what fits
+            // there: a list item begins with a paragraph, and refused a picture in its place.
             guard let block = await currentBlock(candidate) else { return .refused }
-            if block.latest.type == "paragraph", block.latest.children.isEmpty {
+            if block.latest.type == "paragraph", block.latest.children.isEmpty,
+               await engine.fits(BlockPlace(target: block.ref.target, position: .replace), candidates: [nodes])?.first != false {
                 replace = true
                 replacedBlock = block.source
                 anchor = block.ref
@@ -2449,6 +2470,23 @@ final class DocumentModel {
         await insertBlocks([template.node()], placement: placement, focus: template.firstTextPath.map { .inside($0) } ?? .after)
     }
 
+    /// Whether what `sheet` writes can go in now: the engine takes it, and the line being edited, or what the sheet changes,
+    /// is still there.
+    func takes(_ sheet: EditorSheet) -> Bool {
+        guard isEditable else { return false }
+        switch sheet {
+        case .status(.insert, _, _), .mathInline(.insert, _), .date(.insert, _):
+            return active != nil
+        case .status(.edit(let ref, let index, let atom), _, _), .mathInline(.edit(let ref, let index, let atom), _),
+             .date(.edit(let ref, let index, let atom), _):
+            return self.atom(ofType: atom.type, in: ref, index: index) == atom
+        case .mathBlock(.insert, _), .embed(.insert, _, _):
+            return true
+        case .mathBlock(.edit(let ref, let was), _), .embed(.edit(let ref, let was), _, _):
+            return place(of: was, from: ref) != nil
+        }
+    }
+
     /// Result of the math block sheet: insert, change, or (for `nil`) delete.
     func applyMathBlock(_ latex: String?, slot: EditorSheet.BlockSlot) {
         switch slot {
@@ -2456,28 +2494,30 @@ final class DocumentModel {
             guard let latex, !latex.isEmpty else { return }
             blockAfterSheet = (PMNode(type: "mathBlock", attrs: ["text": .string(latex)]), placement)
         case .edit(let ref, let was):
-            guard let ref = place(of: was, from: ref) else { return }
+            guard let ref = place(of: was, from: ref) else {
+                report(.refused)
+                return
+            }
             Task { if let latex { await setAttributes(of: ref, ["text": .string(latex)]) } else { await delete(ref) } }
         }
     }
 
     /// The math block sheet's "Duplicate Equation".
     func duplicateMathBlock(_ ref: NodeRef, was: PMNode) {
-        guard let ref = place(of: was, from: ref) else { return }
+        guard let ref = place(of: was, from: ref) else {
+            report(.refused)
+            return
+        }
         Task { await duplicate(ref) }
     }
 
     /// Where a sheet's block is now: at its place while it is there unchanged, otherwise the one block like it, as an image
-    /// to replace is found (`replacedPath`); nil, which the page says, where there is none or several. Formulas and embeds
-    /// have no id, the engine finds them by path and type: a block a collaborator put above meanwhile moves another one there.
+    /// to replace is found (`replacedPath`); nil where there is none or several. Formulas and embeds have no id, the engine
+    /// finds them by path and type: a block a collaborator put above meanwhile moves another one there.
     private func place(of was: PMNode, from ref: NodeRef) -> NodeRef? {
         if node(at: ref.path) == was { return ref }
         let alike = document.paths { $0 == was }
-        guard alike.count == 1 else {
-            report(.refused)
-            return nil
-        }
-        return NodeRef(path: alike[0], node: was)
+        return alike.count == 1 ? NodeRef(path: alike[0], node: was) : nil
     }
 
     /// Result of the embed sheet: a new embed as in the web client (`setEmbed`) or a changed link.
@@ -2489,7 +2529,10 @@ final class DocumentModel {
             ])
             blockAfterSheet = (node, placement)
         case .edit(let ref, let was):
-            guard let ref = place(of: was, from: ref) else { return }
+            guard let ref = place(of: was, from: ref) else {
+                report(.refused)
+                return
+            }
             Task { await setAttributes(of: ref, ["src": .string(link)]) }
         }
     }
@@ -2498,7 +2541,10 @@ final class DocumentModel {
     func editorSheetDismissed() {
         guard let block = blockAfterSheet else { return }
         blockAfterSheet = nil
-        Task { await insertBlocks([block.node], placement: block.placement, focus: .after) }
+        Task {
+            // Also where the engine ended while the sheet closed, which says nothing by itself.
+            if await !insertBlocks([block.node], placement: block.placement, focus: .after).isApplied { report(.refused) }
+        }
     }
 
     /// Creates a database (base) or kanban board as a subpage, like the web client, and embeds it.
@@ -2572,6 +2618,27 @@ final class DocumentModel {
             // Until the page's next save the new block is only in the editor's memory, which iOS may end from here on.
             if !dependencies.isInFront() { await saveUnsentChanges() }
             return attachments.count == count
+        }
+    }
+
+    /// Pictures pasted into the active text go below the line, as ones picked from Photos; where it can't have one below it
+    /// (a toggle's title), below its top-level block. All are loaded right away: by the time the first is uploaded, the
+    /// clipboard may hold something else.
+    func pastePictures(_ pictures: EditorPasteProxy.Pictures) {
+        guard let active else { return }
+        // Counted before the engine answers: leaving the page right after the paste closed the engine.
+        connection.uploadStarted()
+        Task {
+            defer { connection.uploadEnded() }
+            let loads = await pictures.value
+            guard !loads.isEmpty else { return }
+            // After the line, also while it is empty: nothing takes the place of a line being edited (`insertBlocks`).
+            let fits = await engine?.fits(BlockPlace(target: active.ref.target, position: .after), candidates: [[PMNode(type: "image")]])
+            let placement: BlockPlacement = fits?.first == true ? .replaceOrAfter(active.ref) : .afterTopLevel(active.ref)
+            upload(loads.count, to: MediaTarget(placement: placement, asAttachment: false)) { index, server in
+                let (data, type) = try await loads[index].value
+                return try await UploadFile.image(data, type: type, server: server)
+            }
         }
     }
 
@@ -3535,6 +3602,7 @@ extension DocumentModel: EngineConnectionOwner {
     var connectionHasInput: Bool { !session.overrides.isEmpty || typingSwitches > 0 }
 
     func connectionEndsEditing() {
+        if editsInSheet, let active, let base = session.base { lineBehindSheet = (active.ref, base, cursorOffset()) }
         deactivate()
     }
 

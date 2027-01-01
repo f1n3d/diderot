@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Synchronization
 import Testing
 import DocmostKit
@@ -124,6 +124,20 @@ extension AppSessionRaceTests {
             } }
             await notifications.loadNextPage()
             #expect(notifications.listState.value?.map(\.id) == ["n1"] && notifications.showsNextPage)
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// One look at the end of the bell's list loads one page: it asked for each new cursor, and every page came.
+        @Test(.timeLimit(.minutes(1))) func theBellsEndLoadsOnePageALook() async throws {
+            let session = try await sessionOnA()
+            let notifications = NotificationsStore(session: session)
+            notifications.unreadOnly = false
+            defer { UserDefaults.standard.removeObject(forKey: "notifications.unreadOnly") }
+            let list = NotificationsPopover { _ in }.environment(session).environment(notifications)
+            try await expectOnePageALook(list, path: "a.example.com/api/notifications", pageSize: 50, total: 200) {
+                notifications.listState.value?.count ?? 0
+            }
             withExtendedLifetime(session) {}
             await removeCaches()
         }
@@ -399,6 +413,41 @@ extension AppSessionRaceTests {
             #expect(await opened().draft.isEmpty, "sent")
             StubURLProtocol.body.withLock { $0 = nil }
             withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// A comment being written on a passage waits beside the page's own, on its page and for who wrote it only: signing
+        /// out and another person's sign-in keep it unseen, and removing the server deletes it, as with the page's comment.
+        @Test func aPassagesCommentOutlivesItsPage() async throws {
+            let session = try await sessionOnA()
+            defer { UnsentChanges.removeAll(server: a) }
+            func opened(_ session: AppSession, page pageId: String = "p1") async -> PageComments {
+                let comments = PageComments(pageId: pageId, session: session)
+                await comments.restoreDraft()
+                return comments
+            }
+            let comments = PageComments(pageId: "p1", session: session)
+            comments.inlineDraft = "Stimmt das?"
+            await comments.restoreDraft()
+            await comments.keepDraftNow()
+            let again = await opened(session)
+            #expect(again.inlineDraft == "Stimmt das?" && again.draft.isEmpty, "the page's composer doesn't take it")
+            #expect(await opened(session, page: "p2").inlineDraft.isEmpty)
+
+            // With b saved, signing out would go on there.
+            try store.remove(serverURL: b)
+            await session.signOut()
+            await Self.signInAnotherUser(to: session, at: a)
+            try #require(session.ready?.currentUser.user.id == "u2")
+            #expect(await opened(session).inlineDraft.isEmpty)
+
+            let back = try await sessionOnA()
+            try #require(back.ready?.currentUser.user.id == "u1")
+            #expect(await opened(back).inlineDraft == "Stimmt das?")
+            #expect(UnsentChanges.hasEntries(server: a), "asked about before the server goes")
+            UnsentChanges.removeAll(server: a)
+            #expect(await opened(back).inlineDraft.isEmpty)
+            withExtendedLifetime((session, back)) {}
             await removeCaches()
         }
 

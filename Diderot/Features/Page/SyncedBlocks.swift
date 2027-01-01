@@ -52,37 +52,49 @@ nonisolated enum SyncedBlockClipboard {
     }
 }
 
-/// "Paste" in the active editor as in the web client: a copied synced block is embedded, and a pasted web link may
-/// become an integration card or mention or an embedded database (`DocumentModel.pasteLink`). SwiftUI has no hook, so
-/// this proxy becomes `pasteDelegate` of the `TextEditor`'s UIKit text view and forwards the rest to the previous
-/// delegate.
+/// "Paste" in the active editor as in the web client: a copied synced block is embedded, a pasted web link may become an
+/// integration card or mention or an embedded database (`DocumentModel.pasteLink`), and a picture is uploaded. SwiftUI
+/// has no hook, so this proxy becomes `pasteDelegate` of the `TextEditor`'s UIKit text view and forwards the rest to the
+/// previous delegate.
 final class EditorPasteProxy: NSObject, UITextPasteDelegate {
     // Also read by `responds(to:)`/`forwardingTarget(for:)`, which UIKit calls nonisolated, always on the main thread.
     private nonisolated weak let previous: (any UITextPasteDelegate)?
     private let onReference: @MainActor (SyncedBlockClipboard.Reference) -> Void
     private let onLink: @MainActor (String) -> Bool
     private let onBlocks: @MainActor (BlockClipboard.Copied) -> Bool
+    private let onPictures: @MainActor (Pictures) -> Void
+    /// The pictures of a paste as they load, once it is known which of its items are ones.
+    typealias Pictures = Task<[Task<(Data, UTType), any Error>], Never>
+    /// The items of the paste under way that come with a picture: the text view hands its items over one by one.
+    private var withPicture: [PasteContext] = []
     private static var key: UInt8 = 0
 
     private init(previous: (any UITextPasteDelegate)?, onReference: @escaping @MainActor (SyncedBlockClipboard.Reference) -> Void,
-                 onLink: @escaping @MainActor (String) -> Bool, onBlocks: @escaping @MainActor (BlockClipboard.Copied) -> Bool) {
+                 onLink: @escaping @MainActor (String) -> Bool, onBlocks: @escaping @MainActor (BlockClipboard.Copied) -> Bool,
+                 onPictures: @escaping @MainActor (Pictures) -> Void) {
         self.previous = previous
         self.onReference = onReference
         self.onLink = onLink
         self.onBlocks = onBlocks
+        self.onPictures = onPictures
     }
 
     /// Attaches the proxy to the currently focused text view (once per view). `onLink` gets a pasted web link and
     /// returns true if it inserts something itself (Docmost 0.97: integration links, database links); `onBlocks` gets
-    /// blocks copied in the app, and returns false where their text goes in instead.
+    /// blocks copied in the app, and returns false where their text goes in instead; `onPictures` all pictures of a paste,
+    /// at once: whether an item is one can take a while to tell, and another line may be edited by then.
     @MainActor static func install(onReference: @escaping @MainActor (SyncedBlockClipboard.Reference) -> Void,
                                    onLink: @escaping @MainActor (String) -> Bool,
-                                   onBlocks: @escaping @MainActor (BlockClipboard.Copied) -> Bool) {
+                                   onBlocks: @escaping @MainActor (BlockClipboard.Copied) -> Bool,
+                                   onPictures: @escaping @MainActor (Pictures) -> Void) {
         guard let textView = FirstResponder.current as? UITextView else { return }
         if let proxy = objc_getAssociatedObject(textView, &key) as? EditorPasteProxy, textView.pasteDelegate === proxy {
             return
         }
-        let proxy = EditorPasteProxy(previous: textView.pasteDelegate, onReference: onReference, onLink: onLink, onBlocks: onBlocks)
+        // A page can't hold Genmoji and stickers: the editor showed them, and only an invisible character was saved.
+        textView.supportsAdaptiveImageGlyph = false
+        let proxy = EditorPasteProxy(previous: textView.pasteDelegate, onReference: onReference, onLink: onLink, onBlocks: onBlocks,
+                                     onPictures: onPictures)
         // `pasteDelegate` is weak; the text view retains the proxy itself.
         objc_setAssociatedObject(textView, &key, proxy, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         textView.pasteDelegate = proxy
@@ -97,10 +109,44 @@ final class EditorPasteProxy: NSObject, UITextPasteDelegate {
         previous?.responds(to: selector) == true ? previous : nil
     }
 
+    /// The pasted items as the text view joins them, with a space between, but without the pictures in rich text: each left
+    /// an invisible character. Taken out here, the character stays where code holds it itself.
+    func textPasteConfigurationSupporting(_ supporting: any UITextPasteConfigurationSupporting,
+                                          combineItemAttributedStrings items: [NSAttributedString], for range: UITextRange) -> NSAttributedString {
+        let text = NSMutableAttributedString()
+        for (index, item) in items.enumerated() {
+            if index > 0 { text.append(NSAttributedString(string: " ")) }
+            item.enumerateAttributes(in: NSRange(location: 0, length: item.length)) { attributes, range, _ in
+                if attributes[.attachment] == nil, attributes[.adaptiveImageGlyph] == nil { text.append(item.attributedSubstring(from: range)) }
+            }
+        }
+        return text
+    }
+
     func textPasteConfigurationSupporting(_ supporting: any UITextPasteConfigurationSupporting, transform item: any UITextPasteItem) {
-        let provider = item.itemProvider
-        // Loading calls back on a background thread; finishing runs on the main thread.
         let context = PasteContext(item: item, supporting: supporting, previous: previous, onReference: onReference, onLink: onLink, onBlocks: onBlocks)
+        guard UploadFile.pictureType(of: item.itemProvider) != nil else { return pasteText(context) }
+        withPicture.append(context)
+        guard withPicture.count == 1 else { return }
+        onPictures(Task {
+            let items = withPicture
+            withPicture = []
+            var pictures: [Task<(Data, UTType), any Error>] = []
+            for context in items {
+                let provider = context.item.itemProvider
+                guard await UploadFile.isPicture(provider) else { pasteText(context); continue }
+                // The text view would make an invisible character of it.
+                context.item.setNoResult()
+                pictures.append(Task { try await UploadFile.picture(provider) })
+            }
+            return pictures
+        })
+    }
+
+    /// Anything but a picture: copied blocks, a link or text.
+    private func pasteText(_ context: PasteContext) {
+        let provider = context.item.itemProvider
+        // Loading calls back on a background thread; finishing runs on the main thread.
         let finish: @Sendable (SyncedBlockClipboard.Reference?, String?) -> Void = { reference, link in
             Task { @MainActor in context.finish(with: reference, link: link) }
         }
@@ -132,7 +178,7 @@ final class EditorPasteProxy: NSObject, UITextPasteDelegate {
 
 /// One in-flight paste: either as a synced block or unchanged via the previous delegate.
 private final class PasteContext {
-    private let item: any UITextPasteItem
+    let item: any UITextPasteItem
     private let supporting: any UITextPasteConfigurationSupporting
     private weak var previous: (any UITextPasteDelegate)?
     private let onReference: @MainActor (SyncedBlockClipboard.Reference) -> Void
@@ -160,6 +206,11 @@ private final class PasteContext {
             item.setNoResult()
         } else if let previous, previous.responds(to: #selector(UITextPasteDelegate.textPasteConfigurationSupporting(_:transform:))) {
             previous.textPasteConfigurationSupporting?(supporting, transform: item)
+        } else if let text = link, item.itemProvider.registeredContentTypes.allSatisfy({ $0.conforms(to: .plainText) }),
+                  let view = supporting as? UITextView, view.selectedRange.length > 0 {
+            // Plain text over a selection: the text view gives it all its first letter has, a comment that ends in it too.
+            TextInputHooks.setTypingAttributes(for: text, over: view.selectedRange, in: view)
+            item.setResult(attributedString: NSAttributedString(string: text, attributes: view.typingAttributes))
         } else {
             item.setDefaultResult()
         }

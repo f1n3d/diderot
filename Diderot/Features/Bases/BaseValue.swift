@@ -88,13 +88,18 @@ enum BaseValue {
         case let (mark?, nil), let (nil, mark?):
             // One kind: thousands when it repeats, or when it is the locale's grouping separator between 1–999 and
             // exactly three digits ("1,000" in English, "1.000" in German); else the decimal mark ("0.500" is 0.5).
+            // The one for amounts counts too: Austria writes "€ 1.000", but "1 000" without a currency.
             // `Locale(identifier:)` drops a number format chosen in Settings, which `numberDraft`'s formatter ignores
             // too, so the app reads its own drafts back.
             let separator = text[mark]
             let groups = text.split(separator: separator, omittingEmptySubsequences: false)
             // A mark typed twice or in the wrong place is a slip: dropped, it made "1,,5" 15 and "1.000.00" 100000.
             if groups.count > 2, !isGrouped(groups) { return .invalid }
-            let isGrouping = String(separator) == Locale(identifier: locale.identifier).groupingSeparator.map { String($0.map(asciiNumberCharacter)) }
+            let symbols = NumberFormatter()
+            symbols.locale = Locale(identifier: locale.identifier)
+            let isGrouping = [symbols.groupingSeparator, symbols.currencyGroupingSeparator].contains {
+                $0.map { String($0.map(asciiNumberCharacter)) } == String(separator)
+            }
             let lead = Int(groups[0])?.magnitude ?? 0
             let thousands = groups.count > 2 || (isGrouping && groups[1].count == 3 && (1...999).contains(lead))
             text = thousands ? text.filter { $0 != separator } : text.replacingOccurrences(of: ",", with: ".")

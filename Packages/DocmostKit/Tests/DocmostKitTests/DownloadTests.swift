@@ -80,6 +80,36 @@ struct DownloadTests {
         #expect(files(of: client).isEmpty)
     }
 
+    /// A file's type is asked for without the file, by the same rules: no token to another host, and no redirect followed
+    /// from the server. The question is a GET, since a proxy may refuse a HEAD, and may wait longer than the client's 30 s,
+    /// behind the page's downloads.
+    @Test func aFilesTypeComesWithoutTheFile() async throws {
+        MockURLProtocol.respond(with: .init(headers: ["Content-Type": "application/pdf"]))
+        let client = TestSupport.mockClient(token: "abc")
+        #expect(try await client.contentType(of: report) == "application/pdf")
+        let asked = try #require(MockURLProtocol.recordedRequests.first)
+        #expect(asked.httpMethod == "GET")
+        #expect(asked.value(forHTTPHeaderField: "Range") == "bytes=0-0")
+        #expect(asked.timeoutInterval == 120)
+        #expect(asked.value(forHTTPHeaderField: "Authorization") == "Bearer abc")
+
+        _ = try await client.contentType(of: URL(string: "https://elsewhere.example/a.pdf")!)
+        #expect(MockURLProtocol.recordedRequests.last?.value(forHTTPHeaderField: "Authorization") == nil)
+
+        MockURLProtocol.respond(with: .init(status: 302, redirect: URL(string: "http://elsewhere.example/a.pdf")!))
+        await #expect(throws: APIError.server(status: 302, message: "The server redirects to http://elsewhere.example.")) {
+            _ = try await client.contentType(of: report)
+        }
+        #expect(MockURLProtocol.recordedRequests.map(\.url) == [report])
+    }
+
+    /// A server that ignores the range and sends the whole file: the type is there with the answer's head, and nothing
+    /// waits for the rest.
+    @Test func aFilesTypeDoesntWaitForTheFile() async throws {
+        MockURLProtocol.respond(with: .init(headers: ["Content-Type": "audio/mpeg"], body: content(), neverEnds: true))
+        #expect(try await TestSupport.mockClient().contentType(of: report) == "audio/mpeg")
+    }
+
     /// A file larger than asked for is refused, whether the answer names its size or not, and nothing of it stays.
     @Test(arguments: [true, false])
     func aFileOverTheLimitIsRefused(namesItsSize: Bool) async throws {

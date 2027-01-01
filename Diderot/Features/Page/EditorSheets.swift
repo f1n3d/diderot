@@ -5,20 +5,37 @@ import DocmostKit
 struct EditorSheetView: View {
     let model: DocumentModel
     let sheet: EditorSheet
+    @State private var isRefused = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        content.alert("The change could not be applied.", isPresented: $isRefused) {}
+    }
+
+    @ViewBuilder private var content: some View {
         switch sheet {
         case .status(let target, let text, let color):
-            StatusSheet(model: model, target: target, text: text, color: color)
+            StatusSheet(model: model, target: target, text: text, color: color, closeAfter: closeAfter)
         case .mathInline(let target, let latex):
-            MathSheet(model: model, kind: .inline(target), latex: latex)
+            MathSheet(model: model, kind: .inline(target), latex: latex, closeAfter: closeAfter)
         case .date(let target, let day):
-            DateSheet(model: model, target: target, day: day)
+            DateSheet(model: model, target: target, day: day, closeAfter: closeAfter)
         case .mathBlock(let slot, let latex):
-            MathSheet(model: model, kind: .block(slot), latex: latex)
+            MathSheet(model: model, kind: .block(slot), latex: latex, closeAfter: closeAfter)
         case .embed(let slot, let provider, let link):
-            EmbedSheet(model: model, slot: slot, provider: provider, link: link)
+            EmbedSheet(model: model, slot: slot, provider: provider, link: link, closeAfter: closeAfter)
         }
+    }
+
+    /// Closes the sheet after `write`, or keeps it open with what was typed and says so while the page can't take it: the
+    /// engine is starting again, or a collaborator deleted the line, or rewrote it before the engine was back.
+    private func closeAfter(_ write: () -> Void) {
+        guard model.takes(sheet) else {
+            isRefused = true
+            return
+        }
+        write()
+        dismiss()
     }
 }
 
@@ -28,6 +45,7 @@ struct EditorSheetView: View {
 private struct StatusSheet: View {
     let model: DocumentModel
     let target: EditorSheet.AtomTarget
+    let closeAfter: (_ write: () -> Void) -> Void
     @State private var text: String
     @State private var color: String
     private let initial: (text: String, color: String)
@@ -38,9 +56,11 @@ private struct StatusSheet: View {
         ("gray", "Gray"), ("blue", "Blue"), ("green", "Green"), ("yellow", "Yellow"), ("red", "Red"), ("purple", "Purple"),
     ]
 
-    init(model: DocumentModel, target: EditorSheet.AtomTarget, text: String, color: String) {
+    init(model: DocumentModel, target: EditorSheet.AtomTarget, text: String, color: String,
+         closeAfter: @escaping (_ write: () -> Void) -> Void) {
         self.model = model
         self.target = target
+        self.closeAfter = closeAfter
         _text = State(initialValue: text)
         _color = State(initialValue: color)
         initial = (text, color)
@@ -98,8 +118,7 @@ private struct StatusSheet: View {
                 if isEditing {
                     Section {
                         Button("Remove Status", role: .destructive) {
-                            Task { await model.applyAtom(nil, type: "status", target: target) }
-                            dismiss()
+                            closeAfter { Task { await model.applyAtom(nil, type: "status", target: target) } }
                         }
                     }
                 }
@@ -125,8 +144,7 @@ private struct StatusSheet: View {
     private func apply() {
         guard !trimmed.isEmpty else { return }
         let node = PMNode(type: "status", attrs: ["text": .string(trimmed), "color": .string(color)])
-        Task { await model.applyAtom(node, type: "status", target: target) }
-        dismiss()
+        closeAfter { Task { await model.applyAtom(node, type: "status", target: target) } }
     }
 }
 
@@ -136,12 +154,15 @@ private struct StatusSheet: View {
 private struct DateSheet: View {
     let model: DocumentModel
     let target: EditorSheet.AtomTarget
+    let closeAfter: (_ write: () -> Void) -> Void
     @State private var selection: Date
     @Environment(\.dismiss) private var dismiss
 
-    init(model: DocumentModel, target: EditorSheet.AtomTarget, day: CalendarDay) {
+    init(model: DocumentModel, target: EditorSheet.AtomTarget, day: CalendarDay,
+         closeAfter: @escaping (_ write: () -> Void) -> Void) {
         self.model = model
         self.target = target
+        self.closeAfter = closeAfter
         // The picker works in the device's calendar: the stored day as a local date.
         _selection = State(initialValue: day.start(in: .current))
     }
@@ -155,8 +176,7 @@ private struct DateSheet: View {
                 Section {
                     Button("Today") { selection = .now }
                     Button("Remove Date", role: .destructive) {
-                        Task { await model.applyAtom(nil, type: "date", target: target) }
-                        dismiss()
+                        closeAfter { Task { await model.applyAtom(nil, type: "date", target: target) } }
                     }
                 }
             }
@@ -181,8 +201,7 @@ private struct DateSheet: View {
             attrs["date"] = day
             node = PMNode(type: "date", attrs: attrs, content: atom.content, marks: atom.marks, text: atom.text)
         }
-        Task { await model.applyAtom(node, type: "date", target: target) }
-        dismiss()
+        closeAfter { Task { await model.applyAtom(node, type: "date", target: target) } }
     }
 }
 
@@ -197,6 +216,7 @@ private struct MathSheet: View {
 
     let model: DocumentModel
     let kind: Kind
+    let closeAfter: (_ write: () -> Void) -> Void
     @State private var latex: String
     private let initialLatex: String
     /// Debounced preview so it doesn't reload on every keystroke.
@@ -204,9 +224,10 @@ private struct MathSheet: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
 
-    init(model: DocumentModel, kind: Kind, latex: String) {
+    init(model: DocumentModel, kind: Kind, latex: String, closeAfter: @escaping (_ write: () -> Void) -> Void) {
         self.model = model
         self.kind = kind
+        self.closeAfter = closeAfter
         _latex = State(initialValue: latex)
         _preview = State(initialValue: latex)
         initialLatex = latex
@@ -244,8 +265,7 @@ private struct MathSheet: View {
                     Section {
                         if case .block(.edit(let ref, let was)) = kind {
                             Button("Duplicate Equation") {
-                                model.duplicateMathBlock(ref, was: was)
-                                dismiss()
+                                closeAfter { model.duplicateMathBlock(ref, was: was) }
                             }
                             // It copies the equation as the page has it, without what was typed here.
                             .disabled(latex != initialLatex)
@@ -260,7 +280,7 @@ private struct MathSheet: View {
                         if case .block(.edit(let ref, let was)) = kind, model.node(at: ref.path) == was {
                             ContainerActions(model: model, path: ref.path) { dismiss() }
                                 // The sheet closes, and with it goes what was typed here.
-                                .disabled(latex != initialLatex)
+                                .disabled(latex != initialLatex || !model.isEditable)
                         }
                     }
                 }
@@ -289,14 +309,15 @@ private struct MathSheet: View {
 
     /// Applies the equation (`nil` deletes it).
     private func finish(with text: String?) {
-        switch kind {
-        case .inline(let target):
-            let node = text.map { PMNode(type: "mathInline", attrs: ["text": .string($0)]) }
-            Task { await model.applyAtom(node, type: "mathInline", target: target) }
-        case .block(let slot):
-            model.applyMathBlock(text, slot: slot)
+        closeAfter {
+            switch kind {
+            case .inline(let target):
+                let node = text.map { PMNode(type: "mathInline", attrs: ["text": .string($0)]) }
+                Task { await model.applyAtom(node, type: "mathInline", target: target) }
+            case .block(let slot):
+                model.applyMathBlock(text, slot: slot)
+            }
         }
-        dismiss()
     }
 }
 
@@ -307,16 +328,19 @@ private struct EmbedSheet: View {
     let model: DocumentModel
     let slot: EditorSheet.BlockSlot
     let provider: EmbedProvider
+    let closeAfter: (_ write: () -> Void) -> Void
     @State private var link: String
     private let initialLink: String
     @State private var isInvalid = false
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
 
-    init(model: DocumentModel, slot: EditorSheet.BlockSlot, provider: EmbedProvider, link: String) {
+    init(model: DocumentModel, slot: EditorSheet.BlockSlot, provider: EmbedProvider, link: String,
+         closeAfter: @escaping (_ write: () -> Void) -> Void) {
         self.model = model
         self.slot = slot
         self.provider = provider
+        self.closeAfter = closeAfter
         _link = State(initialValue: link)
         initialLink = link
     }
@@ -364,7 +388,6 @@ private struct EmbedSheet: View {
             isInvalid = true
             return
         }
-        model.applyEmbed(provider: provider, link: valid, slot: slot)
-        dismiss()
+        closeAfter { model.applyEmbed(provider: provider, link: valid, slot: slot) }
     }
 }

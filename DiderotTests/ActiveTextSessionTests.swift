@@ -18,6 +18,7 @@ struct ActiveTextSessionTests {
 
         func sessionShowsInput() {}
         func sessionShowsEngineDocument() {}
+        func looksTheSame(_ a: PMNode, _ b: PMNode) -> Bool { a == b }
     }
 
     /// Text the app puts into the editor itself (a block's on activation, after undo, a collaborator's) isn't input: saved,

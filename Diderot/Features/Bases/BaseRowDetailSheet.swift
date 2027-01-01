@@ -14,6 +14,7 @@ struct BaseRowDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(ReaderNavigation.self) private var navigation
     @Environment(AppSession.self) private var session
+    @Environment(\.scenePhase) private var scenePhase
     let model: BaseModel
     @State private var path: [BaseFieldPicker] = []
     @State private var highlighted: String?
@@ -24,6 +25,9 @@ struct BaseRowDetailSheet: View {
     @State private var pendingTitleFocus: Bool
     /// The entry shown; the arrows move it through the view's entries.
     @State private var rowId: String
+
+    /// The entry to ask the server for; none in the background and offline, so coming back asks again.
+    private var refreshedRowId: String? { scenePhase == .background || model.isOffline ? nil : rowId }
 
     init(model: BaseModel, route: BaseRowRoute) {
         self.model = model
@@ -61,6 +65,9 @@ struct BaseRowDetailSheet: View {
             }
         }
         .onChange(of: rowId, initial: true) { model.openRowId = rowId }
+        .task(id: refreshedRowId) {
+            if let refreshedRowId { await model.refreshRow(refreshedRowId) }
+        }
         .onDisappear { if model.openRowId == rowId { model.openRowId = nil } }
         // Outside the navigation: a picker opened over the fields doesn't stop a file's download.
         .keepsDownloads()

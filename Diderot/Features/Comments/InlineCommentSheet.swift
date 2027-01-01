@@ -5,15 +5,13 @@ import DocmostKit
 /// The block stays active meanwhile (`DocumentModel.editsComment`) and gets focus back afterwards.
 struct InlineCommentSheet: View {
     @Bindable var model: DocumentModel
-    let comments: PageComments
+    @Bindable var comments: PageComments
     @Environment(\.dismiss) private var dismiss
     /// Where the selection starts, in characters: sending marks the quote's occurrence closest to it.
     @State private var offset: Int?
     /// The selection runs over several blocks and stays meanwhile: sending marks it.
     @State private var marksSelection = false
     @State private var quote = ""
-    @State private var draft = ""
-    @State private var isSending = false
     @State private var errorMessage: String?
     @FocusState private var focused: Bool
 
@@ -31,7 +29,7 @@ struct InlineCommentSheet: View {
                         .accessibilityIdentifier("inline-comment-quote")
                 }
                 Section {
-                    TextField("Add a comment", text: $draft, axis: .vertical)
+                    TextField("Add a comment", text: $comments.inlineDraft, axis: .vertical)
                         .lineLimit(3...8)
                         .focused($focused)
                         .accessibilityIdentifier("inline-comment-text")
@@ -47,13 +45,13 @@ struct InlineCommentSheet: View {
                 // Not while sending: the comment would still be posted, its mark landing in whatever block is active
                 // when the answer comes.
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(isSending)
+                    Button("Cancel", action: cancel).disabled(comments.isSendingInline)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action: send) {
-                        if isSending { ProgressView() } else { Text("Send") }
+                        if comments.isSendingInline { ProgressView() } else { Text("Send") }
                     }
-                    .disabled(isSending || quote.isEmpty || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(comments.isSendingInline || quote.isEmpty || text.isEmpty)
                     .accessibilityIdentifier("inline-comment-send")
                 }
             }
@@ -72,33 +70,82 @@ struct InlineCommentSheet: View {
         }
         .partSheet()
         // Typed input closes only with Cancel, and never while sending.
-        .interactiveDismissDisabled(isSending || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .interactiveDismissDisabled(comments.isSendingInline || !text.isEmpty)
+    }
+
+    private var text: String { comments.inlineDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func cancel() {
+        comments.inlineDraft = ""
+        Task { await comments.keepDraftNow() }
+        dismiss()
     }
 
     private func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isSending, !quote.isEmpty else { return }
-        isSending = true
+        let sent = comments.inlineDraft, text = text
+        guard !text.isEmpty, !comments.isSendingInline, !quote.isEmpty else { return }
+        comments.isSendingInline = true
         errorMessage = nil
         Task {
-            defer { isSending = false }
+            defer { comments.isSendingInline = false }
             do {
+                // First: it would stand beside the next one.
+                try await takeBack()
+                // Asked before it goes out: a comment whose passage can't be marked points at nothing, for everyone.
+                guard takesMark else {
+                    errorMessage = String(localized: "The change could not be applied.")
+                    return
+                }
                 // The server truncates the selection to 250 characters.
                 let comment = try await comments.createInline(text: text, selection: String(quote.prefix(250)))
+                // The engine ended, or the passage went, while it was going out: taken back, its text stays here.
+                guard takesMark else {
+                    comments.unmarked = comment
+                    try await takeBack()
+                    errorMessage = String(localized: "The change could not be applied.")
+                    return
+                }
                 if marksSelection {
                     model.formatSelection(.set(.comment(id: comment.id, resolved: false)))
-                } else if let offset, let range = Self.passage(quote, near: offset, in: model.activeText) {
+                } else if let range = passage(in: model.activeText) {
                     model.activeText.transform(updating: &model.activeSelection) { text in
                         text[range].docmost.comment = comment.id
                         text[range].docmost.commentResolved = nil
                     }
                     model.activeTextChanged()
                 }
+                // What was typed on after Send didn't go out: it stays. Not a word corrected meanwhile, which would leave the
+                // comment just sent for the next passage.
+                let now = comments.inlineDraft
+                comments.inlineDraft = now.hasPrefix(sent) ? now.dropFirst(sent.count).trimmingCharacters(in: .whitespacesAndNewlines) : ""
                 dismiss()
+                await comments.keepDraftNow()
             } catch {
                 errorMessage = error.userMessage
             }
         }
+    }
+
+    private func takeBack() async throws {
+        guard let comment = comments.unmarked else { return }
+        // Gone already: the server got it and only its answer was lost.
+        do { try await comments.delete(comment) } catch APIError.notFound {}
+        comments.unmarked = nil
+    }
+
+    /// Whether the passage can be marked now: the engine takes it, and the selection, or the passage in its line, is there.
+    /// In the line as the page has it too: the text being edited keeps words that a collaborator deleted under the open
+    /// sheet, and saved with the mark they would come back.
+    private var takesMark: Bool {
+        guard model.isEditable else { return false }
+        if marksSelection { return model.selectedBlocksText?.isEmpty == false }
+        guard let active = model.active, let line = model.node(at: active.ref.path) else { return false }
+        return passage(in: model.activeText) != nil && passage(in: DocumentModel.editorText(from: line.children)) != nil
+    }
+
+    /// The passage the sheet was opened on, in the line's `text`.
+    private func passage(in text: AttributedString) -> Range<AttributedString.Index>? {
+        offset.flatMap { Self.passage(quote, near: $0, in: text) }
     }
 
     /// The occurrence of `quote` closest to `offset`: the selected one while the text is unchanged (its indices don't

@@ -40,6 +40,9 @@ struct BaseKanbanView: View {
             // The whole visible board, gaps and padding included, in the coordinates paging works in.
             .contentShape(Rectangle())
             .onDrop(of: DragPayload.types, delegate: KanbanBoardDropDelegate(drag: drag))
+            // Let go in a gap or the padding, the drag ends here: the card may not tell, as the lazy stack drops a column
+            // paged far away, and the board then paged on by itself.
+            .onDropCancelled { drag.end() }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { drag.boardWidth = $0 }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, x in offsetX = x }
             .onChange(of: drag.scrollRequest) { _, request in
@@ -474,32 +477,14 @@ private struct KanbanCard: View {
     }
 
     var body: some View {
-        let card = Group {
-            if MenuDragTesting.showsMenu("base.card") {
-                MenuDragHost(
-                    content: AnyView(button.environment(session)),
-                    dragPayload: model.canEdit && MenuDragTesting.allowsDrag("base.card") ? KanbanDrag.prefix + row.id : nil,
-                    fallbackWidth: 320,
-                    menu: menu,
-                    onDragBegan: { drag.draggedRowId = row.id },
-                    onDragEnded: { drag.end() }
-                )
-            } else if model.canEdit {
-                // UI tests without the card menu: SwiftUI drag, which XCUITest can trigger (drop works as usual).
-                button
-                    .draggable(DragPayload.Item(payload: KanbanDrag.prefix + row.id))
-                    .onDragSessionUpdated { session in
-                        switch session.phase {
-                        case .initial, .active: drag.draggedRowId = row.id
-                        case .ended, .dataTransferCompleted: drag.end()
-                        default: break
-                        }
-                    }
-            } else {
-                button
-            }
-        }
-
+        let card = MenuDragHost(
+            content: AnyView(button.environment(session)),
+            dragPayload: model.canEdit && MenuDragTesting.allowsDrag("base.card") ? KanbanDrag.prefix + row.id : nil,
+            fallbackWidth: 320,
+            menu: MenuDragTesting.showsMenu("base.card") ? { menu() } : nil,
+            onDragBegan: { drag.draggedRowId = row.id },
+            onDragEnded: { drag.end() }
+        )
         .opacity(drag.draggedRowId == row.id ? 0.35 : 1)
         .overlay(alignment: mark?.below == true ? .bottom : .top) {
             if let mark {

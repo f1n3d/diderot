@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Synchronization
 import Testing
 import DocmostKit
@@ -20,8 +21,8 @@ extension SessionStubbing {
         return Array((try await store.read([String: UnsentCell].self, key: CacheKey.unsentCells) ?? [:]).values)
     }
 
-    /// A database on a with a Business license, editable, its table showing row r1 (no cells).
-    func editableBase() async throws -> (BaseModel, AppSession) {
+    /// A database on a with a Business license, editable, its table showing row r1 (no cells). `type`: its property p1's.
+    func editableBase(type: String = "text") async throws -> (BaseModel, AppSession) {
         _ = try await sessionOnA()
         let business = try JSONDecoder().decode(Entitlements.self, from: Data(#"{"tier": "business", "features": ["bases"]}"#.utf8))
         await DiskCache(scope: a.absoluteString).write(business, key: CacheKey.entitlements)
@@ -31,7 +32,7 @@ extension SessionStubbing {
         UserDefaults.standard.removeObject(forKey: "base.view.\(pageId)")
         let model = BaseModel(pageId: pageId, session: session)
         StubURLProtocol.body.withLock {
-            $0 = #"{"data": {"id": "b", "permissions": {"canEdit": true}, "properties": [{"id": "p1", "name": "Text", "type": "text"}, {"id": "p2", "name": "Notiz", "type": "text"}], "views": [{"id": "v1", "name": "A", "type": "table", "position": "a"}]}}"#
+            $0 = #"{"data": {"id": "b", "permissions": {"canEdit": true}, "properties": [{"id": "p1", "name": "Text", "type": "\#(type)"}, {"id": "p2", "name": "Notiz", "type": "text"}], "views": [{"id": "v1", "name": "A", "type": "table", "position": "a"}]}}"#
         }
         await model.load()
         StubURLProtocol.body.withLock { $0 = Self.rows("r1") }
@@ -48,6 +49,66 @@ extension SessionStubbing {
     static func rows(_ id: String, next: String?) -> String {
         let meta = next.map { #"{"hasNextPage": true, "nextCursor": "\#($0)"}"# } ?? #"{"hasNextPage": false}"#
         return #"{"data": {"items": [{"id": "\#(id)", "cells": {}, "position": "\#(id)"}], "meta": \#(meta)}}"#
+    }
+
+    /// Every request to `path` (host and path) gets the page after its cursor, of `size` database rows or notifications,
+    /// `total` in all.
+    private static func answerPages(of size: Int, total: Int, at path: String) {
+        StubURLProtocol.beforeNextAnswerFor.withLock { $0 = path }
+        StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+            let sent = StubURLProtocol.bodies.withLock { $0[path] }.flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: $0) }
+            let from = sent?["cursor"]?.stringValue.flatMap { Int($0) } ?? 0, to = from + size
+            let items = (from..<to).map { #"{"id": "\#($0)", "type": "page.updated", "cells": {}, "position": "\#(1000 + $0)"}"# }
+            let meta = to < total ? #"{"hasNextPage": true, "nextCursor": "\#(to)"}"# : #"{"hasNextPage": false}"#
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [\#(items.joined(separator: ", "))], "meta": \#(meta)}}"# }
+            answerPages(of: size, total: total, at: path)
+        } }
+    }
+
+    /// Shows `list`, whose pages come from `path` once `load` asked for the first: its end loads one page as it comes into
+    /// sight, goes on by itself only until the screen is full, and looked at again and again brings everything. `count`:
+    /// how many rows the list has.
+    func expectOnePageALook(_ list: some View, path: String, pageSize: Int, total: Int, count: () -> Int,
+                            load: () async -> Void = {}) async throws {
+        Self.answerPages(of: pageSize, total: total, at: path)
+        await load()
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: list)
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        func settled() async throws -> Int {
+            var before = 0
+            while count() != before || before == 0 {
+                before = count()
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            return before
+        }
+        /// Scrolls to the end, again as long as rows measured on the way move it, until more rows came.
+        func lookAtTheEnd(from rows: Int) async throws {
+            // The one with the most to scroll: a board's own is taller than its columns, but scrolls only sideways.
+            let scroll = try #require(Self.scrollViews(in: window).max {
+                $0.contentSize.height - $0.bounds.height < $1.contentSize.height - $1.bounds.height
+            })
+            try #require(await until(timeout: .seconds(10)) {
+                if count() > rows { return true }
+                scroll.contentOffset.y = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+                return false
+            }, "the list stops at \(rows)")
+        }
+        let opened = try await settled()
+        #expect(pageSize == 1 ? (10..<total).contains(opened) : opened == pageSize, "a full screen")
+        try await lookAtTheEnd(from: opened)
+        let next = try await settled()
+        #expect(pageSize == 1 ? next < total : next == 2 * pageSize, "one page more")
+        while count() < total { try await lookAtTheEnd(from: count()) }
+    }
+
+    private static func scrollViews(in view: UIView) -> [UIScrollView] {
+        [view as? UIScrollView].compactMap(\.self) + view.subviews.flatMap(scrollViews)
     }
 
     static func results(_ id: String) -> String {

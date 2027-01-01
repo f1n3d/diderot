@@ -1,5 +1,6 @@
 import AVKit
 import ImageIO
+import Network
 import SwiftUI
 import Synchronization
 import Testing
@@ -142,6 +143,71 @@ struct MediaBlockViewTests {
         defer { window.isHidden = true }
         #expect(await until { players(in: host).count == 1 })
         #expect(AVAudioSession.sharedInstance().category == .playback)
+    }
+
+    /// What AVFoundation takes for a playlist, by the address or the type (tried on iOS 27.0).
+    @Test func playlistsGoByTheirNameAndType() {
+        func isPlaylist(_ name: String, _ type: String = "video/mp4") -> Bool {
+            VideoBlockView.isPlaylist(URL(string: "https://wiki.example.com/api/files/f/\(name)")!, type: type)
+        }
+        for name in ["a.m3u8", "a.M3U8", "a.m3u", "a.PLS", "a.movpkg", "a.m3u8?t=1", "a.m3u8/", "a.%6d3u8", "a%2Em3u8", "a.mp4%2F.m3u8",
+                     "a.mp4%3Fa.m3u8", "%D8%80.m3u8", "a%FF.m3u8"] {
+            #expect(isPlaylist(name), "\(name)")
+        }
+        for type in ["application/vnd.apple.mpegurl", "application/x-mpegURL; charset=utf-8", "audio/mpegurl", "audio/x-scpls"] {
+            #expect(isPlaylist("a.mp4", type), "\(type)")
+        }
+        for name in ["a.mp4", "a.MOV", "a", "a.m3u8.mp4", "a.mp4?f=b.m3u8", "pls.mp4", "my%20m3u8", "Talk%2012.5"] {
+            #expect(!isPlaylist(name), "\(name)")
+        }
+        for type in ["video/quicktime", "audio/mpeg", "application/octet-stream", ""] { #expect(!isPlaylist("a", type), "\(type)") }
+    }
+
+    /// A playlist among the server's files, by its name or its type, gets no player. Any other file gets one, with the
+    /// sign-in and limited to the server's host.
+    @Test(arguments: [("clip.m3u8", "application/octet-stream", false), ("clip.mp4", "application/vnd.apple.mpegurl", false),
+                      ("clip.mp4", "video/mp4", true)])
+    func aPlaylistGetsNoPlayer(name: String, type: String, plays: Bool) async throws {
+        let server = try await MediaServer(type: type)
+        let context = RenderContext(baseURL: server.url, client: APIClient(baseURL: server.url), mediaLoader: nil, token: "t", pageId: nil)
+        let doc = PMNode(type: "doc", content: [PMNode(type: "video", attrs: ["src": .string("/api/files/f/\(name)")])])
+        let host = UIHostingController(rootView: BlockView(block: try #require(ContentParser.parse(doc).blocks.first)).environment(\.renderContext, context))
+        let window = try show(host)
+        defer { window.isHidden = true }
+
+        let unavailable = String(localized: "Media unavailable.", bundle: .main)
+        #expect(await until { plays ? server.requests.count > 1 && !players(in: host).isEmpty : labels(in: window).contains { $0.contains(unavailable) } })
+        #expect(players(in: host).compactMap { $0.currentItem?.asset.referenceRestrictions } == (plays ? [.forbidAll] : []))
+        #expect(server.requests.first == "GET /api/files/f/\(name)")
+        #expect(server.requests.dropFirst().allSatisfy { plays && $0 == "GET /api/files/f/\(name) authToken=t" }, "\(server.requests)")
+    }
+
+    /// Without an answer about its type a file gets no player; back on the page, the app asks again.
+    @Test func aFileWithoutAnAnswerIsAskedForAgain() async throws {
+        let server = URL(string: "https://offline-video.docmost.invalid")!
+        OfflineURLProtocol.state.withLock { $0[server.host()!] = nil }
+        func requests() -> Int { OfflineURLProtocol.state.withLock { $0[server.host()!]?.requests ?? 0 } }
+        let doc = PMNode(type: "doc", content: [PMNode(type: "video", attrs: ["src": "/api/files/f/a.mp4"])])
+        let navigation = ReaderNavigation()
+        let block = try #require(ContentParser.parse(doc).blocks.first)
+        var isGone = false
+        let host = UIHostingController(rootView: NavigationStack(path: Bindable(navigation).path) {
+            BlockView(block: block)
+                .onDisappear { isGone = true }
+                .navigationDestination(for: String.self) { Text($0) }
+        }
+        .environment(\.renderContext, context(server, OfflineURLProtocol.self)))
+        let window = try show(host)
+        defer { window.isHidden = true }
+        let unavailable = String(localized: "Media unavailable.", bundle: .main)
+        #expect(await until { labels(in: window).contains { $0.contains(unavailable) } })
+        #expect(players(in: host).isEmpty)
+        #expect(requests() == 1)
+
+        navigation.path.append("Subpage")
+        #expect(await until { isGone })
+        navigation.path.removeLast()
+        #expect(await until { requests() == 2 })
     }
 
     /// When an edit above shifts the blocks, another synced block takes this one's place: it shows the spinner while
@@ -819,6 +885,47 @@ private nonisolated enum GradientPNG {
         CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
         try #require(CGImageDestinationFinalize(destination))
     }
+}
+
+/// A server on this Mac that answers every request with an empty file of one type: AVFoundation's requests pass by every
+/// `URLProtocol`.
+private nonisolated final class MediaServer: Sendable {
+    let url: URL
+    private let listener: NWListener
+    private let log: Log
+    /// Method, path and cookie of each request.
+    var requests: [String] { log.lines.withLock { $0 } }
+
+    private final class Log: Sendable { let lines = Mutex<[String]>([]) }
+
+    init(type: String) async throws {
+        let parameters = NWParameters.tcp
+        // Only on the loopback address: nothing outside the Mac reaches it.
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: parameters)
+        let queue = DispatchQueue(label: "MediaServer"), log = Log()
+        self.log = log
+        listener.newConnectionHandler = { connection in
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 16) { data, _, _, _ in
+                let head = String(decoding: data ?? Data(), as: UTF8.self).split(separator: "\r\n")
+                let request = head.first?.split(separator: " ").prefix(2) ?? []
+                let cookie = head.first { $0.lowercased().hasPrefix("cookie: ") }?.dropFirst("cookie: ".count)
+                log.lines.withLock { $0.append((request + [cookie].compactMap(\.self)).joined(separator: " ")) }
+                let answer = "HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                connection.send(content: Data(answer.utf8), isComplete: true, completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        listener.start(queue: queue)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while listener.state != .ready {
+            guard ContinuousClock.now < deadline else { throw URLError(.cannotConnectToHost) }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        url = URL(string: "http://127.0.0.1:\(listener.port?.rawValue ?? 0)")!
+    }
+
+    deinit { listener.cancel() }
 }
 
 /// Fails the file `offline`, never answers for others (a large file on a slow connection).

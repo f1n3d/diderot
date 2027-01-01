@@ -84,8 +84,16 @@ final class PageComments {
     /// The draft is going out. Kept here like the draft: in the sheet, one closed while sending opened again with Send
     /// enabled and the same draft, and a tap posted the comment twice.
     private(set) var isSending = false
+    /// The comment being written on a passage (`InlineCommentSheet`), and whether it is going out: kept here, and by the
+    /// device, like the page's own. Its passage isn't kept: the text shows with the next passage chosen on the page.
+    var inlineDraft = "" { didSet { keptInlineDraft?.keep(inlineDraft) } }
+    var isSendingInline = false
+    /// A comment on a passage that was posted as its passage went, and the server didn't answer as it was taken back: the
+    /// next one sent, also from another window, does that first.
+    @ObservationIgnored var unmarked: PageComment?
+    @ObservationIgnored private var keptInlineDraft: NoteDraft?
 
-    /// Takes up the comment kept when the page last closed, a reply as a new comment, and keeps what is written from here on.
+    /// Takes up the comments kept when the page last closed, a reply as a new comment, and keeps what is written from here on.
     func restoreDraft() async {
         guard !restoresDraft, let store = session.ready?.unsentChanges else { return }
         restoresDraft = true
@@ -94,11 +102,20 @@ final class PageComments {
         keptDraft = kept
         // Typed before it arrived, both stay.
         if let text { draft = draft.isEmpty ? text : text + "\n\n" + draft } else { kept.keep(unsent) }
+        let keptInline = NoteDraft(key: CacheKey.inlineCommentDraft(pageId), store: store)
+        let inlineText = await keptInline.kept()
+        keptInlineDraft = keptInline
+        if let inlineText {
+            inlineDraft = inlineDraft.isEmpty ? inlineText : inlineText + "\n\n" + inlineDraft
+        } else {
+            keptInline.keep(inlineDraft)
+        }
     }
 
-    /// Keeps the comment being written at once: the app leaves, or it was sent and must not come back.
+    /// Keeps the comments being written at once: the app leaves, or one was sent or cancelled and must not come back.
     func keepDraftNow() async {
         await keptDraft?.keepNow(unsent)
+        await keptInlineDraft?.keepNow(inlineDraft)
     }
 
     /// Writes a reply to `comment`: a comment or reply being written becomes it rather than vanishing.

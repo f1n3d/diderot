@@ -102,14 +102,35 @@ public actor APIClient {
     /// `APIError.tooLarge`: as soon as the answer names its size, so nothing of it loads, or once more than that has
     /// arrived.
     public func downloadFile(at url: URL, maxBytes: Int64? = nil) async throws -> (file: URL, response: HTTPURLResponse) {
+        let (request, path) = fileRequest(url)
+        return try await download(request, path: path, readsClock: false, maxBytes: maxBytes)
+    }
+
+    /// The type a file is served as, from the head of the answer alone; empty if that names none. The bearer token goes
+    /// only to the server, which may not redirect, as with every file of its own.
+    public func contentType(of url: URL) async throws -> String {
+        var (request, path) = fileRequest(url)
+        // Not a HEAD: a proxy before the server may let only GET and POST through.
+        request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+        // Over HTTP/1.1 it waits behind the page's downloads, which can take longer than the client's 30 s.
+        request.timeoutInterval = 120
+        let (_, response) = try await execute(request, path: path, readsClock: false) { delegate in
+            let (bytes, response) = try await self.session.bytes(for: request, delegate: delegate)
+            // A server that ignores the range would send the whole file.
+            bytes.task.cancel()
+            return (Data(), response)
+        }
+        return response.value(forHTTPHeaderField: "Content-Type") ?? ""
+    }
+
+    private func fileRequest(_ url: URL) -> (request: URLRequest, path: String) {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         let ownServer = Origin(url) == Origin(baseURL)
         applyHeaders(to: &request, requiresAuth: ownServer)
         // File names are user content and logs can be exported, so log only the folder (`/api/files/<id>`); another host's
         // path, from the page's content, not at all.
-        let path = ownServer ? url.deletingLastPathComponent().path : "(other host)"
-        return try await download(request, path: path, readsClock: false, maxBytes: maxBytes)
+        return (request, ownServer ? url.deletingLastPathComponent().path : "(other host)")
     }
 
     /// Sends an endpoint whose answer is a file (a page export) and downloads it as `downloadFile` does.

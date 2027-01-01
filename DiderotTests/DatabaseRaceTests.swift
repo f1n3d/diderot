@@ -51,8 +51,9 @@ extension AppSessionRaceTests {
 
         /// A typed input whose save failed waits on the device, like a page's title: the database opened again (also after
         /// the app ended) shows it, and it goes out with the next try that reaches the server. It used to live only in memory.
-        /// Gone out while its database stayed open, it no longer shows once that loads again, and a field closed with it
-        /// unchanged doesn't send it again: it overwrote what a colleague had changed since.
+        /// Gone out while its database stayed open, it no longer shows once its row comes in again, not before: its field fell
+        /// back to the older row's value. A field closed with it unchanged asks for the row and doesn't send it again: it
+        /// overwrote what a colleague had changed since.
         @Test func keptInputGoesOutOnceTheServerAnswers() async throws {
             let (model, session) = try await editableBase()
             defer { UnsentChanges.removeAll(server: a) }
@@ -74,9 +75,21 @@ extension AppSessionRaceTests {
             await model.setCell(rowId: "r1", propertyId: "p1", to: .string("neu"), typed: "neu")
             #expect(!StubURLProtocol.requests.withLock { $0 }.contains("a.example.com/api/bases/rows/update"))
             #expect(model.unsavedDraft(rowId: "r1", propertyId: "p1") == nil)
+            #expect(model.row(id: "r1")?.cells["p1"] == .string("neu"))
 
             StubURLProtocol.body.withLock { $0 = nil }
             await reopened.load()
+            #expect(reopened.unsavedDraft(rowId: "r1", propertyId: "p1") == "neu", "no rows came")
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/bases/rows/update" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                StubURLProtocol.body.withLock { $0 = Self.rows("r1") }
+                await reopened.loadRows()
+                StubURLProtocol.status.withLock { $0 = 500 }
+            } }
+            await reopened.setCell(rowId: "r1", propertyId: "p2", to: .string("x"))
+            StubURLProtocol.status.withLock { $0 = 200 }
+            #expect(reopened.unsavedDraft(rowId: "r1", propertyId: "p1") == "neu", "another field being saved shows the older row")
+            await reopened.loadRows()
             #expect(reopened.unsavedDraft(rowId: "r1", propertyId: "p1") == nil)
             await removeCaches()
         }
@@ -119,15 +132,8 @@ extension AppSessionRaceTests {
             let store = try #require(session.ready?.unsentChanges)
             defer { UnsentChanges.removeAll(server: a) }
             let field = TypedField()
-            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
-            window.rootViewController = UIHostingController(rootView: TypedFieldView(field: field, model: model))
-            window.isHidden = false
+            let (window, turn) = try show(field, model: model)
             defer { window.isHidden = true }
-            func turn(_ phase: ScenePhase) {
-                window.layoutIfNeeded()
-                field.phase = phase
-                window.layoutIfNeeded()
-            }
             func updates() -> Int { StubURLProtocol.requests.withLock { $0 }.count { $0.contains("rows/update") } }
             func holds(_ typed: [String]) async throws -> Bool {
                 for _ in 0..<200 {
@@ -189,12 +195,116 @@ extension AppSessionRaceTests {
             StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "Zeile 23"}}}"# }
             #expect(await session.sendUnsentCells().isEmpty && updates() == 1)
             #expect(try await keptCells(session).isEmpty)
-            // Nothing typed or held is left: as the window goes, after the session, the field would save or drop it.
+            // Nothing typed, kept or held is left: as the window goes, after the session, the field would save or drop it.
             field.draft.text = field.draft.original
+            await model.setCell(rowId: "r1", propertyId: "p1", to: nil, typed: "")
             turn(.active)
             #expect(model.heldInput(rowId: "r1", propertyId: "p1") == nil)
             StubURLProtocol.body.withLock { $0 = nil }
             await removeCaches()
+        }
+
+        /// A field put back to its stored value, or emptied, after a save that failed or that Docmost refused (a 400 that
+        /// names no status): that value goes out, as the server may have got the input, which went out later all the same.
+        /// An input that isn't a value leaves the one that waits. A link stored without a scheme gets one, as typed anew:
+        /// Docmost refuses it without.
+        @Test(.timeLimit(.minutes(1)), arguments: [502, 400], ["", "alt ", "example.com"])
+        func aFieldPutBackTakesItsInputBack(status: Int, stored: String) async throws {
+            let isLink = stored == "example.com"
+            let (model, session) = try await editableBase(type: isLink ? "url" : "text")
+            defer { UnsentChanges.removeAll(server: a) }
+            let update = "a.example.com/api/bases/rows/update"
+            let row = #"{"id": "r1", "cells": \#(stored.isEmpty ? "{}" : #"{"p1": "\#(stored)"}"#)}"#
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"items": [\#(row)], "meta": {"hasNextPage": false}}}"# }
+            await model.loadRows()
+            let field = TypedField()
+            let (window, turn) = try show(field, model: model)
+            defer { window.isHidden = true }
+            turn(.active)
+
+            field.draft.text = "500"
+            StubURLProtocol.status.withLock { $0 = status }
+            StubURLProtocol.body.withLock { $0 = #"{"message": "Cell validation failed", "errors": []}"# }
+            turn(.background)
+            #expect(await until(timeout: .seconds(10)) { model.unsavedDraft(rowId: "r1", propertyId: "p1") == "500" }, "the save has failed")
+            #expect(try await keptCells(session).map(\.typed) == ["500"])
+            turn(.active)
+
+            field.draft.text = "-"
+            turn(.background)
+            #expect(field.draft.text == "500")
+            turn(.active)
+
+            StubURLProtocol.status.withLock { $0 = 200 }
+            StubURLProtocol.body.withLock { $0 = #"{"data": \#(row)}"# }
+            StubURLProtocol.bodies.withLock { $0 = [:] }
+            field.draft.text = stored
+            turn(.inactive)
+            #expect((model.heldInput(rowId: "r1", propertyId: "p1") != nil) == !stored.isEmpty, "held over the input, as one typed")
+            turn(.background)
+            #expect(await until(timeout: .seconds(10)) { (try? await keptCells(session).isEmpty) == true }, "the input no longer waits")
+            let sent = StubURLProtocol.bodies.withLock { $0[update] }.flatMap { try? JSONDecoder().decode([String: JSONValue].self, from: $0) }
+            let value: JSONValue = stored.isEmpty ? .null : .string(isLink ? "https://example.com" : stored)
+            #expect(sent?["cells"]?["p1"] == value, "the stored value, its space at the end too")
+            #expect(model.unsavedDraft(rowId: "r1", propertyId: "p1") == nil)
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// A colleague's value comes in while the cursor is in a field with a kept text, which still waits or has gone to the
+        /// server since. What was typed over the text stays and goes out, also the stored value put back: the field jumped to
+        /// the kept text or the newer value, and leaving it sent that text or nothing. The text left as it is makes way once
+        /// it has gone.
+        @Test(.timeLimit(.minutes(1)), arguments: ["old", "", "new", "500"], [false, true])
+        func whatIsTypedOverAKeptTextStays(typed: String, isSent: Bool) async throws {
+            let (model, session) = try await editableBase()
+            defer { UnsentChanges.removeAll(server: a) }
+            let update = "a.example.com/api/bases/rows/update"
+            func answer(_ text: String) {
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "\#(text)"}}}"# }
+            }
+            answer("old")
+            await model.refreshRow("r1")
+            StubURLProtocol.status.withLock { $0 = 500 }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("500"), typed: "500")
+            StubURLProtocol.status.withLock { $0 = 200 }
+            let field = TypedField()
+            let (window, turn) = try show(field, model: model)
+            defer { window.isHidden = true }
+            turn(.active)
+            try #require(field.draft.text == "500")
+
+            field.draft.text = typed
+            if isSent { _ = await session.sendUnsentCells() }
+            answer("theirs")
+            await model.refreshRow("r1")
+            turn(.active)
+            let makesWay = isSent && typed == "500"
+            #expect(field.draft.text == (makesWay ? "theirs" : typed))
+
+            StubURLProtocol.bodies.withLock { $0 = [:] }
+            answer(typed)
+            turn(.background)
+            func sent() -> JSONValue? {
+                StubURLProtocol.bodies.withLock { $0[update] }.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }?["cells"]?["p1"]
+            }
+            if makesWay { try await Task.sleep(for: .milliseconds(200)) } else { _ = await until(timeout: .seconds(5)) { sent() != nil } }
+            #expect(sent() == (makesWay ? nil : typed.isEmpty ? .null : .string(typed)))
+            #expect(await until(timeout: .seconds(10)) { model.unsavedDraft(rowId: "r1", propertyId: "p1") == nil })
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// `field` on screen, and what turns its app to a scene phase.
+        private func show(_ field: TypedField, model: BaseModel) throws -> (window: UIWindow, turn: (ScenePhase) -> Void) {
+            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+            window.rootViewController = UIHostingController(rootView: TypedFieldView(field: field, model: model))
+            window.isHidden = false
+            return (window, { phase in
+                window.layoutIfNeeded()
+                field.phase = phase
+                window.layoutIfNeeded()
+            })
         }
 
         /// A field corrected while its first input's request hangs, which then fails: the first input was kept after the
@@ -432,6 +542,174 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// An entry's sheet shows the entry as the server has it as it opens, back in the app and back online, not as the
+        /// list loaded it: a letter typed into the old text sent that back over what others had written since. What is typed
+        /// while the answer is on its way stays, and so does a text whose save failed.
+        @Test(.timeLimit(.minutes(1))) func anEntrysSheetAsksForItsEntry() async throws {
+            let (model, session) = try await editableBase()
+            defer { UnsentChanges.removeAll(server: a) }
+            let info = "a.example.com/api/bases/rows/info"
+            func answer(_ text: String) {
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "\#(text)"}}}"# }
+            }
+            let navigation = ReaderNavigation()
+            func sheet(_ phase: ScenePhase) -> some View {
+                BaseRowDetailSheet(model: model, route: BaseRowRoute(rowId: "r1"))
+                    .environment(session).environment(navigation).environment(\.scenePhase, phase)
+            }
+            let host = UIHostingController(rootView: sheet(.active))
+            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+            defer { window.isHidden = true }
+            func shows(_ text: String) async -> Bool {
+                await until(timeout: .seconds(10)) { input(in: host.view, showing: text) != nil }
+            }
+
+            answer("as it opens")
+            window.rootViewController = host
+            window.isHidden = false
+            #expect(await shows("as it opens"))
+
+            host.rootView = sheet(.background)
+            host.view.layoutIfNeeded()
+            answer("back in the app")
+            host.rootView = sheet(.active)
+            #expect(await shows("back in the app"))
+
+            model.isOffline = true
+            host.view.layoutIfNeeded()
+            answer("back online")
+            model.isOffline = false
+            #expect(await shows("back online"))
+
+            host.rootView = sheet(.background)
+            host.view.layoutIfNeeded()
+            let field = try #require(input(in: host.view, showing: "back online"))
+            answer("theirs")
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = info }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                field.becomeFirstResponder()
+                try? await Task.sleep(for: .milliseconds(300))
+                field.insertText("!")
+            } }
+            host.rootView = sheet(.active)
+            #expect(await until(timeout: .seconds(10)) { model.row(id: "r1")?.cells["p1"] == .string("theirs") })
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(field.text == "back online!", "typed meanwhile")
+            field.deleteBackward()
+            field.resignFirstResponder()
+            #expect(await shows("theirs"), "typed and taken back")
+
+            field.becomeFirstResponder()
+            try await Task.sleep(for: .milliseconds(300))
+            field.insertText("!")
+            StubURLProtocol.status.withLock { $0 = 500 }
+            field.resignFirstResponder()
+            #expect(await until(timeout: .seconds(10)) { model.unsavedDraft(rowId: "r1", propertyId: "p1") == "theirs!" })
+            StubURLProtocol.status.withLock { $0 = 200 }
+            host.rootView = sheet(.background)
+            host.view.layoutIfNeeded()
+            answer("theirs again")
+            host.rootView = sheet(.active)
+            #expect(await until(timeout: .seconds(10)) { model.row(id: "r1")?.cells["p1"] == .string("theirs again") })
+            #expect(await shows("theirs!"), "its save failed")
+
+            // As the sheet goes, the field sends its text once more: while the session is there.
+            answer("theirs!")
+            window.rootViewController = nil
+            #expect(await until(timeout: .seconds(10)) { (try? await keptCells(session).isEmpty) == true })
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// An answer that comes after a change was saved, or while it is being saved, doesn't undo it, and one that fails says
+        /// nothing. A list asked for before the entry, and answered after it, doesn't leave the older one there. An entry the
+        /// board leaves out (from a link) doesn't join it, and one set to an option it has no column for yet stays on it.
+        @Test func anEntryAskedForKeepsWhatChangedMeanwhile() async throws {
+            let (model, session) = try await editableBase()
+            let info = "a.example.com/api/bases/rows/info", update = "a.example.com/api/bases/rows/update"
+            func answer(_ text: String) {
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "\#(text)"}}}"# }
+            }
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = info }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                answer("saved")
+                await model.setCell(rowId: "r1", propertyId: "p1", to: .string("saved"), typed: "saved")
+                answer("older")
+            } }
+            await model.refreshRow("r1")
+            #expect(model.row(id: "r1")?.cells["p1"] == .string("saved"))
+
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = update }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                answer("older")
+                await model.refreshRow("r1")
+                #expect(model.row(id: "r1")?.cells["p1"] == .string("being saved"))
+                answer("being saved")
+            } }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("being saved"), typed: "being saved")
+            #expect(model.row(id: "r1")?.cells["p1"] == .string("being saved"))
+
+            model.toast = nil
+            StubURLProtocol.status.withLock { $0 = 500 }
+            await model.refreshRow("r1")
+            StubURLProtocol.status.withLock { $0 = 200 }
+            #expect(model.row(id: "r1")?.cells["p1"] == .string("being saved") && model.toast == nil)
+
+            model.openRowId = "r1"
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/bases/rows" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in
+                answer("newer")
+                await model.refreshRow("r1")
+                StubURLProtocol.body.withLock { $0 = Self.rows("r1") }
+                StubURLProtocol.beforeNextAnswerFor.withLock { $0 = info }
+                StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in answer("newer") } }
+            } }
+            await model.loadRows()
+            #expect(model.row(id: "r1")?.cells["p1"] == .string("newer"))
+            let offline = BaseModel(pageId: model.pageId, session: session)
+            StubURLProtocol.offline.withLock { $0 = true }
+            await offline.load()
+            StubURLProtocol.offline.withLock { $0 = false }
+            #expect(offline.row(id: "r1")?.cells["p1"] == .string("newer"), "the device's copy is older")
+
+            let (boards, board) = try await boardsOnA()
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r9", "cells": {}}}"# }
+            #expect(await board.fetchRowIfNeeded("r9"))
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r9", "cells": {"p1": "theirs"}}}"# }
+            await board.refreshRow("r9")
+            #expect(board.row(id: "r9")?.cells["p1"] == .string("theirs"))
+            #expect(board.columns.map { $0.list.rows.map(\.id) } == [["r1"]])
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"s": "added on the web"}}}"# }
+            await board.refreshRow("r1")
+            #expect(board.row(id: "r1")?.cells["s"] == .string("added on the web"))
+            #expect(board.columns.map { $0.list.rows.map(\.id) } == [["r1"]])
+            withExtendedLifetime((session, boards)) {}
+            await removeCaches()
+        }
+
+        /// A database opened offline shows the device's saved copy and loads by itself once online: its rows stayed as old as
+        /// the last visit. One whose rows came from the server doesn't: it would start at its first page again.
+        @Test func aSavedCopyLoadsOnceOnline() async throws {
+            let (visited, session) = try await editableBase()
+            StubURLProtocol.requests.withLock { $0 = [] }
+            await visited.networkReturned()
+            #expect(StubURLProtocol.requests.withLock { $0 }.isEmpty)
+
+            let model = BaseModel(pageId: visited.pageId, session: session)
+            StubURLProtocol.offline.withLock { $0 = true }
+            await model.load()
+            StubURLProtocol.offline.withLock { $0 = false }
+            #expect(model.table.rows.map(\.id) == ["r1"])
+
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "b", "properties": [], "views": [{"id": "v1", "name": "A", "type": "table", "position": "a"}]}}"# }
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/bases/rows" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in StubURLProtocol.body.withLock { $0 = Self.rows("r2") } } }
+            await model.networkReturned()
+            #expect(model.table.rows.map(\.id) == ["r2"])
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// A field with the cursor in it takes a newer value from the server until it is typed in, line breaks and all: the
         /// next letter saved the older text over it. Typed in, its own text stays.
         @Test(.timeLimit(.minutes(1))) func aFocusedFieldTakesTheNewerValue() async throws {
@@ -475,6 +753,94 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A kept text that has gone to the server since, while its database stayed open, makes way for the entry as the
+        /// server has it, also with the cursor in it or where that is what the list shows. It stayed in its field, and one
+        /// more letter sent it back over what others had written. One that goes while the request is out still shows, also
+        /// tapped and left unchanged: its field fell back to the old value, and typing there went out over the text.
+        @Test(.timeLimit(.minutes(1)), arguments: ["theirs", "old"], [false, true])
+        func aKeptTextSentSinceMakesWayForTheServers(text: String, hasCursor: Bool) async throws {
+            let (model, session) = try await editableBase()
+            defer { UnsentChanges.removeAll(server: a) }
+            func answer(_ text: String) {
+                StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": "\#(text)"}}}"# }
+            }
+            answer("old")
+            await model.refreshRow("r1")
+            StubURLProtocol.status.withLock { $0 = 500 }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .string("mine"), typed: "mine")
+            StubURLProtocol.status.withLock { $0 = 200 }
+            let property = try #require(model.base?.property(id: "p1"))
+            let host = UIHostingController(rootView: Field(model: model, property: property).environment(session))
+            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            #expect(await until(timeout: .seconds(10)) { input(in: host.view, showing: "mine") != nil })
+            let field = try #require(input(in: host.view))
+            func setCursor(_ isIn: Bool) async throws {
+                if isIn { field.becomeFirstResponder() } else { field.resignFirstResponder() }
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            try await setCursor(hasCursor)
+
+            StubURLProtocol.beforeNextAnswerFor.withLock { $0 = "a.example.com/api/bases/rows/info" }
+            StubURLProtocol.beforeNextAnswer.withLock { $0 = { @MainActor in _ = await session.sendUnsentCells() } }
+            await model.refreshRow("r1")
+            #expect(try await keptCells(session).isEmpty)
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(field.text == "mine", "the answer may be older")
+
+            StubURLProtocol.status.withLock { $0 = 500 }
+            try await setCursor(true)
+            try await setCursor(false)
+            #expect(field.text == "mine", "no newer one came")
+            StubURLProtocol.status.withLock { $0 = 200 }
+            try await setCursor(hasCursor)
+
+            answer(text)
+            StubURLProtocol.bodies.withLock { $0 = [:] }
+            await model.refreshRow("r1")
+            #expect(await until(timeout: .seconds(5)) { field.text == text })
+            window.rootViewController = nil
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(StubURLProtocol.bodies.withLock { $0["a.example.com/api/bases/rows/update"] } == nil, "it doesn't go out again")
+            StubURLProtocol.body.withLock { $0 = nil }
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// A number a failed save kept shows as it was typed, not the stored one in its format.
+        @Test func aKeptNumberShowsInItsField() async throws {
+            let (model, session) = try await editableBase(type: "number")
+            defer { UnsentChanges.removeAll(server: a) }
+            func answer(_ number: Int) { StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"p1": \#(number)}}}"# } }
+            answer(5)
+            await model.refreshRow("r1")
+            let property = try #require(model.base?.property(id: "p1"))
+            let host = UIHostingController(rootView: Field(model: model, property: property).environment(session))
+            let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            func showsText(_ text: String, in view: UIView) -> Bool {
+                view.layoutIfNeeded()
+                if let field = view as? UITextField { return field.text == text && field.textColor?.cgColor.alpha == 1 }
+                return view.subviews.contains { showsText(text, in: $0) }
+            }
+            #expect(!showsText("5", in: host.view), "its format shows")
+            StubURLProtocol.status.withLock { $0 = 500 }
+            await model.setCell(rowId: "r1", propertyId: "p1", to: .number(7), typed: "7")
+            StubURLProtocol.status.withLock { $0 = 200 }
+            #expect(await until(timeout: .seconds(10)) { showsText("7", in: host.view) })
+
+            // As the field goes, it sends its text once more: while the session is there.
+            answer(7)
+            window.rootViewController = nil
+            #expect(await until(timeout: .seconds(10)) { (try? await keptCells(session).isEmpty) == true })
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         private struct Field: View {
             let model: BaseModel
             let property: BaseProperty
@@ -486,9 +852,10 @@ extension AppSessionRaceTests {
             }
         }
 
-        private func input(in view: UIView) -> UITextView? {
+        private func input(in view: UIView, showing text: String? = nil) -> UITextView? {
             view.layoutIfNeeded()
-            return view as? UITextView ?? view.subviews.lazy.compactMap { input(in: $0) }.first
+            if let input = view as? UITextView, text == nil || input.text == text { return input }
+            return view.subviews.lazy.compactMap { input(in: $0, showing: text) }.first
         }
 
         /// Whether a file is in its cell: a photo from the camera that isn't goes to Photos.
@@ -772,6 +1139,25 @@ extension AppSessionRaceTests {
             StubURLProtocol.body.withLock { $0 = nil }
             #expect(Self.shownRows(model) == ["r2", "r3"])
             #expect(Self.shownList(model)?.hasMore == false)
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
+        /// One look at the end of a table or column loads one page, also where the filter leaves one hit a page: it asked
+        /// for each new cursor, and every page came.
+        @Test(.timeLimit(.minutes(1)), arguments: ["table", "kanban"], [50, 1])
+        func theEndLoadsOnePageALook(type: String, pageSize: Int) async throws {
+            let (model, session) = try await twoViewsWithMore(type)
+            let base = try #require(model.base), view = try #require(model.selectedView)
+            let list = Group {
+                if type == "kanban" {
+                    BaseKanbanView(model: model, base: base, view: view) { _ in }
+                } else {
+                    BaseTableView(model: model, base: base, view: view) { EmptyView() } onOpen: { _ in }
+                }
+            }
+            try await expectOnePageALook(list.environment(session), path: "a.example.com/api/bases/rows", pageSize: pageSize,
+                                         total: pageSize == 1 ? 40 : 200) { Self.shownRows(model).count } load: { await model.loadRows() }
             withExtendedLifetime(session) {}
             await removeCaches()
         }
@@ -1370,6 +1756,49 @@ extension AppSessionRaceTests {
             await removeCaches()
         }
 
+        /// A card set to an option others added since the board loaded shows in its old column. Reordered there it sends its
+        /// place alone: the old option went out with it, over theirs. A move or a delete that fails leaves it there: it
+        /// showed in the column it was meant for, where another try sent nothing, or not at all.
+        @Test func aCardWithANewOptionKeepsItAndItsColumn() async throws {
+            let (model, session) = try await editableBase()
+            StubURLProtocol.body.withLock {
+                $0 = #"{"data": {"id": "b", "permissions": {"canEdit": true}, "properties": [{"id": "s", "name": "S", "type": "select", "typeOptions": {"choices": [{"id": "done", "name": "Done"}]}}], "views": [{"id": "v2", "name": "Board", "type": "kanban", "config": {"groupByPropertyId": "s"}}]}}"#
+            }
+            await model.load()
+            StubURLProtocol.body.withLock {
+                $0 = #"{"data": {"items": [{"id": "r1", "cells": {"s": "done"}, "position": "a0"}, {"id": "r2", "cells": {"s": "done"}, "position": "a1"}], "meta": {"hasNextPage": false}}}"#
+            }
+            await model.loadRows()
+            func cards() -> [[String]] { model.columns.map { $0.list.rows.map(\.id) } }
+            func move(to column: String, beside anchor: String? = nil, answer: String) async -> JSONValue? {
+                StubURLProtocol.bodies.withLock { $0 = [:] }
+                StubURLProtocol.body.withLock { $0 = answer }
+                await model.moveCard("r1", to: column, beside: anchor, below: true)
+                return StubURLProtocol.bodies.withLock { $0["a.example.com/api/bases/rows/update"] }
+                    .flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) }
+            }
+            StubURLProtocol.body.withLock { $0 = #"{"data": {"id": "r1", "cells": {"s": "new"}, "position": "a0"}}"# }
+            await model.refreshRow("r1")
+            #expect(cards() == [["r1", "r2"], []])
+
+            let reordered = await move(to: "done", beside: "r2", answer: #"{"data": {"id": "r1", "cells": {"s": "new"}, "position": "a2"}}"#)
+            #expect(reordered?["position"]?.stringValue != nil && reordered?["cells"]?["s"] == nil)
+            #expect(cards() == [["r2", "r1"], []])
+
+            StubURLProtocol.status.withLock { $0 = 500 }
+            _ = await move(to: BaseKanbanColumn.noValueId, answer: "")
+            #expect(cards() == [["r2", "r1"], []], "the move failed")
+            await model.deleteRow("r1")
+            #expect(cards() == [["r2", "r1"], []], "the delete failed")
+            StubURLProtocol.status.withLock { $0 = 200 }
+            let moved = await move(to: BaseKanbanColumn.noValueId, answer: #"{"data": {"id": "r1", "cells": {}, "position": "a3"}}"#)
+            #expect(moved?["cells"]?["s"] == .null)
+            #expect(cards() == [["r2"], ["r1"]])
+            StubURLProtocol.body.withLock { $0 = nil }
+            withExtendedLifetime(session) {}
+            await removeCaches()
+        }
+
         /// The database of `boardsOnA`, as `bases/info` answers.
         private static let boardBase = #"{"data": {"id": "b", "permissions": {"canEdit": true}, "properties": [{"id": "s", "name": "S", "type": "select"}], "views": [{"id": "v1", "name": "A", "type": "kanban", "position": "a", "config": {"groupByPropertyId": "s"}}, {"id": "v2", "name": "B", "type": "kanban", "position": "b", "config": {"groupByPropertyId": "s"}}]}}"#
 
@@ -1421,7 +1850,7 @@ extension AppSessionRaceTests {
     }
 }
 
-/// A field being typed in, which takes no "-", for `aFieldBeingTypedInIsHeldAsTheAppLeavesTheFront`.
+/// A field being typed in, which takes no "-", for the tests of held and kept inputs.
 @Observable
 private final class TypedField {
     var draft = BaseDraft()
@@ -1436,7 +1865,8 @@ private struct TypedFieldView: View {
         Color.clear
             .baseDraft($field.draft, focused: true, stored: model.row(id: "r1")?.cells["p1"]?.stringValue ?? "", model: model,
                        rowId: "r1", propertyId: "p1") {
-                $0 == "-" ? .invalid(String(localized: "Not a number")) : .value(BaseValue.longText($0))
+                let isLink = model.base?.property(id: "p1")?.kind == .url
+                return $0 == "-" ? .invalid(String(localized: "Not a number")) : .value(isLink ? BaseValue.url($0) : BaseValue.longText($0))
             }
             .environment(\.scenePhase, field.phase)
     }

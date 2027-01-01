@@ -95,6 +95,34 @@ extension AppSessionRaceTests {
         /// A line with inline code made bold, then typed on. Inline code takes no other format: the engine refused the line,
         /// and once another line was edited, all that was typed since was gone. The text stays, and the code stays code.
         @MainActor @Test(.timeLimit(.minutes(3))) func aLineWithCodeMadeBoldKeepsItsText() async throws {
+            try await withPage(makeCodeBold)
+        }
+
+        /// Inline code typed inside a commented passage: it takes the comment with it, which code can't have. The text stays,
+        /// and the comment around the code.
+        @MainActor @Test(.timeLimit(.minutes(3))) func codeTypedInACommentKeepsItsText() async throws {
+            try await withPage { model, engine in
+                let comment = PMMark(type: "comment", attrs: ["commentId": "c", "resolved": false])
+                let line = PMNode(type: "paragraph", attrs: ["id": "l"], content: [PMNode(type: "text", marks: [comment], text: "run now")])
+                #expect(await engine.insertBlocks([line], relativeTo: nil, position: .after) == .applied)
+                try await edit("l", in: model)
+                model.activeSelection = AttributedTextSelection(insertionPoint: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 4))
+                model.toggleInlineCode()
+                // As the editor types it (`MarkInTheEditorTests`): with what the cursor's text has.
+                let typed = AttributedString("npm ", attributes: model.activeSelection.typingAttributes(in: model.activeText))
+                #expect(typed.runs.first?.docmost.comment == "c")
+                model.activeText.insert(typed, at: model.activeText.characters.index(model.activeText.startIndex, offsetBy: 4))
+                model.activeTextChanged()
+                await model.flush()
+                #expect(model.errorMessage == nil)
+                let saved = await engine.currentDocument()?.children.first { $0.string("id") == "l" }
+                #expect(saved?.children.map { $0.text } == ["run ", "npm ", "now"])
+                #expect(saved?.children.map { $0.marks?.map(\.type) ?? [] } == [["comment"], ["code"], ["comment"]])
+            }
+        }
+
+        /// A page with the bundled engine behind it, closed again however `body` ends.
+        @MainActor private func withPage(_ body: (DocumentModel, WebDocumentEngine) async throws -> Void) async throws {
             let session = try await sessionOnA()
             defer { UnsentChanges.removeAll(server: a) }
             let engine = WebDocumentEngine(session: session, pageScripts: [StandInCollab.script])
@@ -104,24 +132,19 @@ extension AppSessionRaceTests {
             StubURLProtocol.body.withLock { $0 = #"{"data": {"token": "collab"}}"# }
             defer { StubURLProtocol.body.withLock { $0 = nil } }
             model.resume()
+            #expect(await until { model.isEditable && engine.status == .synced }, "The engine didn't sync: \(engine.status)")
             // However the checks end (a failed `#require` has recorded its issue), the engine closes and the caches go.
-            try? await makeCodeBold(model, engine)
+            try? await body(model, engine)
             await model.suspend().value
             await removeCaches()
         }
 
         @MainActor private func makeCodeBold(_ model: DocumentModel, _ engine: WebDocumentEngine) async throws {
-            try #require(await until { model.isEditable && engine.status == .synced }, "The engine didn't sync: \(engine.status)")
             let line = PMNode(type: "paragraph", attrs: ["id": "l"], content: [
                 text("run "), PMNode(type: "text", marks: [PMMark(type: "code")], text: "npm"), text(" now"),
             ])
             #expect(await engine.insertBlocks([line, paragraph("n", "Danach")], relativeTo: nil, position: .after) == .applied)
-            func edit(_ id: String) async throws {
-                try #require(await until { model.document.children.contains { $0.string("id") == id } })
-                let index = try #require(model.document.children.firstIndex { $0.string("id") == id })
-                model.activate(NodeRef(path: [index], node: model.document.children[index]), node: model.document.children[index])
-            }
-            try await edit("l")
+            try await edit("l", in: model)
             let code = { @MainActor in model.activeText.runs.first { EditorText.isCode($0.attributes) } }
             // As ⌘B does it: only the fonts, on the code too. The toolbar's Bold leaves the code out.
             model.activeSelection = AttributedTextSelection(range: model.activeText.startIndex..<model.activeText.endIndex)
@@ -141,11 +164,17 @@ extension AppSessionRaceTests {
             }
             model.activeText.append(AttributedString(", please"))
             model.activeTextChanged()
-            try await edit("n")
+            try await edit("n", in: model)
             let saved = { @MainActor in await engine.currentDocument()?.children.first { $0.string("id") == "l" } }
             #expect(await until(timeout: .seconds(5)) { await saved()?.plainText == "run npm now, please" }, "what was typed is gone")
             #expect(await saved()?.children.map { $0.marks?.map(\.type) ?? [] } == [["bold"], ["code"], ["bold"], []])
             #expect(model.errorMessage == nil)
+        }
+
+        @MainActor private func edit(_ id: String, in model: DocumentModel) async throws {
+            try #require(await until { model.document.children.contains { $0.string("id") == id } })
+            let index = try #require(model.document.children.firstIndex { $0.string("id") == id })
+            model.activate(NodeRef(path: [index], node: model.document.children[index]), node: model.document.children[index])
         }
 
         /// An update from another client, as the stand-in collab server passes it on; returns how many changes the engine

@@ -264,9 +264,12 @@ actor MediaLoader {
         }
     }
 
-    private nonisolated static func decodeInTurn(
+    /// Not private for the tests.
+    nonisolated static func decodeInTurn(
         _ source: sending CGImageSource, targetPixelWidth: Int, maxSourcePixels: Double, whole: sending () -> UIImage?
     ) async -> UIImage? {
+        // Developing a camera's RAW file is too much work for a page's image: nothing of one is read but its type.
+        if let type = CGImageSourceGetType(source), UTType(type as String)?.conforms(to: .rawImage) == true { return nil }
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let pixels = (properties?[kCGImagePropertyPixelWidth] as? Double ?? 0) * (properties?[kCGImagePropertyPixelHeight] as? Double ?? 0)
         guard pixels * pixelWeight(of: source, properties ?? [:]) > largeSourcePixels else {

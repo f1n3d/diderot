@@ -466,6 +466,33 @@ import XCTest
         XCTAssertTrue(element(app, cardId).goes(within: 10), "Card still there after deletion")
     }
 
+    /// Board: a card held at the right edge until the last column shows and let go there, beside that column, stays where
+    /// it was, and the board can be swiped back. With the card's own column dropped from memory ("Kanban-Test" has enough
+    /// for that) the board paged to its end after every swipe.
+    func test144_BaseKanbanDropAtTheEdgeEndsTheDrag() {
+        let app = launch(page: environment["DOCMOST_UITEST_BASE"], arguments: ["-base.cardMenu", "NO"])
+        assertBaseScreen(app, "Database page shows no overview")
+        let board = element(app, "base-kanban"), edge: CGFloat = 16
+        let columns = app.descendants(matching: .any).matching(NSPredicate(format: "identifier MATCHES 'base-column-[^-]+'"))
+        let card = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'base-card-'")).firstMatch
+        let cardId = card.identifier
+        let home = element(app, columns.containing(NSPredicate(format: "identifier == %@", cardId)).firstMatch.identifier)
+        let corner = board.coordinate(withNormalizedOffset: .zero)
+        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 0.8, thenDragTo: corner.withOffset(CGVector(dx: board.frame.width - edge / 2, dy: board.frame.height / 2)),
+            withVelocity: .fast, thenHoldForDuration: 7
+        )
+        XCTAssertEqual(visibleColumns(columns, in: board).last?.maxX ?? 0, board.frame.maxX - edge, accuracy: 2, "Didn't page to the last column")
+
+        board.swipeRight()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertGreaterThan(visibleColumns(columns, in: board).last?.maxX ?? 0, board.frame.maxX, "The board paged back to its end")
+        snapshot(app, "144-swiped-back")
+        // A drop that hit the last column would have moved it there for good.
+        for _ in 0..<8 where !home.buttons[cardId].exists { board.swipeRight() }
+        XCTAssertTrue(home.buttons[cardId].appears(within: 5), "The card left its column")
+    }
+
     /// Kanban as first view of a database under another page (breadcrumbs above the title), as the web's kanban
     /// template makes it: the title keeps its full height in the tight space above the board (regression: breadcrumbs
     /// squeezed it until only the lower half of the letters showed).
