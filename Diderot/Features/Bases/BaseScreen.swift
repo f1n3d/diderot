@@ -180,9 +180,9 @@ extension View {
     }
 }
 
-/// The end of a table or board column while more rows follow: it asks for the next page as it comes into sight and
-/// again for each new cursor while it stays there, and after a failure offers "Try Again". The last row's appearing
-/// asked only once, so a failed page, or a list loaded anew that ended with the same row, left the spinner running.
+/// The end of a table, board column or the bell's list while more rows follow: it asks for the next page as it comes into
+/// sight, and after a failure offers "Try Again". The last row's appearing asked only once, so a failed page, or a list
+/// loaded anew that ended with the same row, left the spinner running.
 struct BaseMoreRows: View {
     /// Where the list goes on: a new one is a new page to ask for.
     let cursor: String?
@@ -197,7 +197,9 @@ struct BaseMoreRows: View {
             ProgressView()
                 // Tasks of their own, not the view's: scrolling away doesn't cancel a page on its way.
                 .onAppear { Task { await loadMore() } }
-                .onChange(of: cursor) { Task { await loadMore() } }
+                // A new end for each cursor, which appears only if the new rows leave it in sight. Asked as the cursor
+                // changed, before they pushed the end away, one look at it loaded every page.
+                .id(cursor)
         }
     }
 }
