@@ -260,6 +260,8 @@ expect("an empty line after a list: joined, the cursor at the item's end", "bull
   backspace(page(list(item(paragraph("a", "A"))), paragraph("n"), paragraph("e", "Ende")), [1]));
 expect("a heading after a list: its text into the item's line", "bulletList(ANach) Ende @0.0.0:1",
   backspace(page(list(item(paragraph("a", "A"))), heading("n", "Nach"), paragraph("e", "Ende")), [1]));
+expect("a line after one with a footnote: its number counts 1 for the app, 2 for ProseMirror", "ABNach @0:3",
+  backspace(page({ type: "paragraph", content: [...text("A"), { type: "footnoteReference", attrs: { "data-id": "f" } }, ...text("B")] }, paragraph("n", "Nach")), [1]));
 expect("a line after a list in a callout", "callout(bulletList(ANach)) Ende @0.0.0.0:1",
   backspace(page(callout(list(item(paragraph("a", "A"))), paragraph("n", "Nach")), paragraph("e", "Ende")), [0, 1]));
 expect("a line after a quote", "blockquote(ZitatNach) Ende @0.0:5", backspace(after(quote(paragraph("z", "Zitat"))), [1]));

@@ -2,7 +2,7 @@
 // edit (leaving a list: split, insert, delete; joining a block with the one before: replace, delete) applies whole or
 // not at all. As separate calls, a refused last step left the text twice or the list split, without a word.
 import type { JSONContent } from "@tiptap/core";
-import { Node as PMNode, type Mark } from "@tiptap/pm/model";
+import { Node as PMNode, type Fragment, type Mark } from "@tiptap/pm/model";
 import { liftListItem, sinkListItem } from "@tiptap/pm/schema-list";
 import { EditorState, Selection, type Transaction } from "@tiptap/pm/state";
 import { ReplaceStep, Transform, type Step as DocumentStep } from "@tiptap/pm/transform";
@@ -239,6 +239,32 @@ export function applyPlacement(tr: Transaction, step: Placement): number[] | und
   // The blocks fit there (`holds`), so the step put them where it starts.
   const placed = tr.steps[start];
   return placed instanceof ReplaceStep ? pathOf(tr.doc, placed.from) : undefined;
+}
+
+/**
+ * `position` into a text block's content (its end without one) as the app counts: a character of text per UTF-16 unit, an
+ * inline node 1. ProseMirror counts a footnote reference 2 and the text in it, if any; the other inline nodes hold none.
+ * What the app sent or got for a place behind a reference meant one before or after it: a cut took a letter more.
+ */
+export function offsetOf(content: Fragment, position = content.size): number {
+  let offset = 0, start = 0;
+  content.forEach((child) => {
+    if (start < position) offset += child.isText ? Math.min(child.nodeSize, position - start) : 1;
+    start += child.nodeSize;
+  });
+  return offset;
+}
+
+/** The way back from `offsetOf`; undefined past the content's end. */
+export function positionOf(content: Fragment, offset: number): number | undefined {
+  let position = 0, left = offset;
+  for (const child of content.content) {
+    const length = child.isText ? child.nodeSize : 1;
+    if (left < length) return position + left;
+    left -= length;
+    position += child.nodeSize;
+  }
+  return left === 0 ? position : undefined;
 }
 
 /** The path (child indices from the root) of the node that starts at `pos`. */

@@ -6,10 +6,10 @@ import { Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { Kind } from "./conversions";
 import { checkAttributes, unchanged } from "./guards";
 import type { Cursor } from "./keys";
-import { locate, pathOf, type Target } from "./steps";
+import { locate, offsetOf, pathOf, positionOf, type Target } from "./steps";
 
 /**
- * Where a selection begins or ends: `offset` into the text of the block at `target` (ProseMirror's count), or the block
+ * Where a selection begins or ends: `offset` into the text of the block at `target` (`offsetOf`), or the block
  * as a whole without one. `expected`: the block as the app shows it; one that changed since holds another text there.
  */
 export type RangeEnd = { target: Target; offset?: number | null; expected?: JSONContent | null };
@@ -35,8 +35,9 @@ function resolveRange(doc: PMNode, start: RangeEnd, end: RangeEnd): Range | unde
     const found = locate(doc, at.target);
     if (!found || (at.expected && !unchanged(found.node, at.expected))) return undefined;
     if (at.offset === null || at.offset === undefined) return found.pos + (isEnd ? found.node.nodeSize : 0);
-    if (!found.node.isTextblock || !Number.isInteger(at.offset) || at.offset < 0 || at.offset > found.node.content.size) return undefined;
-    return found.pos + 1 + at.offset;
+    if (!found.node.isTextblock || !Number.isInteger(at.offset) || at.offset < 0) return undefined;
+    const inside = positionOf(found.node.content, at.offset);
+    return inside === undefined ? undefined : found.pos + 1 + inside;
   };
   const from = position(start, false), to = position(end, true);
   return from === undefined || to === undefined || from >= to ? undefined : { from, to };
@@ -180,7 +181,7 @@ function shape(doc: PMNode, other: PMNode): string {
 export function selectionEnds(doc: PMNode, selection: Selection, after: (pos: number) => number): { from: Cursor; to: Cursor } | null {
   const cursor = (pos: number): Cursor | undefined => {
     const $pos = doc.resolve(after(pos));
-    return $pos.parent.isTextblock ? { path: pathOf(doc, $pos.before()), offset: $pos.parentOffset } : undefined;
+    return $pos.parent.isTextblock ? { path: pathOf(doc, $pos.before()), offset: offsetOf($pos.parent.content, $pos.parentOffset) } : undefined;
   };
   const from = cursor(selection.from), to = cursor(selection.to);
   return from && to ? { from, to } : null;

@@ -218,6 +218,12 @@ expect("⌘⌥D in a toggle in a toggle: the inner one", "details(>Außen, detai
   toggled(page(toggle("Außen", toggle("Innen", paragraph("a", "Eins")))), [0, 1, 0, 1, 0]));
 expect("⌘⌥D on a block that's gone", "refused", toggled(page(paragraph("a", "Eins")), [3]));
 
+// A footnote's number counts 1 for the app, 2 for ProseMirror: the cursor at the line's end.
+const numbered: JSONContent = { type: "paragraph", content: [...text("A"), { type: "footnoteReference", attrs: { "data-id": "f" } }, ...text("B")] };
+expect("a line with a footnote", "#A[footnoteReference]B @0:3", convert(page(numbered), [0], "heading1"));
+expect("…already of that kind", "A[footnoteReference]B @0:3 (unchanged)", convert(page(numbered), [0], "paragraph"));
+expect("…an item's only line, out of the list", "#A[footnoteReference]B @0:3", convert(page(list("bulletList", item(numbered))), [0, 0, 0], "heading1"));
+
 if (differences) {
   console.log(`${differences} difference(s).`);
   process.exit(1);

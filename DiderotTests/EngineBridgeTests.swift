@@ -145,6 +145,23 @@ extension AppSessionRaceTests {
             }
         }
 
+        /// A cut from behind a footnote's number on into the next line takes what was selected. The engine counted the number 2
+        /// where the app counts 1: it deleted a letter more than was copied, and that letter was gone.
+        @MainActor @Test(.timeLimit(.minutes(3))) func aCutBesideAFootnoteTakesWhatWasSelected() async throws {
+            try await withPage { model, engine in
+                let number = PMNode(type: "footnoteReference", attrs: ["data-id": "f"])
+                let line = PMNode(type: "paragraph", attrs: ["id": "l"], content: [text("ab"), number, text("cdef")])
+                #expect(await engine.insertBlocks([line, paragraph("n", "next line")], relativeTo: nil, position: .after) == .applied)
+                let view = PageSelectionView(model: model)
+                model.selectionView = view
+                model.selectBlocks(from: try await end("l", 5, in: model), to: try await end("n", 4, in: model))
+                view.cut(nil)
+                #expect(BlockClipboard.copied?.blocks.map(\.plainText) == ["ef", "next"])
+                let left = { @MainActor in await engine.currentDocument()?.children.first { $0.string("id") == "l" }?.children.compactMap(\.text) }
+                #expect(await until(timeout: .seconds(5)) { await left() == ["ab", "cd line"] }, "the cut took other text than it copied")
+            }
+        }
+
         /// A page with the bundled engine behind it, closed again however `body` ends.
         @MainActor private func withPage(_ body: (DocumentModel, WebDocumentEngine) async throws -> Void) async throws {
             let session = try await sessionOnA()
@@ -215,6 +232,13 @@ extension AppSessionRaceTests {
             try #require(await until { model.document.children.contains { $0.string("id") == id } })
             let index = try #require(model.document.children.firstIndex { $0.string("id") == id })
             model.activate(NodeRef(path: [index], node: model.document.children[index]), node: model.document.children[index])
+        }
+
+        /// An end of a selection in the top-level block with this id, `offset` into its text as the app counts.
+        @MainActor private func end(_ id: String, _ offset: Int, in model: DocumentModel) async throws -> BlockRange.End {
+            try #require(await until { model.document.children.contains { $0.string("id") == id } })
+            let index = try #require(model.document.children.firstIndex { $0.string("id") == id })
+            return .init(ref: NodeRef(path: [index], node: model.document.children[index]), offset: offset)
         }
 
         /// An update from another client, as the stand-in collab server passes it on; returns how many changes the engine

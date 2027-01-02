@@ -17,9 +17,9 @@ import { Fragment, Node as PMNode, type ResolvedPos, type Schema } from "@tiptap
 import { EditorState } from "@tiptap/pm/state";
 import { fromApp, settleMarks } from "./guards";
 import { difference, rebase } from "./rebase";
-import { applySteps, items, lists, locate, pathOf, type Step, type Target } from "./steps";
+import { applySteps, items, lists, locate, offsetOf, pathOf, type Step, type Target } from "./steps";
 
-/** Where the cursor goes: the text block at `path`, `offset` into its content (ProseMirror's count). */
+/** Where the cursor goes: the text block at `path`, `offset` into its content (`offsetOf`). */
 export type Cursor = { path: number[]; offset: number };
 
 /** The steps of one key, and the cursor afterwards. */
@@ -332,7 +332,7 @@ export function backspaceEdit(schema: Schema, doc: PMNode, target: Target, json:
   const into = nodeAt(doc, plan.path)!;
   const joined = into.type.create(into.attrs, into.content.append(typed.content), into.marks);
   return {
-    edit: { steps: [{ op: "replace", target: { path: plan.path, type: into.type.name }, json: [joined.toJSON()] }, removal], cursor: { path: plan.path, offset: into.content.size } },
+    edit: { steps: [{ op: "replace", target: { path: plan.path, type: into.type.name }, json: [joined.toJSON()] }, removal], cursor: { path: plan.path, offset: offsetOf(into.content) } },
     plan,
   };
 }
@@ -357,7 +357,7 @@ export function liftLineEdit(schema: Schema, doc: PMNode, target: Target, json: 
   const $pos = doc.resolve(found.pos);
   if (!items.has($pos.parent.type.name) || $pos.parent.childCount !== 1) return undefined;
   const lifted = lift(doc, pathOf(doc, found.pos), 2, true, json);
-  return lifted && { ...lifted, cursor: { ...lifted.cursor, offset: PMNode.fromJSON(schema, json).content.size } };
+  return lifted && { ...lifted, cursor: { ...lifted.cursor, offset: offsetOf(PMNode.fromJSON(schema, json).content) } };
 }
 
 /**

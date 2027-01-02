@@ -2,14 +2,14 @@
 // the same page and selection on 2026-12-23. Exits with 1 on any difference.
 //
 // Pages are written as their blocks: a text block as its text ("∅" when empty, a heading with "#" per level, code in
-// backticks, a toggle's title with ">"; bold in asterisks), a list item as its blocks joined by "/", another block as its
+// backticks, a toggle's title with ">"; bold in asterisks, a footnote's number as "¹"), a list item as its blocks joined by "/", another block as its
 // type with its children in brackets. The selected text follows in quotes, a line per block; a cursor as "@path:offset".
 import { Editor, type JSONContent } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { Kind } from "../src/conversions";
 import { editRange, rangeState, selectionEnds, type RangeEdit, type RangeEnd } from "../src/ranges";
 import { editorOptions, schemaExtensions } from "../src/schema";
-import { locate } from "../src/steps";
+import { locate, positionOf } from "../src/steps";
 
 let differences = 0;
 function expect(name: string, want: unknown, have: unknown) {
@@ -30,7 +30,7 @@ const table: JSONContent = { type: "table", content: [{ type: "tableRow", conten
 function describe(node: PMNode): string {
   if (node.isTextblock) {
     let content = "";
-    node.forEach((child) => { content += child.marks.some((mark) => mark.type.name === "bold") ? `*${child.text}*` : child.text; });
+    node.forEach((child) => { const shown = child.type.name === "footnoteReference" ? "¹" : child.text; content += child.marks.some((mark) => mark.type.name === "bold") ? `*${shown}*` : shown; });
     const line = content || "∅";
     return node.type.name === "heading" ? "#".repeat(node.attrs.level) + line : node.type.name === "codeBlock" ? `\`${line}\`` : node.type.name === "detailsSummary" ? `>${line}` : line;
   }
@@ -58,7 +58,10 @@ function run(content: JSONContent[], from: End, to: End, ...edits: RangeEdit[]):
     if (!ends) shown = "nothing";
     else if (JSON.stringify(ends.from) === JSON.stringify(ends.to)) shown = `@${ends.from.path.join(".")}:${ends.from.offset}`;
     else {
-      const at = (cursor: { path: number[]; offset: number }) => locate(tr.doc, { path: cursor.path })!.pos + 1 + cursor.offset;
+      const at = ({ path, offset }: { path: number[]; offset: number }) => {
+        const { node, pos } = locate(tr.doc, { path })!;
+        return pos + 1 + positionOf(node.content, offset)!;
+      };
       shown = JSON.stringify(tr.doc.textBetween(at(ends.from), at(ends.to), "|"));
       [start, stop] = [{ target: { path: ends.from.path }, offset: ends.from.offset }, { target: { path: ends.to.path }, offset: ends.to.offset }];
     }
@@ -166,6 +169,16 @@ expect("a wrong alignment", "thrown", (() => { try { return run(lines, ...inLine
 expect("changed since", undefined, rangeState(open(lines), { ...end(inLines[0]), expected: h("Eins neu.") }, end(inLines[1])));
 expect("past the text", "refused", run(lines, [[0], 3], [[2], 40], { op: "delete" }));
 expect("the end first", "refused", run(lines, [[2], 4], [[0], 3], { op: "delete" }));
+
+// The app counts a footnote's number 1, as every inline node, ProseMirror 2 and more with text in it: a cut behind one took
+// a letter more than was selected, and one that ended there left a letter. Each number here stands for two of them.
+const number = (id: string, ...content: JSONContent[]): JSONContent => ({ type: "footnoteReference", attrs: { "data-id": id }, content });
+const numbered = [p("ab", number("a"), number("b", text("2")), "cdef"), p("gh", number("c"), "ij")];
+expect("deleted from behind footnotes to behind one", "ab¹¹cdj @0:6", run(numbered, [[0], 6], [[1], 4], { op: "delete" }));
+expect("deleted from between footnotes to before one", "ab¹¹ij @0:3", run(numbered, [[0], 3], [[1], 2], { op: "delete" }));
+expect("bold from behind footnotes to the next line's end, twice", "ab¹¹cdef gh¹ij \"ef|ghij\"", run(numbered, [[0], 6], [[1], 5], bold, bold));
+expect("bold from behind footnotes", "ab¹¹cd*ef* *gh*¹ij \"ef|gh\"", run(numbered, [[0], 6], [[1], 2], bold));
+expect("an end past the line's text", "refused", run(numbered, [[0], 6], [[1], 6], { op: "delete" }));
 
 if (differences) process.exit(1);
 console.log("Edits of several blocks do what the web editor does.");

@@ -8,7 +8,7 @@ import { Node as PMNode, type Schema } from "@tiptap/pm/model";
 import { uniqueIdTypes } from "./extensions";
 import { holds, slotAt } from "./fits";
 import { dissolvedToggle, liftLineEdit, type KeyEdit } from "./keys";
-import { items, locate, pathOf, type Step, type Target } from "./steps";
+import { items, locate, offsetOf, pathOf, type Step, type Target } from "./steps";
 
 /** What a line can turn into: the app's block types for "/" and the toolbar, and a synced block. */
 export type Kind =
@@ -65,7 +65,7 @@ export function convertEdit(schema: Schema, doc: PMNode, target: Target, kind: K
   if (!found || !lines.has(found.node.type.name)) return undefined;
   const path = pathOf(doc, found.pos);
   const $pos = doc.resolve(found.pos);
-  const end = { path, offset: found.node.content.size };
+  const end = { path, offset: offsetOf(found.node.content) };
   const list = lists[kind];
   if (items.has($pos.parent.type.name) && list) {
     const current = $pos.node(-1);
@@ -89,7 +89,7 @@ export function convertEdit(schema: Schema, doc: PMNode, target: Target, kind: K
   for (const index of first) line = line.child(index);
   return {
     steps: [{ op: "replace", target: { path, type: found.node.type.name }, json: [replacement.toJSON()] }],
-    cursor: { path: [...path, ...first], offset: line.content.size },
+    cursor: { path: [...path, ...first], offset: offsetOf(line.content) },
   };
 }
 
